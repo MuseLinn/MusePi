@@ -35,6 +35,7 @@ export {
 export type {
 	MarketplaceCardAction,
 	MarketplaceCardEntry,
+	MarketplaceCategoryOption,
 	MarketplaceCollection,
 	ResolvedCollection,
 } from "@musepi/client-ui-plugin-market/client";

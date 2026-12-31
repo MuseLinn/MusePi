@@ -4472,6 +4472,73 @@
 .gui-plugin-readme :is(h1, h2, h3, h4):first-child {
 	margin-top: 0;
 }
+/* Compact Markdown typography shared by plugin READMEs, Skill/Rule/Agent
+ * inspector bodies, and the Rules overview pane. */
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md {
+	font-size: 12.5px;
+	line-height: 1.65;
+	color: var(--color-text-muted);
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md > :first-child {
+	margin-top: 0;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md > :last-child {
+	margin-bottom: 0;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md :is(h1, h2, h3, h4) {
+	color: var(--color-text);
+	font-weight: 650;
+	line-height: 1.35;
+	margin: 1.15em 0 0.45em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md h1 {
+	font-size: 1.18em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md h2 {
+	font-size: 1.07em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md h3 {
+	font-size: 1em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md p {
+	margin: 0.45em 0;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md ul {
+	list-style-type: disc;
+	margin: 0.45em 0;
+	padding-left: 1.45em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md ol {
+	list-style-type: decimal;
+	margin: 0.45em 0;
+	padding-left: 1.55em;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md li {
+	margin: 0.28em 0;
+	line-height: 1.6;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md li::marker {
+	color: color-mix(in oklab, var(--color-text-faint) 85%, var(--color-accent));
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md :not(pre) > code {
+	padding: 1px 5px;
+	border: 1px solid color-mix(in oklab, var(--color-text) 10%, transparent);
+	border-radius: var(--radius-xs);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	color: var(--color-text);
+	font-size: 0.87em;
+	overflow-wrap: anywhere;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md a {
+	color: var(--color-accent);
+	text-underline-offset: 2px;
+}
+:is(.gui-plugin-readme, .gui-plugin-md-content, .gui-rule-md) .tr-md blockquote {
+	margin: 0.6em 0;
+	padding: 2px 0 2px 12px;
+	border-inline-start: 2.5px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
+	color: var(--color-text-faint);
+}
 .gui-plugin-tab-stack,
 .gui-plugin-overview-caps,
 .gui-plugin-config-pane {
@@ -4568,7 +4635,6 @@
 	color: var(--color-text-muted);
 }
 .gui-plugin-cap-tokens {
-	margin-left: auto;
 	padding: 1px 6px;
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-text) 6%, transparent);
@@ -4576,12 +4642,15 @@
 	font-family: var(--font-mono, ui-monospace, monospace);
 	font-size: 10.5px;
 	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 	flex: 0 0 auto;
 }
 .gui-plugin-skill-summary {
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
+	flex: 1 1 auto;
+	min-width: 0;
 	width: 100%;
 	padding: 10px 12px;
 	border: 0;
@@ -4601,16 +4670,35 @@
 .gui-plugin-skill-main {
 	display: flex;
 	flex-direction: column;
-	gap: 3px;
+	gap: 4px;
 	flex: 1 1 auto;
 	min-width: 0;
 }
+.gui-plugin-skill-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+.gui-plugin-skill-title-row .gui-plugin-cap-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .gui-plugin-skill-body {
-	padding: 10px 14px 12px;
+	padding: 12px 14px 14px;
 	border-top: 1px solid var(--border);
 	font-size: 12.5px;
-	line-height: 1.6;
+	line-height: 1.65;
 	color: var(--color-text-muted);
+}
+.gui-plugin-md-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 10px;
 }
 .gui-plugin-overview-rows {
 	display: flex;
@@ -4960,22 +5048,34 @@
 	opacity: 1;
 }
 .gui-plugin-md-row {
-	position: relative;
+	overflow: hidden;
 }
-.gui-plugin-skill-summary--has-copy {
-	padding-right: 34px;
+.gui-plugin-md-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 2px;
+	padding-right: 6px;
+	transition: background-color 120ms ease;
+}
+.gui-plugin-md-head:hover {
+	background: color-mix(in oklab, var(--color-text) 3.5%, transparent);
+}
+.gui-plugin-md-head .gui-plugin-skill-summary:hover {
+	background: transparent;
+}
+.gui-plugin-md-head .gui-plugin-skill-summary {
+	padding: 10px 8px 10px 12px;
 }
 .gui-plugin-md-copy {
-	position: absolute;
-	top: 9px;
-	right: 8px;
-	z-index: 1;
+	flex: 0 0 auto;
+	margin-top: 9px;
 }
 .gui-plugin-row-hover-action {
 	opacity: 0;
 	pointer-events: none;
 }
 .gui-plugin-md-row:hover .gui-plugin-row-hover-action,
+.gui-plugin-md-row[data-open="true"] .gui-plugin-row-hover-action,
 .gui-plugin-md-row .gui-plugin-row-hover-action:focus-visible {
 	opacity: 1;
 	pointer-events: auto;
@@ -5369,88 +5469,33 @@
 	margin-top: 2px;
 	font-variant-numeric: tabular-nums;
 }
-/* 设置 · 插件分区：管理清单（单列、整块表面、分隔线），与能力中心的
- * 市场卡片区分——市场是带图标磁贴、分类与安装动作的发现式网格。 */
-.gui-plugin-cards {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
-	margin-top: 6px;
-	border: 0;
-	border-radius: var(--radius-xl);
-	overflow: hidden;
-	/* Shared solid card face (see .gui-settings-group-card in gui-chat.css,
-	 * #W299/#W300): static content container, no glass. */
-	background: var(--color-surface-raised);
-	box-shadow:
-		inset 0 0 0 1px var(--border),
-		0 1px 3px oklch(0 0 0 / 8%);
-}
-.gui-plugin-card {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
-	min-height: 56px;
-	text-align: left;
-	padding: 8px 10px;
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-	cursor: pointer;
-	transition: background 120ms ease;
-}
-.gui-plugin-card {
-	position: relative;
-}
-
-.gui-plugin-card + .gui-plugin-card::before {
-	content: "";
-	position: absolute;
-	top: 0;
-	left: 10px;
-	right: 10px;
-	height: 1px;
-	background: var(--border);
-}
-/* 能力中心：有限的插件列表用无外框的紧凑行；设置里的完整库存保留
- * 整块表面与分隔线，两个入口一眼可分。 */
-.gui-ext-plugins[data-variant="list"] .gui-plugin-cards {
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-}
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card {
-	margin-inline: 4px;
-	padding-left: 8px;
-	padding-right: 8px;
-	border-radius: var(--radius-lg);
-}
-/* Round highlight only: a full-width separator under it would cut the corners. */
-.gui-ext-plugins[data-variant="list"] .gui-plugin-card + .gui-plugin-card {
-	border-top: 0;
-}
-/* Settings keeps the full inventory as a multi-card grid: each entry owns its
- * surface, while the capability center stays a compact management list. */
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-cards {
+/* 设置 · 插件分区：管理清单与能力中心全部复用组件库 <Card>（.gui-pcard），
+ * 这里只声明网格排布与卡片内横向插槽，不再手写第二套盒子边框/底色/追光。 */
+.gui-plugin-cards,
+.gui-capability-connectors .gui-connector-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 	gap: 10px;
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-	overflow: visible;
+	margin-top: 6px;
 }
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-card {
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface);
-	transition:
-		background 120ms ease,
-		border-color 120ms ease;
+.gui-capability-connectors--market {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 }
-.gui-ext-plugins[data-variant="cards"] .gui-plugin-card:hover {
-	background: var(--color-surface-raised);
+.gui-pcard.gui-plugin-card {
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	min-height: 60px;
+	contain: layout style;
+}
+.gui-ext-plugins .gui-plugin-cards > .gui-ext-package-head {
+	grid-column: 1 / -1;
+}
+.gui-ext-group > .gui-adaptive-chunk-stack {
+	margin-top: 6px;
 }
 .gui-ext-plugins-scope {
 	padding: 2px 2px 8px;
@@ -5460,13 +5505,6 @@
 }
 .gui-ext-group > .gui-plugin-card {
 	margin-top: 8px;
-}
-.gui-plugin-card:hover {
-	background: var(--color-surface-raised);
-}
-.gui-plugin-card:focus-visible {
-	outline: 2px solid var(--color-accent, var(--color-text));
-	outline-offset: -2px;
 }
 .gui-plugin-card-icon {
 	display: grid;
@@ -12235,6 +12273,14 @@ body.gui-resizing {
 	view-transition-name: marketplace-detail;
 }
 
+.gui-plugin-dialog--module {
+	view-transition-name: plugin-detail;
+}
+
+.gui-plugin-dialog--package {
+	view-transition-name: plugin-package;
+}
+
 ::view-transition-group(*) {
 	z-index: 1;
 	/* HarmonyOS's friction curve: it leaves and arrives with weight. A sampled
@@ -12357,6 +12403,21 @@ body.gui-resizing {
 	gap: 6px;
 	min-width: 0;
 }
+
+.gui-connector-pill--warn {
+	color: var(--color-warning, #c8871f);
+	background: color-mix(in oklab, var(--color-warning, #c8871f) 16%, transparent);
+	border-color: color-mix(in oklab, var(--color-warning, #c8871f) 32%, transparent);
+}
+
+.gui-connector-pill--ok {
+	color: oklch(0.62 0.14 150);
+	background: color-mix(in oklab, oklch(0.68 0.15 150) 14%, transparent);
+	border-color: color-mix(in oklab, oklch(0.68 0.15 150) 30%, transparent);
+}
+
+/* Embedded connectors share `.gui-plugin-card` above (no `.gui-agent-card`
+ * override that could leave orphaned pointer-light bands on borderless rows). */
 
 .gui-connector-name {
 	overflow: hidden;

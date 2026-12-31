@@ -228,6 +228,8 @@ export function readFaceTokens(): Record<string, string> {
 export type WidgetFaceMessage =
 	| { kind: "resize"; height: number }
 	| { kind: "submit"; text: string; data?: unknown }
+	/** Persistent state patch emitted by an interactive board/card face. */
+	| { kind: "state"; data: Record<string, unknown> }
 	/** A card reading one of its own workspace files. The host resolves it
 	 *  against the card's folder; the face never sees a path outside it. */
 	| { kind: "resource"; id: number; op: "list" | "read"; path: string }
@@ -285,7 +287,40 @@ export function readWidgetFaceMessage(
 		const data = readAnswerData(d.data);
 		return { kind: "submit", text: d.text.slice(0, MAX_SUBMIT_TEXT), ...(data !== undefined ? { data } : {}) };
 	}
+	if (d.type === "musepi-widget-state" && d.data && typeof d.data === "object" && !Array.isArray(d.data)) {
+		const data = readAnswerData(d.data);
+		if (data && typeof data === "object" && !Array.isArray(data)) {
+			return { kind: "state", data: data as Record<string, unknown> };
+		}
+	}
 	return null;
+}
+
+/** Serialize JSON safely for embedding inside an inline `<script>` tag. */
+export function serializeInlineJson(value: unknown): string {
+	return JSON.stringify(value)
+		.replace(/</g, "\\u003c")
+		.replace(/\u2028/g, "\\u2028")
+		.replace(/\u2029/g, "\\u2029");
+}
+
+/**
+ * Keep `<!doctype html>` at byte 0 of `srcdoc` so sandboxed widgets render in
+ * Standards Mode instead of Quirks Mode. Host styles and boot scripts are
+ * inserted right after `<head...>` when present, otherwise after the doctype.
+ */
+export function injectHtmlFaceHead(raw: string, injected: string): string {
+	const headMatch = /<head(?:\s[^>]*)?>/i.exec(raw);
+	if (headMatch) {
+		const end = headMatch.index + headMatch[0].length;
+		return raw.slice(0, end) + injected + raw.slice(end);
+	}
+	const doctypeMatch = /^\s*<!doctype\s+html[^>]*>/i.exec(raw);
+	if (doctypeMatch) {
+		const end = doctypeMatch[0].length;
+		return raw.slice(0, end) + injected + raw.slice(end);
+	}
+	return injected + raw;
 }
 
 /** Keep the answer payload only when it is small, serializable JSON. The face
@@ -637,11 +672,20 @@ document.addEventListener("selectionchange", function () {
   musepiSelectionTimer = setTimeout(musepiReportSelection, 180);
 });
 window.musepiSubmit = function (text, data) {
-  // One answer per card: the host drops repeats, and this keeps the face
-  // from queueing them in the first place.
-  if (window.musepiWidgetAnswered) return;
+  // One answer per card on chat transcripts; board cards pass repeatable=true
+  // so they can keep invoking the agent across multiple clicks.
+  if (window.musepiWidgetAnswered && !window.__MUSEPI_REPEATABLE_SUBMIT__) return;
   try {
     parent.postMessage({ type: "musepi-widget-submit", text: String(text == null ? "" : text), data: data === undefined ? undefined : data }, "*");
+  } catch (err) {}
+};
+window.musepiSaveState = function (patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return;
+  try {
+    var next = Object.assign({}, window.__WIDGET_DATA__ || {}, patch);
+    window.__WIDGET_DATA__ = next;
+    window.musepiWidgetData = next;
+    parent.postMessage({ type: "musepi-widget-state", data: patch }, "*");
   } catch (err) {}
 };
 window.addEventListener("load", function () { musepiMeasure.dirty = 1; musepiReportHeight(); });
@@ -821,6 +865,7 @@ export function HtmlCard({
 	mountId,
 	interactive = true,
 	sendPrompt,
+	allowRepeatSubmit,
 	annotateCapture,
 	allowRepair = false,
 	autoRepair = false,
@@ -837,9 +882,10 @@ export function HtmlCard({
 	interactive?: boolean;
 	/** Submit a face's answer: as a user prompt (ordinary card) or into the
 	 *  pending tool call (a page holding the turn). `data` is the structured
-	 *  payload a face may attach; ordinary prompts ignore it. Absent in hosts
-	 *  that do not accept widget input (board canvas). */
+	 *  payload a face may attach; ordinary prompts ignore it. */
 	sendPrompt?: (text: string, data?: unknown) => void;
+	/** Board cards can invoke sendPrompt repeatedly without permanently locking. */
+	allowRepeatSubmit?: boolean;
 	/** 统一标注(桌面渲染器提供卡片 rasterize 时才出现入口):宿主把卡片
 	 * 拍成图,标注截图的合成由本组件完成。缺省时隐藏标注按钮。 */
 	annotateCapture?: () => Promise<Blob | null>;
@@ -883,7 +929,22 @@ export function HtmlCard({
 	const [annotating, setAnnotating] = useState(false);
 	useEffect(() => {
 		setAnnotating(false);
-	}, [data.data, theme, raw]);
+	}, [theme, raw]);
+
+	// Keep the initial payload snapshot per (frameKey, theme) so live state updates
+	// flow via postMessage (`musepi-widget-data`) without rebuilding srcdoc and
+	// losing in-frame JS state, focus, or timers.
+	const frameKey = useMemo(() => (raw ? `${raw.length}:${fnv1a(raw)}` : ""), [raw]);
+	const initialPayloadRef = useRef<Record<string, unknown>>({});
+	const latestDataRef = useRef<Record<string, unknown>>({});
+	const dataPayload = (data.data ?? {}) as Record<string, unknown>;
+	latestDataRef.current = dataPayload;
+	const docKey = `${frameKey}:${theme}:${canvasId ?? ""}:${mountId ?? ""}`;
+	const lastDocKeyRef = useRef<string>("");
+	if (lastDocKeyRef.current !== docKey) {
+		lastDocKeyRef.current = docKey;
+		initialPayloadRef.current = dataPayload;
+	}
 
 	// The page's root size follows the chat body, so rem/em markup scales with
 	// the interface size setting instead of the browser's 16px default.
@@ -893,15 +954,20 @@ export function HtmlCard({
 			: Math.round(Number.parseFloat(getComputedStyle(document.body).fontSize) || 16);
 	const doc = useMemo(() => {
 		if (!raw || oversize) return "";
-		const payload = (data.data ?? {}) as Record<string, unknown>;
+		const payload = initialPayloadRef.current;
 		const head =
 			`<meta charset="utf-8">` +
 			// No height:100% on html/body: the frame is sized to the page's own
 			// content, and a viewport-height body made the report circular.
 			`<style>html,body{margin:0;padding:0;box-sizing:border-box}*{box-sizing:border-box}` +
-			// Native form controls / scrollbars follow the injected scheme.
-			`html.musepi-theme-dark,html.omp-theme-dark{color-scheme:dark}` +
-			`html.musepi-theme-light,html.omp-theme-light{color-scheme:light}` +
+			// Native form controls / scrollbars follow the injected scheme, with
+			// sleek thin overlay scrollbars instead of heavy 14px OS chrome.
+			`html.musepi-theme-dark,html.omp-theme-dark{color-scheme:dark;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}` +
+			`html.musepi-theme-light,html.omp-theme-light{color-scheme:light;scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.18) transparent}` +
+			`::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}` +
+			`html.musepi-theme-dark ::-webkit-scrollbar-thumb,html.omp-theme-dark ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:999px}` +
+			`html.musepi-theme-light ::-webkit-scrollbar-thumb,html.omp-theme-light ::-webkit-scrollbar-thumb{background:rgba(0,0,0,.18);border-radius:999px}` +
+			`::-webkit-scrollbar-thumb:hover{background:rgba(160,160,170,.38)}` +
 			// Readability floor for faces that don't set their own type — a
 			// theme-matching text color (the #1 cause of "字体看不清" is model HTML
 			// with no color: the iframe default black vanishes on the dark scheme).
@@ -912,9 +978,10 @@ export function HtmlCard({
 			`</style>`;
 		const tokens = readFaceTokens();
 		const boot = bootScript(canvasId ?? "", mountId ?? "", theme, tokens, baseFontPx);
-		const bootData = `<script>window.__WIDGET_DATA__ = ${JSON.stringify(payload)};</script>`;
-		return head + bootData + boot + raw;
-	}, [raw, oversize, data.data, canvasId, mountId, theme, baseFontPx]);
+		const repeatFlag = allowRepeatSubmit ? "window.__MUSEPI_REPEATABLE_SUBMIT__ = true;" : "";
+		const bootData = `<script>window.__WIDGET_DATA__ = ${serializeInlineJson(payload)};${repeatFlag}</script>`;
+		return injectHtmlFaceHead(raw, head + bootData + boot);
+	}, [raw, oversize, canvasId, mountId, theme, baseFontPx, allowRepeatSubmit]);
 
 	// Push data changes into the live frame (task refresh / editor edit).
 	useEffect(() => {
@@ -1061,10 +1128,9 @@ export function HtmlCard({
 	// The sandbox face reports its content height (musepi-widget-resize) so the
 	// iframe grows to fit instead of clamping to the 320px inline floor —
 	// tall faces stop being cut off, short faces stop leaving dead space.
-	// The measured height is remembered per page (keyed by its own bytes), so
+	// The measured height is remembered per page (keyed by `frameKey` above), so
 	// a virtualized transcript that unmounts a card and mounts it again
 	// restores the size instead of growing from the floor under the reader.
-	const frameKey = useMemo(() => (raw ? `${raw.length}:${fnv1a(raw)}` : ""), [raw]);
 	const [frameHeight, setFrameHeight] = useState<number | null>(() =>
 		frameKey ? (rememberedFrameHeights.get(frameKey) ?? null) : null,
 	);
@@ -1193,7 +1259,15 @@ export function HtmlCard({
 					.catch((error: unknown) =>
 						reply({ ok: false, error: error instanceof Error ? error.message : String(error) }),
 					);
+			} else if (msg?.kind === "state") {
+				const next = { ...latestDataRef.current, ...msg.data };
+				latestDataRef.current = next;
+				update({ data: next });
 			} else if (msg?.kind === "submit") {
+				if (allowRepeatSubmit) {
+					sendPrompt?.(msg.text, msg.data);
+					return;
+				}
 				const claimed = gateRef.current.claim(msg.text);
 				if (claimed === null) return;
 				const answer = { text: claimed, ...(msg.data !== undefined ? { data: msg.data } : {}) };
@@ -1206,7 +1280,7 @@ export function HtmlCard({
 		};
 		window.addEventListener("message", onMsg);
 		return () => window.removeEventListener("message", onMsg);
-	}, [raw, sendPrompt]);
+	}, [raw, sendPrompt, allowRepeatSubmit, update]);
 
 	const headSlot = useContext(WidgetHeadActionsSlot);
 	if (!raw || oversize) {

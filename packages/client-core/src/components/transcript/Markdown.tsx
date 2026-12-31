@@ -286,13 +286,17 @@ const SANITIZE_TAGS = new Set([
 	"b",
 	"blockquote",
 	"br",
+	"center",
 	"code",
 	"dd",
+	"del",
 	"details",
 	"div",
 	"dl",
 	"dt",
 	"em",
+	"figcaption",
+	"figure",
 	"h1",
 	"h2",
 	"h3",
@@ -302,7 +306,10 @@ const SANITIZE_TAGS = new Set([
 	"hr",
 	"i",
 	"img",
+	"ins",
+	"kbd",
 	"li",
+	"mark",
 	"ol",
 	"p",
 	"picture",
@@ -354,27 +361,137 @@ const SANITIZE_DROP_CONTENT = [
 	"image",
 ];
 
+const SANITIZE_STYLE_TAGS = new Set([
+	"a",
+	"blockquote",
+	"center",
+	"code",
+	"details",
+	"div",
+	"figcaption",
+	"figure",
+	"h1",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"img",
+	"li",
+	"ol",
+	"p",
+	"picture",
+	"pre",
+	"small",
+	"span",
+	"sub",
+	"summary",
+	"sup",
+	"table",
+	"td",
+	"th",
+	"ul",
+]);
+
 /** Per-tag attribute allowlist. URLs are scheme-checked, dimensions and
- *  spans must be plain integers, alignment an enum — everything else
- *  (on*, style, class, id, srcdoc, …) is dropped. */
+ *  spans must be plain integers (or percentages for width/height), alignment
+ *  an enum, and inline `style` passes a strict presentational allowlist on
+ *  {@link SANITIZE_STYLE_TAGS} — everything else (`on*`, `class`, `id`,
+ *  `srcdoc`, unsafe CSS, …) is dropped. */
 const SANITIZE_ATTRS: Record<string, string[]> = {
 	a: ["href", "title"],
-	img: ["src", "alt", "width", "height", "align"],
-	source: ["srcset", "media", "type"],
-	td: ["align", "colspan", "rowspan"],
-	th: ["align", "colspan", "rowspan"],
-	div: ["align"],
-	p: ["align"],
-	span: ["align"],
+	blockquote: ["cite"],
+	details: ["open"],
+	div: ["align", "title"],
 	h1: ["align"],
 	h2: ["align"],
 	h3: ["align"],
 	h4: ["align"],
 	h5: ["align"],
 	h6: ["align"],
-	blockquote: ["cite"],
+	img: ["src", "alt", "title", "width", "height", "align"],
+	ol: ["start"],
+	p: ["align", "title"],
 	q: ["cite"],
+	source: ["srcset", "media", "type"],
+	span: ["align", "title"],
+	table: ["align"],
+	td: ["align", "colspan", "rowspan", "width", "height", "title"],
+	th: ["align", "colspan", "rowspan", "width", "height", "title"],
 };
+
+const SAFE_STYLE_PROPS: Record<string, RegExp> = {
+	"align-items": /^(?:flex-start|flex-end|start|end|center|baseline|stretch)$/,
+	clear: /^(?:left|right|both|none)$/,
+	color: /^(?:#[\da-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([\d.,%\s/+-]+\)|[a-z]{3,20})$/,
+	"background-color": /^(?:#[\da-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([\d.,%\s/+-]+\)|[a-z]{3,20})$/,
+	"border-radius": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
+	"column-gap": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	display: /^(?:inline|inline-block|block|flex|inline-flex)$/,
+	"flex-wrap": /^(?:nowrap|wrap|wrap-reverse)$/,
+	float: /^(?:left|right|none)$/,
+	"font-size": /^(?:\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%)|small|smaller|medium|large|larger)$/,
+	"font-style": /^(?:normal|italic|oblique)$/,
+	"font-weight": /^(?:normal|bold|bolder|lighter|[1-9]00)$/,
+	gap: /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	height: /^(?:auto|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"justify-content": /^(?:flex-start|flex-end|start|end|center|space-between|space-around|space-evenly)$/,
+	"line-height": /^(?:normal|\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%)?)$/,
+	margin: /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
+	"margin-top": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-right": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-bottom": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-left": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-inline": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"margin-inline-start": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-inline-end": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-block": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"margin-block-start": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"margin-block-end": /^(?:auto|0|-?\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"max-height": /^(?:none|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"max-width": /^(?:none|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"min-height": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"min-width": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"object-fit": /^(?:contain|cover|fill|none|scale-down)$/,
+	opacity: /^(?:0|1|0?\.\d{1,3})$/,
+	padding: /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))){0,3}$/,
+	"padding-top": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-right": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-bottom": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-left": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-inline": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"padding-inline-start": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-inline-end": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-block": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))(?:\s+(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%)))?$/,
+	"padding-block-start": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"padding-block-end": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"row-gap": /^(?:0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	"text-align": /^(?:left|right|center|justify|start|end)$/,
+	"vertical-align": /^(?:baseline|sub|super|text-top|text-bottom|middle|top|bottom|-?\d{1,3}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+	width: /^(?:auto|0|\d{1,4}(?:\.\d{1,2})?(?:px|em|rem|%))$/,
+};
+
+const UNSAFE_CSS_RE = /(?:url\s*\(|expression\s*\(|javascript:|vbscript:|data:|behavior:|@import|-moz-binding|var\s*\(|\\|\/\*|[<>])/i;
+
+function sanitizeInlineStyle(raw: string): string | null {
+	if (!raw || UNSAFE_CSS_RE.test(raw)) return null;
+	const kept: string[] = [];
+	for (const decl of raw.split(";")) {
+		const colon = decl.indexOf(":");
+		if (colon <= 0) continue;
+		const prop = decl.slice(0, colon).trim().toLowerCase();
+		const rule = SAFE_STYLE_PROPS[prop];
+		if (!rule) continue;
+		const value = decl
+			.slice(colon + 1)
+			.trim()
+			.toLowerCase()
+			.replace(/\s+/g, " ");
+		if (!value || !rule.test(value)) continue;
+		kept.push(`${prop}: ${value}`);
+	}
+	return kept.length > 0 ? kept.join("; ") : null;
+}
 
 const UNBROKEN_RUN_LIMIT = 2000;
 
@@ -467,11 +584,19 @@ function cleanSrcset(value: string): string | null {
 
 function sanitizeAttrs(tag: string, rawAttrs: string): string {
 	const allowed = SANITIZE_ATTRS[tag];
-	if (!allowed) return "";
+	const allowStyle = SANITIZE_STYLE_TAGS.has(tag);
+	if (!allowed && !allowStyle) return "";
 	let out = "";
 	for (const match of rawAttrs.matchAll(/([a-zA-Z-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g)) {
 		const name = (match[1] ?? "").toLowerCase();
-		if (!allowed.includes(name)) continue;
+		if (name === "style") {
+			if (!allowStyle) continue;
+			const value = unescapeHtml(match[2] ?? match[3] ?? match[4] ?? "");
+			const safeStyle = sanitizeInlineStyle(value);
+			if (safeStyle) out += ` style="${escapeHtml(safeStyle)}"`;
+			continue;
+		}
+		if (!allowed?.includes(name)) continue;
 		const value = unescapeHtml(match[2] ?? match[3] ?? match[4] ?? "");
 		if (name === "href" || name === "cite") {
 			const safe = safeHref(value);
@@ -485,24 +610,30 @@ function sanitizeAttrs(tag: string, rawAttrs: string): string {
 			const safe = cleanSrcset(value);
 			if (safe === null) continue;
 			out += ` srcset="${escapeHtml(safe)}"`;
-		} else if (name === "width" || name === "height" || name === "colspan" || name === "rowspan") {
+		} else if (name === "width" || name === "height") {
+			if (/^\d{1,5}%?$/.test(value.trim())) out += ` ${name}="${value.trim()}"`;
+		} else if (name === "colspan" || name === "rowspan" || name === "start") {
 			if (/^\d{1,5}$/.test(value.trim())) out += ` ${name}="${value.trim()}"`;
 		} else if (name === "align") {
 			if (/^(left|right|center)$/i.test(value.trim())) out += ` align="${value.trim().toLowerCase()}"`;
+		} else if (name === "open") {
+			out += " open";
 		} else {
 			out += ` ${name}="${escapeHtml(value)}"`;
 		}
 	}
 	if (tag === "a" && out.includes(" href=")) out += ` target="_blank" rel="noopener"`;
+	if (tag === "img" && out.includes(" src=")) out += ` loading="lazy" decoding="async"`;
 	return out;
 }
 
 /**
  * Sanitize a raw HTML fragment for surfaces that opted into it (GitHub
- * issue/PR bodies): allowlisted tags/attributes survive with scheme-checked
- * URLs, dangerous content is removed whole, event handlers and styles never
- * pass. DOM-free string processing — the parse also runs server-side and in
- * tests, and marked hands us one fragment at a time.
+ * issue/PR bodies and plugin/skill READMEs): allowlisted tags/attributes and
+ * safe presentational inline CSS survive with scheme-checked URLs; dangerous
+ * content, event handlers, and unsafe CSS are dropped. DOM-free string
+ * processing — the parse also runs server-side and in tests, and marked hands
+ * us one fragment at a time.
  */
 export function sanitizeHtmlFragment(raw: string): string {
 	let out = raw.replace(/<!--[\s\S]*?(?:-->|$)/g, "").replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
@@ -614,7 +745,9 @@ const md = new Marked({
 				// Unclosed streaming tag: emit escaped text rather than corrupt DOM.
 				return escapeHtml(unescapeHtml(text));
 			}
-			const cleaned = text.replace(/<\/?(?:advisory|span|text)\b(?:\s[^>]*)?\s*\/?>/gi, "");
+			const cleaned = allowRawHtml
+				? text.replace(/<\/?(?:advisory|text)\b(?:\s[^>]*)?\s*\/?>/gi, "")
+				: text.replace(/<\/?(?:advisory|span|text)\b(?:\s[^>]*)?\s*\/?>/gi, "");
 			if (cleaned === "") return "";
 			if (allowRawHtml) {
 				// A lone opener (inline tokens arrive one tag at a time): its

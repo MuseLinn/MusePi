@@ -8,7 +8,7 @@ import { StreamMarkupHealing } from "@musepi/pi-ai/utils/stream-markup-healing";
 import { isConPTYHosted } from "@musepi/pi-tui";
 import { isTerminalHeadless, logger, prompt } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
-import { resolveRoleSelection } from "../config/model-resolver";
+import { isRetryableRoleModelError, resolveRoleModelCandidates } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import titleMarkerInstruction from "../prompts/system/title-marker-instruction.md" with { type: "text" };
 import titleSystemPrompt from "../prompts/system/title-system.md" with { type: "text" };
@@ -96,16 +96,16 @@ const LEADING_THINKING_FENCE_RE = /^\s*```(?:thinking|reasoning)\b[\s\S]*?```\s*
 const LEADING_PROSE_THINKING_PREAMBLE_RE =
 	/^[ \t]*(?:(?:here(?:['’]s| is)[ \t]+(?:a|the|my)[ \t]+)|my[ \t]+)?(?:thinking|thought|reasoning)[ \t]+process[ \t]*:?[ \t]*(?:\r?\n|$)/i;
 
-function getTitleModel(registry: ModelRegistry, settings: Settings, currentModel?: Model<Api>): Model<Api> | undefined {
+function getTitleModelCandidates(
+	registry: ModelRegistry,
+	settings: Settings,
+	currentModel?: Model<Api>,
+): Model<Api>[] {
 	const availableModels = registry.getAvailable();
-	if (availableModels.length === 0) return undefined;
-
-	const titleModel = resolveRoleSelection(["tiny", "commit", "smol"], settings, availableModels)?.model;
-	if (titleModel) return titleModel;
-
-	if (currentModel) return currentModel;
-
-	return undefined;
+	if (availableModels.length === 0) return [];
+	return resolveRoleModelCandidates(["tiny", "commit", "smol"], settings, availableModels, {
+		fallbackModels: currentModel ? [currentModel] : undefined,
+	}).map(c => c.model);
 }
 
 /**
@@ -228,8 +228,8 @@ export async function generateTitleOnline(
 	customSystemPrompt?: string,
 	languageDirective?: string,
 ): Promise<string | null> {
-	const model = getTitleModel(registry, settings, currentModel);
-	if (!model) {
+	const candidates = getTitleModelCandidates(registry, settings, currentModel);
+	if (candidates.length === 0) {
 		logger.warn("title-generator: no title model found", { sessionId, reason: "no-title-model" });
 		return null;
 	}
@@ -243,89 +243,97 @@ export async function generateTitleOnline(
 	const basePrompt = titleSystemPrompt ? [titleSystemPrompt, TITLE_MARKER_INSTRUCTION] : [TITLE_SYSTEM_PROMPT];
 	const systemPrompt = languageDirective ? [...basePrompt, languageDirective] : basePrompt;
 	const userMessage = formatTitleUserMessage(firstMessage);
-	const modelName = `${model.provider}/${model.id}`;
-	const modelContext = {
-		sessionId,
-		provider: model.provider,
-		id: model.id,
-		model: modelName,
-	};
-	logger.debug("title-generator: start", modelContext);
+	// Title generation is a 3-7 word task, but the ceiling has to survive
+	// backends that ignore `disableReasoning` (see TITLE_MAX_TOKENS above).
+	const maxTokens = TITLE_MAX_TOKENS;
 
-	try {
-		const apiKey = await registry.getApiKey(model, sessionId);
-		if (!apiKey) {
-			logger.warn("title-generator: no API key", { ...modelContext, reason: "missing-api-key" });
-			return null;
-		}
-		// Resolve metadata after getApiKey so the session-sticky credential for this
-		// request is already recorded; metadataResolver can then return the correct
-		// account_uuid rather than the snapshot-at-call-site value.
-		const metadata = metadataResolver?.(model.provider);
+	for (let i = 0; i < candidates.length; i++) {
+		const model = candidates[i];
+		const modelName = `${model.provider}/${model.id}`;
+		const modelContext = {
+			sessionId,
+			provider: model.provider,
+			id: model.id,
+			model: modelName,
+		};
+		logger.debug("title-generator: start", modelContext);
 
-		// Title generation is a 3-7 word task, but the ceiling has to survive
-		// backends that ignore `disableReasoning` (see TITLE_MAX_TOKENS above).
-		const maxTokens = TITLE_MAX_TOKENS;
-		logger.debug("title-generator: request", { ...modelContext, maxTokens });
+		try {
+			const apiKey = await registry.getApiKey(model, sessionId);
+			if (!apiKey) {
+				logger.warn("title-generator: no API key", { ...modelContext, reason: "missing-api-key" });
+				continue;
+			}
+			// Resolve metadata after getApiKey so the session-sticky credential for this
+			// request is already recorded; metadataResolver can then return the correct
+			// account_uuid rather than the snapshot-at-call-site value.
+			const metadata = metadataResolver?.(model.provider);
+			logger.debug("title-generator: request", { ...modelContext, maxTokens });
 
-		const response = await completeSimple(
-			model,
-			{
-				systemPrompt,
-				messages: [{ role: "user", content: userMessage, timestamp: Date.now() }],
-			},
-			{
-				apiKey: registry.resolver(model, sessionId),
-				maxTokens,
-				disableReasoning: true,
-				// Greedy decode: titling is extraction, not generation. Backends that
-				// default temperature high (e.g. Ollama's 0.8) otherwise garble names
-				// from the message ("hashline" → "HasHroshi"). Providers whose models
-				// reject sampling params drop this via `supportsSamplingParams`.
-				temperature: 0,
-				metadata,
-				signal,
-			},
-		);
+			const response = await completeSimple(
+				model,
+				{
+					systemPrompt,
+					messages: [{ role: "user", content: userMessage, timestamp: Date.now() }],
+				},
+				{
+					apiKey: registry.resolver(model, sessionId),
+					maxTokens,
+					disableReasoning: true,
+					// Greedy decode: titling is extraction, not generation. Backends that
+					// default temperature high (e.g. Ollama's 0.8) otherwise garble names
+					// from the message ("hashline" → "HasHroshi"). Providers whose models
+					// reject sampling params drop this via `supportsSamplingParams`.
+					temperature: 0,
+					metadata,
+					signal,
+				},
+			);
 
-		if (response.stopReason === "error") {
-			logger.warn("title-generator: response error", {
+			if (response.stopReason === "error") {
+				const errMsg = response.errorMessage ?? "";
+				logger.warn("title-generator: response error", {
+					...modelContext,
+					reason: "provider-response-error",
+					stopReason: response.stopReason,
+					errorMessage: errMsg,
+				});
+				if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
+				return null;
+			}
+
+			const title = normalizeGeneratedTitle(extractGeneratedTitle(response.content), firstMessage);
+
+			if (!title) {
+				logger.debug("title-generator: no title returned", {
+					...modelContext,
+					reason: "model-returned-none",
+					usage: response.usage,
+					stopReason: response.stopReason,
+				});
+				return null;
+			}
+
+			logger.debug("title-generator: success", {
 				...modelContext,
-				reason: "provider-response-error",
-				stopReason: response.stopReason,
-				errorMessage: response.errorMessage,
-			});
-			return null;
-		}
-
-		const title = normalizeGeneratedTitle(extractGeneratedTitle(response.content), firstMessage);
-
-		if (!title) {
-			logger.debug("title-generator: no title returned", {
-				...modelContext,
-				reason: "model-returned-none",
+				title,
 				usage: response.usage,
 				stopReason: response.stopReason,
 			});
+
+			return title;
+		} catch (err) {
+			const errMsg = err instanceof Error ? err.message : String(err);
+			logger.warn("title-generator: error", {
+				...modelContext,
+				reason: "exception",
+				error: errMsg,
+			});
+			if (i < candidates.length - 1 && !signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
 			return null;
 		}
-
-		logger.debug("title-generator: success", {
-			...modelContext,
-			title,
-			usage: response.usage,
-			stopReason: response.stopReason,
-		});
-
-		return title;
-	} catch (err) {
-		logger.warn("title-generator: error", {
-			...modelContext,
-			reason: "exception",
-			error: err instanceof Error ? err.message : String(err),
-		});
-		return null;
 	}
+	return null;
 }
 
 function extractGeneratedTitle(contentBlocks: AssistantMessage["content"]): string {

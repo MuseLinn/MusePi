@@ -58,6 +58,28 @@ export type AtCandidate =
 			workspaceName?: string;
 	  }
 	| {
+			kind: "plugin";
+			/** Canonical extension/package id (inserted as `plugin://<id>`). */
+			id: string;
+			/** Localized display name shown in the "@" row and chip. */
+			name: string;
+			description?: string;
+			version?: string;
+			icon?: string;
+	  }
+	| {
+			kind: "rule";
+			/** Unique rule key or relative path (inserted as `rule://<key>`). */
+			id: string;
+			/** Display name shown in the "@" row and chip. */
+			name: string;
+			description?: string;
+			filePath?: string;
+			level?: string;
+			pluginName?: string;
+			subtitle?: string;
+	  }
+	| {
 			kind: "resource";
 			/** Connected MCP server name exposing this resource or template. */
 			serverName: string;
@@ -71,13 +93,26 @@ export type AtCandidate =
 	  };
 
 /** Group headings the "@" menu renders, in menu order. */
-export type AtCandidateGroup = "bot" | "session" | "resource" | "file";
+export type AtCandidateGroup = "bot" | "session" | "plugin" | "rule" | "resource" | "file";
 
 export function atCandidateGroup(candidate: AtCandidate): AtCandidateGroup {
 	if (candidate.kind === "bot") return "bot";
 	if (candidate.kind === "session") return "session";
+	if (candidate.kind === "plugin") return "plugin";
+	if (candidate.kind === "rule") return "rule";
 	if (candidate.kind === "resource") return "resource";
 	return "file";
+}
+
+/** Parse optional scoped prefixes (`@plugin:foo`, `@rules:bar`) so users can
+ *  narrow the "@" picker directly to plugins or rules. */
+export function parseAtQuery(raw: string): { scope?: "plugin" | "rule"; term: string } {
+	const trimmed = raw.trim().toLowerCase();
+	const pluginMatch = /^plugins?:(.*)$/.exec(trimmed);
+	if (pluginMatch) return { scope: "plugin", term: (pluginMatch[1] ?? "").trim() };
+	const ruleMatch = /^rules?:(.*)$/.exec(trimmed);
+	if (ruleMatch) return { scope: "rule", term: (ruleMatch[1] ?? "").trim() };
+	return { term: trimmed };
 }
 
 /**
@@ -96,6 +131,19 @@ function atMatchRank(candidate: AtCandidate, query: string): number {
 	if (candidate.kind === "bot") {
 		if ((candidate.title ?? "").toLowerCase().includes(query)) return 3;
 		if (candidate.id.toLowerCase().includes(query)) return 3;
+		return 4;
+	}
+	if (candidate.kind === "plugin") {
+		if (candidate.id.toLowerCase().includes(query)) return 3;
+		if ((candidate.description ?? "").toLowerCase().includes(query)) return 3;
+		return 4;
+	}
+	if (candidate.kind === "rule") {
+		if (candidate.id.toLowerCase().includes(query)) return 3;
+		if ((candidate.filePath ?? "").toLowerCase().includes(query)) return 3;
+		if ((candidate.pluginName ?? "").toLowerCase().includes(query)) return 3;
+		if ((candidate.subtitle ?? "").toLowerCase().includes(query)) return 3;
+		if ((candidate.description ?? "").toLowerCase().includes(query)) return 3;
 		return 4;
 	}
 	if (candidate.kind === "resource") {
@@ -127,6 +175,23 @@ function atMatches(candidate: AtCandidate, query: string): boolean {
 			candidate.id.toLowerCase().includes(query)
 		);
 	}
+	if (candidate.kind === "plugin") {
+		return (
+			candidate.name.toLowerCase().includes(query) ||
+			candidate.id.toLowerCase().includes(query) ||
+			(candidate.description ?? "").toLowerCase().includes(query)
+		);
+	}
+	if (candidate.kind === "rule") {
+		return (
+			candidate.name.toLowerCase().includes(query) ||
+			candidate.id.toLowerCase().includes(query) ||
+			(candidate.filePath ?? "").toLowerCase().includes(query) ||
+			(candidate.pluginName ?? "").toLowerCase().includes(query) ||
+			(candidate.subtitle ?? "").toLowerCase().includes(query) ||
+			(candidate.description ?? "").toLowerCase().includes(query)
+		);
+	}
 	if (candidate.kind === "resource") {
 		return (
 			candidate.name.toLowerCase().includes(query) ||
@@ -141,18 +206,23 @@ function atMatches(candidate: AtCandidate, query: string): boolean {
 const AT_GROUP_ORDER: Record<AtCandidateGroup, number> = {
 	bot: 0,
 	session: 1,
-	resource: 2,
-	file: 3,
+	plugin: 2,
+	rule: 3,
+	resource: 4,
+	file: 5,
 };
 
 /**
  * Order the "@" list: bots first (in bot/room sessions, addressing a bot is
- * the primary "@" gesture), then sessions, then workspace files; each group
- * is ranked by match quality and recency.
+ * the primary "@" gesture), then sessions, plugins, rules, MCP resources, and
+ * workspace files; each group is ranked by match quality and recency.
  */
 export function rankAtCandidates(candidates: readonly AtCandidate[], query: string): AtCandidate[] {
-	const q = query.trim().toLowerCase();
-	const matched = candidates.filter(candidate => atMatches(candidate, q));
+	const { scope, term: q } = parseAtQuery(query);
+	const matched = candidates.filter(candidate => {
+		if (scope && candidate.kind !== scope) return false;
+		return atMatches(candidate, q);
+	});
 	return matched.sort((a, b) => {
 		const byGroup = AT_GROUP_ORDER[atCandidateGroup(a)] - AT_GROUP_ORDER[atCandidateGroup(b)];
 		if (byGroup !== 0) return byGroup;

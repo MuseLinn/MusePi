@@ -113,7 +113,7 @@ import { QueuePanel } from "@musepi/client-ui-composer/src/composer/queue-panel"
 import { QuotaPillButton } from "@musepi/client-ui-composer/src/composer/QuotaDisplay";
 import { QuoteCards } from "@musepi/client-ui-composer/src/composer/quote-cards";
 import { ScreenshotEditorDialog } from "@musepi/client-ui-composer/src/composer/ScreenshotEditorDialog";
-import { withSessionReferences } from "@musepi/client-ui-composer/src/composer/session-references";
+import { withComposerReferences } from "@musepi/client-ui-composer/src/composer/session-references";
 import { SharedComposerEditorSlot } from "@musepi/client-ui-composer/src/composer/shared-editor-host";
 import { SketchPad } from "@musepi/client-ui-composer/src/composer/SketchPad";
 import { SlashCommandTip } from "@musepi/client-ui-composer/src/composer/slash-command-tip";
@@ -142,7 +142,12 @@ import {
 } from "@musepi/client-ui-composer/src/composer/use-attachments";
 import { useCompletion } from "@musepi/client-ui-composer/src/composer/use-completion";
 import { useComposerIntake } from "@musepi/client-ui-composer/src/composer/use-composer-intake";
-import { lookupSessionTitle, useComposerMarks } from "@musepi/client-ui-composer/src/composer/use-composer-marks";
+import {
+	lookupPluginRef,
+	lookupRuleRef,
+	lookupSessionTitle,
+	useComposerMarks,
+} from "@musepi/client-ui-composer/src/composer/use-composer-marks";
 import { useDesignSystems } from "@musepi/client-ui-composer/src/composer/use-design-systems";
 import { useDictation } from "@musepi/client-ui-composer/src/composer/use-dictation";
 import { useDraftPersistence } from "@musepi/client-ui-composer/src/composer/use-draft-persistence";
@@ -1970,7 +1975,11 @@ export function SessionComposer({
 					const baseText = refs.length > 0 ? `${refs.join("\n")}\n\n${finalMsg}`.trim() : finalMsg;
 					// Name the @-referenced conversations for the model; the reader's
 					// own view strips the block (see textWithoutDisplayContext).
-					const wireText = withSessionReferences(baseText, lookupSessionTitle);
+					const wireText = withComposerReferences(baseText, {
+						sessionTitle: lookupSessionTitle,
+						pluginMeta: lookupPluginRef,
+						ruleMeta: lookupRuleRef,
+					});
 					pushHistory(baseText);
 					dispatchSend(wireText, {
 						images: imageParts,
@@ -1983,7 +1992,11 @@ export function SessionComposer({
 				})();
 				return;
 			}
-			const wireText = withSessionReferences(finalMsg, lookupSessionTitle);
+			const wireText = withComposerReferences(finalMsg, {
+				sessionTitle: lookupSessionTitle,
+				pluginMeta: lookupPluginRef,
+				ruleMeta: lookupRuleRef,
+			});
 			pushHistory(finalMsg);
 			dispatchSend(wireText, {
 				images: imageParts,

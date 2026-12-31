@@ -14,10 +14,10 @@ import type { RpcClient } from "@musepi/client-core";
 import { pushActionToast, SearchField, t, useLocale } from "@musepi/client-core";
 import { tapFeedback } from "@musepi/client-core/src/lib/haptic";
 import { DeviceCode } from "@musepi/client-ui-composer/src/composer/DeviceCode";
-import { Button, DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
+import { Button, Card, DialogFrame, Disclosure, MenuPopup } from "@musepi/client-ui-primitives";
 import { McpServersSection } from "@musepi/client-ui-settings-form/src/client/mcp-servers";
 import { useMcpOAuth } from "@musepi/client-ui-settings-form/src/client/use-mcp-oauth";
-import { Copy, CornerDownLeft } from "lucide-react";
+import { Copy, CornerDownLeft, ExternalLink, Eye, MoreVertical, Plus, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { copyToClipboard, openExternalUrl } from "../../lib/electron";
@@ -27,6 +27,18 @@ import { copyToClipboard, openExternalUrl } from "../../lib/electron";
 interface SlotProps {
 	rpc?: RpcClient | null;
 	onApplyPrompt?: (arg: string) => void;
+	/** Rendered inside Capability Center rather than as a standalone Settings page. */
+	embedded?: boolean;
+	/** Embedded slice: `connected` (Plugins manage tab), `catalog` (Marketplace), or `all`. */
+	embeddedMode?: "all" | "connected" | "catalog";
+	/** Shared search query supplied by Capability Center's single top toolbar. */
+	searchQuery?: string;
+	/** Shared category filter id supplied by Marketplace's category dropdown. */
+	selectedCategory?: string | null;
+	/** Increment to re-fetch catalog when parent toolbar triggers Refresh. */
+	refreshToken?: number;
+	/** Reports available category options and match status to the unified Marketplace toolbar. */
+	onCatalogMetaChange?(meta: { categories: Array<{ id: string; label: string }>; hasMatches: boolean }): void;
 }
 
 import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
@@ -49,6 +61,14 @@ interface CatalogConnector {
 	docsUrl?: string;
 	examples?: string[];
 	examplesZh?: string[];
+	skills?: Array<{
+		id: string;
+		name?: string;
+		description?: string;
+		descriptionZh?: string;
+		sourceUrl?: string;
+		installSpec?: string;
+	}>;
 	kind: "mcp" | "cli";
 	cliAuth: boolean;
 	/** Managed CLI account state (prepare/link/sign-in), when the row declares one. */
@@ -239,11 +259,23 @@ function connectorAuthLabel(connector: CatalogConnector): string {
 	return t("settings.connectorsAuthNone");
 }
 
-export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps): ReactNode {
+export default function ConnectorsSettingsPage({
+	rpc,
+	onApplyPrompt,
+	embedded = false,
+	embeddedMode = "all",
+	searchQuery,
+	selectedCategory,
+	refreshToken = 0,
+	onCatalogMetaChange,
+}: SlotProps): ReactNode {
 	const [connectors, setConnectors] = useState<CatalogConnector[] | null>(null);
 	const [query, setQuery] = useState("");
+	const effectiveQuery = embedded && searchQuery !== undefined ? searchQuery : query;
 	const [detailId, setDetailId] = useState<string | null>(null);
 	const [detailConnector, setDetailConnector] = useState<CatalogConnector | null>(null);
+	const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+	const rowMenuAnchorRef = useRef<HTMLButtonElement | null>(null);
 	const [alternativesOpen, setAlternativesOpen] = useState(false);
 	const [pending, setPending] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -262,6 +294,7 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 	const [probes, setProbes] = useState<Record<string, ProbeOutcome>>({});
 	const [warnings, setWarnings] = useState<string[]>([]);
 	const [category, setCategory] = useState<string | null>(null);
+	const effectiveCategory = embedded && selectedCategory !== undefined ? selectedCategory : category;
 	const [importOpen, setImportOpen] = useState(false);
 	const [deviceTarget, setDeviceTarget] = useState<string | null>(null);
 	const locale = useLocale();
@@ -280,6 +313,21 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 	}, []);
 
 	const importButtonRef = useRef<HTMLButtonElement | null>(null);
+
+	useEffect(() => {
+		const onFocus = (event: Event): void => {
+			const detail = (event as CustomEvent<{ kind?: string; id?: string }>).detail;
+			if (detail?.kind !== "mcp" || !detail.id) return;
+			const targetId = detail.id.startsWith("connector:") ? detail.id.slice("connector:".length) : detail.id;
+			const match = connectors?.find(item => item.id === targetId);
+			if (match) {
+				setDetailId(match.id);
+				setDetailConnector(match);
+			}
+		};
+		window.addEventListener("musepi-focus-extension", onFocus);
+		return () => window.removeEventListener("musepi-focus-extension", onFocus);
+	}, [connectors]);
 
 	/** Closing is the same shared surface travelling back to the card. */
 	const closeDetail = useCallback((): void => {
@@ -329,6 +377,13 @@ export default function ConnectorsSettingsPage({ rpc, onApplyPrompt }: SlotProps
 	useEffect(() => {
 		void load();
 	}, [load]);
+
+	const refreshTokenRef = useRef(refreshToken);
+	useEffect(() => {
+		if (refreshToken === refreshTokenRef.current) return;
+		refreshTokenRef.current = refreshToken;
+		void load();
+	}, [refreshToken, load]);
 
 	/**
 	 * A row becomes enabled only after its sign-in lands: the daemon answers
@@ -406,24 +461,34 @@ ${connector.description}
 ${connector.descriptionZh ?? ""}
 ${connector.category ?? ""}`.toLowerCase();
 
+	const isConnectedMode = embedded && embeddedMode === "connected";
+	const isCatalogMode = embedded && embeddedMode === "catalog";
+
 	const visible = useMemo(() => {
 		if (!connectors) return [];
-		const needle = query.trim().toLowerCase();
-		return connectors.filter(
-			connector =>
-				(category === null || (connector.category ?? "") === category) &&
-				(needle === "" || searchable(connector).includes(needle)),
-		);
-	}, [connectors, query, category]);
+		if (isCatalogMode && effectiveCategory === "packages") return [];
+		const needle = effectiveQuery.trim().toLowerCase();
+		return connectors.filter(connector => {
+			if (isConnectedMode && !connector.enabled && connector.status === "disconnected") return false;
+			const catMatch = effectiveCategory === null || (connector.category ?? "") === effectiveCategory;
+			return catMatch && (needle === "" || searchable(connector).includes(needle));
+		});
+	}, [connectors, effectiveQuery, effectiveCategory, isConnectedMode, isCatalogMode]);
 
 	/**
 	 * The page's opening section. A catalog that marks nothing falls back to
 	 * the groups alone rather than inventing a recommendation.
 	 */
-	const featured = useMemo(() => visible.filter(connector => connector.featured === true), [visible]);
+	const featured = useMemo(
+		() => (isConnectedMode || isCatalogMode ? [] : visible.filter(connector => connector.featured === true)),
+		[visible, isConnectedMode, isCatalogMode],
+	);
 
-	/** Live connections sit above the taxonomy, the way a library splits installed from available. */
-	const connected = useMemo(() => visible.filter(connector => connector.status === "connected"), [visible]);
+	/** Live connections sit above the taxonomy in standalone mode. */
+	const connected = useMemo(
+		() => (isCatalogMode ? [] : visible.filter(connector => connector.enabled || connector.status === "connected")),
+		[visible, isCatalogMode],
+	);
 
 	/**
 	 * Groups in the fixed order the bundled catalog uses. A category this build
@@ -431,9 +496,10 @@ ${connector.category ?? ""}`.toLowerCase();
 	 * with its own taxonomy is grouped rather than dropped.
 	 */
 	const groups = useMemo(() => {
+		if (isConnectedMode) return [];
 		const grouped = new Map<string, CatalogConnector[]>();
 		for (const connector of visible) {
-			if (category === null && connector.featured === true) continue;
+			if (!isCatalogMode && effectiveCategory === null && connector.featured === true) continue;
 			const key = connector.category ?? "";
 			const bucket = grouped.get(key);
 			if (bucket) bucket.push(connector);
@@ -442,7 +508,7 @@ ${connector.category ?? ""}`.toLowerCase();
 		const known = CONNECTOR_CATEGORY_ORDER.filter(key => grouped.has(key));
 		const other = [...grouped.keys()].filter(key => !known.includes(key)).sort((a, b) => a.localeCompare(b));
 		return [...known, ...other].map(key => ({ key, items: grouped.get(key) ?? [] }));
-	}, [visible, category]);
+	}, [visible, effectiveCategory, isConnectedMode, isCatalogMode]);
 
 	const categories = useMemo(() => {
 		if (!connectors) return [];
@@ -451,6 +517,14 @@ ${connector.category ?? ""}`.toLowerCase();
 		const other = [...present].filter(key => !known.includes(key)).sort((a, b) => a.localeCompare(b));
 		return [...known, ...other];
 	}, [connectors]);
+
+	useEffect(() => {
+		if (!onCatalogMetaChange) return;
+		onCatalogMetaChange({
+			categories: categories.map(id => ({ id, label: categoryLabel(id) })),
+			hasMatches: visible.length > 0,
+		});
+	}, [categories, visible.length, onCatalogMetaChange]);
 
 	const refresh = useCallback(async (): Promise<void> => {
 		if (!rpc) return;
@@ -797,6 +871,135 @@ ${connector.category ?? ""}`.toLowerCase();
 			flow?.kind === "waiting";
 		const description =
 			useChineseDescription && connector.descriptionZh ? connector.descriptionZh : connector.description;
+		const statusChips = (
+			<>
+				{connector.verified === "needs-app" && (
+					<span className="gui-provider-chip gui-connector-pill--warn">{t("settings.connectorsNeedsApp")}</span>
+				)}
+				{connector.skills && connector.skills.length > 0 && (
+					<span className="gui-provider-chip">
+						{t("marketplace.skillCountChip", { count: connector.skills.length })}
+					</span>
+				)}
+				{connector.status !== "disconnected" && (
+					<span
+						className={`gui-provider-chip${connector.status === "connected" ? " gui-connector-pill--ok" : " gui-connector-pill--warn"}`}
+					>
+						{statusLabel(connector.status)}
+					</span>
+				)}
+				{isCatalogMode && connector.enabled && connector.status === "disconnected" && (
+					<span className="gui-provider-chip">{t("peer.pluginInstalledBadge")}</span>
+				)}
+			</>
+		);
+		if (embedded) {
+			const menuOpen = rowMenuId === connector.id;
+			return (
+				<Card
+					key={connector.id}
+					data-connector-id={connector.id}
+					variant="interactive"
+					padding="sm"
+					className={`gui-plugin-card gui-connector-card${isCatalogMode && connector.enabled ? " mp-card--installed" : ""}`}
+				>
+					<button type="button" className="gui-connector-main" onClick={() => openDetail(connector)}>
+						<span className="gui-plugin-card-icon" aria-hidden="true">
+							{renderGlyph(connector, "row")}
+						</span>
+						<span className="gui-plugin-card-content">
+							<span className="gui-plugin-card-name">{connector.name}</span>
+							<span className="gui-plugin-card-desc">{description}</span>
+							{(connector.verified === "needs-app" ||
+								connector.status !== "disconnected" ||
+								(connector.skills && connector.skills.length > 0) ||
+								(isCatalogMode && connector.enabled)) && (
+								<span className="gui-plugin-card-foot">{statusChips}</span>
+							)}
+						</span>
+					</button>
+					<div className="gui-plugin-card-actions">
+						{isCatalogMode ? (
+							connector.enabled ? (
+								<>
+									<button
+										ref={el => {
+											if (menuOpen) rowMenuAnchorRef.current = el;
+										}}
+										type="button"
+										className="mp-icon-btn mp-btn mp-btn--ghost"
+										aria-label={t("marketplace.pluginMoreActions")}
+										title={t("marketplace.pluginMoreActions")}
+										aria-haspopup="menu"
+										aria-expanded={menuOpen}
+										onClick={event => {
+											rowMenuAnchorRef.current = event.currentTarget;
+											setRowMenuId(menuOpen ? null : connector.id);
+										}}
+									>
+										<MoreVertical size={15} strokeWidth={1.9} aria-hidden="true" />
+									</button>
+									<MenuPopup
+										open={menuOpen}
+										anchor={rowMenuAnchorRef.current}
+										onOpenChange={open => {
+											if (!open && rowMenuId === connector.id) setRowMenuId(null);
+										}}
+										align="right"
+										flipMode="overflow"
+										className="gui-context-menu mp-card-menu"
+									>
+										<button
+											type="button"
+											role="menuitem"
+											className="gui-context-item"
+											onClick={() => {
+												setRowMenuId(null);
+												openDetail(connector);
+											}}
+										>
+											<Eye size={13} strokeWidth={1.8} aria-hidden="true" />
+											<span>{t("marketplace.pluginViewDetails")}</span>
+										</button>
+										<button
+											type="button"
+											role="menuitem"
+											className="gui-context-item mp-menu-item--danger"
+											onClick={() => {
+												setRowMenuId(null);
+												void disconnect(connector);
+											}}
+										>
+											<Unplug size={13} strokeWidth={1.8} aria-hidden="true" />
+											<span>{t("settings.connectorsDisconnect")}</span>
+										</button>
+									</MenuPopup>
+								</>
+							) : (
+								<button
+									type="button"
+									className="mp-icon-btn mp-btn mp-btn--accent"
+									disabled={busy}
+									aria-label={busy ? t("settings.connectorsStatusConnecting") : t("marketplace.addPlugin")}
+									title={busy ? t("settings.connectorsStatusConnecting") : t("marketplace.addPlugin")}
+									onClick={() => void connect(connector)}
+								>
+									<Plus size={15} strokeWidth={2.1} aria-hidden="true" />
+								</button>
+							)
+						) : connector.enabled ? (
+							<Button variant="ghost" size="sm" onClick={() => openDetail(connector)}>
+								{t("settings.connectorsManage")}
+							</Button>
+						) : (
+							<Button variant="ghost" size="sm" disabled={busy} onClick={() => void connect(connector)}>
+								{busy ? t("settings.connectorsStatusConnecting") : t("settings.connectorsConnect")}
+							</Button>
+						)}
+					</div>
+				</Card>
+			);
+		}
 		return (
 			<div key={connector.id} data-connector-id={connector.id} className="gui-agent-card gui-connector-card">
 				<button type="button" className="gui-connector-main" onClick={() => openDetail(connector)}>
@@ -806,12 +1009,7 @@ ${connector.category ?? ""}`.toLowerCase();
 					<span className="gui-connector-text">
 						<span className="gui-connector-title">
 							<span className="gui-connector-name">{connector.name}</span>
-							{connector.verified === "needs-app" && (
-								<span className="gui-provider-chip">{t("settings.connectorsNeedsApp")}</span>
-							)}
-							{connector.status !== "disconnected" && (
-								<span className="gui-provider-chip">{statusLabel(connector.status)}</span>
-							)}
+							{statusChips}
 						</span>
 						<span className="gui-connector-desc">{description}</span>
 					</span>
@@ -1202,6 +1400,56 @@ ${connector.category ?? ""}`.toLowerCase();
 						</div>
 					)}
 					{details && <p className="text-[12px] leading-relaxed text-[var(--color-text-muted)]">{details}</p>}
+					{connector.skills && connector.skills.length > 0 && (
+						<div className="gui-connector-detail-block">
+							<div className="text-[11.5px] font-medium text-[var(--color-text-muted)]">
+								{t("marketplace.skillsSectionTitle")}
+							</div>
+							<ul className="gui-connector-examples">
+								{connector.skills.map(skill => {
+									const skillDesc = useChineseDescription
+										? (skill.descriptionZh ?? skill.description)
+										: skill.description;
+									return (
+										<li key={skill.id} className="gui-connector-example">
+											<div className="min-w-0 flex-1">
+												<div className="text-[12px] font-medium text-[var(--color-text)]">
+													{skill.name ?? skill.id}
+												</div>
+												{skillDesc && (
+													<div className="text-[11px] text-[var(--color-text-muted)]">{skillDesc}</div>
+												)}
+											</div>
+											<span className="gui-connector-example-actions">
+												{skill.installSpec && (
+													<button
+														type="button"
+														className="gui-connector-example-action"
+														title={t("marketplace.copySkillInstall")}
+														aria-label={t("marketplace.copySkillInstall")}
+														onClick={() => copyExample(`npx skills add ${skill.installSpec}`)}
+													>
+														<Copy size={13} />
+													</button>
+												)}
+												{skill.sourceUrl && (
+													<button
+														type="button"
+														className="gui-connector-example-action"
+														title={t("marketplace.openSkillSource")}
+														aria-label={t("marketplace.openSkillSource")}
+														onClick={() => void openExternalUrl(skill.sourceUrl!).catch(() => {})}
+													>
+														<ExternalLink size={13} />
+													</button>
+												)}
+											</span>
+										</li>
+									);
+								})}
+							</ul>
+						</div>
+					)}
 					{exampleList?.length ? (
 						<div className="gui-connector-detail-block">
 							<div className="text-[11.5px] text-[var(--color-text-muted)]">
@@ -1254,11 +1502,19 @@ ${connector.category ?? ""}`.toLowerCase();
 	};
 	return (
 		<>
-			<div className="min-w-0">
-				<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
-			</div>
-
-			<MailAccountsSection rpc={rpc ?? null} />
+			{!isConnectedMode && !isCatalogMode && (
+				<div className={embedded ? "gui-settings-section-divider min-w-0" : "min-w-0"}>
+					{embedded && (
+						<div className="mb-1 flex items-center justify-between gap-2">
+							<h3 className="gui-settings-section-title m-0">{t("settings.connectors")}</h3>
+							<Button variant="ghost" size="sm" onClick={() => void refresh()}>
+								{t("settings.connectorsRefresh")}
+							</Button>
+						</div>
+					)}
+					<p className="gui-settings-page-desc">{t("settings.connectorsDesc")}</p>
+				</div>
+			)}
 
 			{/* The device sign-in owns its own dialog so it cannot hide behind a
 			    row; closing it cancels the pending flow rather than stranding it. */}
@@ -1278,26 +1534,28 @@ ${connector.category ?? ""}`.toLowerCase();
 				/>
 			)}
 
-			<div className="gui-search-row flex items-center gap-2">
-				<SearchField
-					className="min-w-0 flex-1"
-					value={query}
-					onChange={setQuery}
-					placeholder={t("settings.connectorsSearch")}
-					ariaLabel={t("settings.connectorsSearch")}
-				/>
-				<Button
-					ref={importButtonRef}
-					onClick={event => {
-						morphSurfaceFrom(event.currentTarget, "connector-import", () => setImportOpen(true));
-					}}
-				>
-					{t("settings.connectorsImport")}
-				</Button>
-				<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
-			</div>
+			{!embedded && (
+				<div className="gui-search-row flex items-center gap-2">
+					<SearchField
+						className="min-w-0 flex-1"
+						value={query}
+						onChange={setQuery}
+						placeholder={t("settings.connectorsSearch")}
+						ariaLabel={t("settings.connectorsSearch")}
+					/>
+					<Button
+						ref={importButtonRef}
+						onClick={event => {
+							morphSurfaceFrom(event.currentTarget, "connector-import", () => setImportOpen(true));
+						}}
+					>
+						{t("settings.connectorsImport")}
+					</Button>
+					<Button onClick={() => void refresh()}>{t("settings.connectorsRefresh")}</Button>
+				</div>
+			)}
 
-			{categories.length > 1 && (
+			{!isConnectedMode && !isCatalogMode && categories.length > 1 && (
 				<div className="gui-skill-market-chips" role="group" aria-label={t("settings.connectorsCategoryFilter")}>
 					<button
 						type="button"
@@ -1323,7 +1581,7 @@ ${connector.category ?? ""}`.toLowerCase();
 
 			{error && <div className="gui-settings-row text-[12px] text-[var(--color-danger)]">{error}</div>}
 
-			{warnings.length > 0 && (
+			{!isCatalogMode && warnings.length > 0 && (
 				<div className="gui-settings-row text-[12px] text-[var(--color-text-muted)]">
 					<div>{t("settings.connectorsWarnings", { count: String(warnings.length) })}</div>
 					<ul className="mt-1 list-disc pl-5">
@@ -1337,27 +1595,36 @@ ${connector.category ?? ""}`.toLowerCase();
 			)}
 
 			{connectors === null ? null : visible.length === 0 ? (
-				<div className="gui-settings-row">{t("settings.connectorsEmpty")}</div>
+				isConnectedMode || isCatalogMode ? null : (
+					<div className="gui-settings-row">{t("settings.connectorsEmpty")}</div>
+				)
 			) : (
 				<>
-					{connected.length > 0 && category === null && query.trim() === "" && (
-						<div className="gui-connector-section">
-							<h3 className="gui-settings-section-title">{t("settings.connectorsStatusConnected")}</h3>
-							<div className="gui-connector-grid">{connected.map(renderRow)}</div>
-						</div>
-					)}
-					{featured.length > 0 && category === null && (
+					{connected.length > 0 &&
+						(isConnectedMode || (effectiveCategory === null && effectiveQuery.trim() === "")) && (
+							<div className="gui-connector-section">
+								<h3 className="gui-settings-section-title">
+									{isConnectedMode
+										? t("marketplace.connectedServices")
+										: t("settings.connectorsStatusConnected")}
+								</h3>
+								<div className="gui-connector-grid">{connected.map(renderRow)}</div>
+							</div>
+						)}
+					{featured.length > 0 && effectiveCategory === null && (
 						<div className="gui-connector-section">
 							<h3 className="gui-settings-section-title">{t("settings.connectorsFeatured")}</h3>
 							<div className="gui-connector-grid">{featured.map(renderRow)}</div>
 						</div>
 					)}
 					{groups.map(group => {
-						const preview = category === null && query.trim() === "";
+						const preview = !isCatalogMode && effectiveCategory === null && effectiveQuery.trim() === "";
 						const rows = preview ? group.items.slice(0, CONNECTOR_GROUP_PREVIEW) : group.items;
 						return (
 							<div key={group.key || "other"} className="gui-connector-section">
-								<h3 className="gui-settings-section-title">{categoryLabel(group.key)}</h3>
+								<h3 className={isCatalogMode ? "mp-section-title" : "gui-settings-section-title"}>
+									{categoryLabel(group.key)}
+								</h3>
 								<div className="gui-connector-grid">{rows.map(renderRow)}</div>
 								{preview && group.items.length > CONNECTOR_GROUP_PREVIEW && (
 									<Button variant="ghost" size="sm" className="mt-1" onClick={() => setCategory(group.key)}>
@@ -1369,12 +1636,14 @@ ${connector.category ?? ""}`.toLowerCase();
 					})}
 				</>
 			)}
-			<ConnectorImportDialog
-				rpc={rpc ?? null}
-				open={importOpen}
-				onClose={closeImport}
-				onImported={() => void load()}
-			/>
+			{!isCatalogMode && (
+				<ConnectorImportDialog
+					rpc={rpc ?? null}
+					open={importOpen}
+					onClose={closeImport}
+					onImported={() => void load()}
+				/>
+			)}
 			<DialogFrame
 				open={detailId !== null}
 				onClose={closeDetail}
@@ -1392,7 +1661,10 @@ ${connector.category ?? ""}`.toLowerCase();
 			>
 				{detailConnector && renderDetail(detailConnector)}
 			</DialogFrame>
-			<McpServersSection rpc={rpc ?? null} />
+			{!isCatalogMode && <MailAccountsSection rpc={rpc ?? null} />}
+			{!isCatalogMode && (
+				<McpServersSection rpc={rpc ?? null} defaultOpen={!embedded} onImport={() => setImportOpen(true)} />
+			)}
 		</>
 	);
 }

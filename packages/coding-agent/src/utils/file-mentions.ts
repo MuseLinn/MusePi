@@ -18,6 +18,8 @@ import type { ImageContent } from "@musepi/pi-ai";
 import { formatAge, formatBytes, isProbablyBinary, readImageMetadata } from "@musepi/pi-utils";
 import { canonicalSnapshotKey } from "../edit/file-snapshot-store";
 import { normalizeToLF } from "../edit/normalize";
+import { resolveMcpResourceContent } from "../internal-urls/mcp-protocol";
+import type { MCPManager } from "../mcp/manager";
 import { resolveReadPath } from "../render/path-utils";
 import type { FileMentionMessage } from "../session/messages";
 import {
@@ -192,7 +194,13 @@ export function extractFileMentions(text: string): string[] {
 export async function generateFileMentionMessages(
 	filePaths: string[],
 	cwd: string,
-	options?: { autoResizeImages?: boolean; useHashLines?: boolean; snapshotStore?: SnapshotStore },
+	options?: {
+		autoResizeImages?: boolean;
+		useHashLines?: boolean;
+		snapshotStore?: SnapshotStore;
+		mcpManager?: MCPManager;
+		allowedMcpServers?: ReadonlySet<string>;
+	},
 ): Promise<AgentMessage[]> {
 	if (filePaths.length === 0) return [];
 
@@ -201,6 +209,22 @@ export async function generateFileMentionMessages(
 	const files: FileMentionMessage["files"] = [];
 
 	for (const filePath of filePaths) {
+		if (filePath.startsWith("mcp://")) {
+			if (!options?.mcpManager) continue;
+			const uri = filePath.slice("mcp://".length).trim();
+			if (!uri) continue;
+			try {
+				const resolved = await resolveMcpResourceContent(options.mcpManager, uri, {
+					allowedServers: options.allowedMcpServers,
+				});
+				if (!resolved) continue;
+				const { output, lineCount } = buildTextOutput(resolved.content);
+				files.push({ path: filePath, content: output, lineCount });
+			} catch {
+				// Disconnected, unauthorized, or missing MCP resources skip silently on send.
+			}
+			continue;
+		}
 		const resolvedPath = await resolveMentionPath(filePath, cwd);
 		if (!resolvedPath) {
 			continue;

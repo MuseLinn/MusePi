@@ -35,6 +35,7 @@ import {
 	type ConnectorPlatform,
 	type ConnectorPlatformCommand,
 	type ConnectorServerSpec,
+	type ConnectorSkillRef,
 	type ConnectorStdioServerSpec,
 	type ConnectorTokenField,
 	type ConnectorTokenSchema,
@@ -59,6 +60,7 @@ const INDEX_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 /** Where the fetched index is kept between runs, per URL. */
 const INDEX_CACHE_DIR_NAME = "index-cache";
 const MAX_EXAMPLES = 5;
+const MAX_SKILLS = 16;
 const MAX_TEXT_LENGTH = 2_000;
 
 /** Headers that carry a credential belong in auth storage, never in a catalog. */
@@ -109,6 +111,52 @@ function readStringArray(value: unknown): string[] | undefined {
 		const text = readString(item, 300);
 		if (text) out.push(text);
 		if (out.length >= MAX_EXAMPLES) break;
+	}
+	return out.length > 0 ? out : undefined;
+}
+
+function parseSkillRefs(value: unknown): ConnectorSkillRef[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	const out: ConnectorSkillRef[] = [];
+	const seen = new Set<string>();
+	for (const item of value) {
+		if (!isRecord(item)) continue;
+		const id = readString(item.id, 128);
+		if (!id || !CONNECTOR_ID_PATTERN.test(id) || seen.has(id)) continue;
+		seen.add(id);
+		const ref: ConnectorSkillRef = { id };
+		const name = readString(item.name, 128);
+		if (name) ref.name = name;
+		const description = readString(item.description, 500);
+		if (description) ref.description = description;
+		const descriptionZh = readString(item.descriptionZh, 500);
+		if (descriptionZh) ref.descriptionZh = descriptionZh;
+		const sourceUrl = readString(item.sourceUrl, 2_048);
+		if (sourceUrl && isHttpUrl(sourceUrl)) ref.sourceUrl = sourceUrl;
+		const installSpec = readString(item.installSpec, 256);
+		if (installSpec && !/[\x00-\x1f\x7f]/.test(installSpec)) ref.installSpec = installSpec;
+		out.push(ref);
+		if (out.length >= MAX_SKILLS) break;
+	}
+	return out.length > 0 ? out : undefined;
+}
+
+async function discoverPackageSkillRefs(dir: string): Promise<ConnectorSkillRef[] | undefined> {
+	const skillsDir = path.join(dir, "skills");
+	let entries: fs.Dirent[];
+	try {
+		entries = await fs.promises.readdir(skillsDir, { withFileTypes: true });
+	} catch {
+		return undefined;
+	}
+	const out: ConnectorSkillRef[] = [];
+	for (const entry of entries) {
+		if (!entry.isDirectory()) continue;
+		const id = entry.name.trim();
+		if (!CONNECTOR_ID_PATTERN.test(id)) continue;
+		if (!fs.existsSync(path.join(skillsDir, entry.name, "SKILL.md"))) continue;
+		out.push({ id, name: id });
+		if (out.length >= MAX_SKILLS) break;
 	}
 	return out.length > 0 ? out : undefined;
 }
@@ -462,6 +510,8 @@ function parseCatalogEntry(
 	if (examples) entry.examples = examples;
 	const examplesZh = readStringArray(raw.examplesZh);
 	if (examplesZh) entry.examplesZh = examplesZh;
+	const skills = parseSkillRefs(raw.skills);
+	if (skills) entry.skills = skills;
 	const oauth = parseOAuthSpec(raw.oauth);
 	if (oauth) entry.oauth = oauth;
 	return entry;
@@ -749,6 +799,11 @@ async function loadPackageDir(dir: string, warnings: string[]): Promise<Connecto
 	if (display.docsUrl && isHttpUrl(display.docsUrl)) entry.docsUrl = display.docsUrl;
 	if (display.examples) entry.examples = display.examples;
 	if (display.examplesZh) entry.examplesZh = display.examplesZh;
+	const extensions = isRecord(plugin.extensions) ? plugin.extensions : {};
+	const musepiExt = isRecord(extensions["musepi.connector"]) ? extensions["musepi.connector"] : {};
+	const declaredSkills = parseSkillRefs(musepiExt.skills ?? plugin.skills);
+	const bundledSkills = declaredSkills ?? (await discoverPackageSkillRefs(dir));
+	if (bundledSkills) entry.skills = bundledSkills;
 	if (display.oauth) entry.oauth = display.oauth;
 	return entry;
 }

@@ -40,6 +40,7 @@ import {
 import {
 	type FormEvent,
 	type KeyboardEvent,
+	memo,
 	type ReactNode,
 	useCallback,
 	useEffect,
@@ -59,26 +60,194 @@ const EMPTY_ATTACHMENTS: ComposerFrameAttachment[] = [];
 const NOOP = (): void => {};
 const MAX_TEXTAREA_HEIGHT = 8 * COMPOSER_LINE_PX + COMPOSER_PAD_Y;
 
-function autosizeSideTextarea(el: HTMLTextAreaElement | null): void {
-	if (!el) return;
-	el.style.transition = "none";
-	el.style.height = "0px";
-	void el.offsetHeight;
-	const contentHeight = el.scrollHeight;
+interface TextareaMetrics {
+	lineHeight: number;
+	paddingY: number;
+	borderBoxDelta: number;
+}
+
+const textareaMetricsCache = new WeakMap<HTMLTextAreaElement, TextareaMetrics>();
+
+function getTextareaMetrics(el: HTMLTextAreaElement): TextareaMetrics {
+	const cached = textareaMetricsCache.get(el);
+	if (cached) return cached;
 	const computed = getComputedStyle(el);
 	const measuredLine = Number.parseFloat(computed.lineHeight);
 	const measuredPadY = Number.parseFloat(computed.paddingTop) + Number.parseFloat(computed.paddingBottom);
-	writeComposerFormProbe(el, {
-		contentHeight,
+	const borderY =
+		(Number.parseFloat(computed.borderTopWidth) || 0) + (Number.parseFloat(computed.borderBottomWidth) || 0);
+	const metrics: TextareaMetrics = {
 		lineHeight: Number.isFinite(measuredLine) && measuredLine > 0 ? measuredLine : COMPOSER_LINE_PX,
 		paddingY: Number.isFinite(measuredPadY) && measuredPadY > 0 ? measuredPadY : COMPOSER_PAD_Y,
-	});
+		borderBoxDelta: computed.boxSizing === "border-box" && Number.isFinite(borderY) && borderY > 0 ? borderY : 0,
+	};
+	textareaMetricsCache.set(el, metrics);
+	return metrics;
+}
+
+function autosizeSideTextarea(el: HTMLTextAreaElement | null): void {
+	if (!el) return;
+	const metrics = getTextareaMetrics(el);
 	const minHeight = COMPOSER_LINE_PX + COMPOSER_PAD_Y;
+	if (el.value.length === 0) {
+		writeComposerFormProbe(el, {
+			contentHeight: minHeight,
+			lineHeight: metrics.lineHeight,
+			paddingY: metrics.paddingY,
+		});
+		el.style.height = `${minHeight + metrics.borderBoxDelta}px`;
+		el.style.overflowY = "hidden";
+		return;
+	}
+	el.style.transition = "none";
+	el.style.height = "0px";
+	const contentHeight = el.scrollHeight;
+	writeComposerFormProbe(el, {
+		contentHeight,
+		lineHeight: metrics.lineHeight,
+		paddingY: metrics.paddingY,
+	});
 	const target = Math.max(minHeight, Math.min(contentHeight, MAX_TEXTAREA_HEIGHT));
-	el.style.height = `${target}px`;
+	el.style.height = `${target + metrics.borderBoxDelta}px`;
 	el.style.overflowY = contentHeight > MAX_TEXTAREA_HEIGHT + 4 ? "auto" : "hidden";
 	el.style.transition = "";
 }
+
+function BtwLiveThinkingStatus({ startedAt }: { startedAt: number | null }): ReactNode {
+	const [elapsedMs, setElapsedMs] = useState(() => Math.max(0, Date.now() - (startedAt ?? Date.now())));
+
+	useEffect(() => {
+		const origin = startedAt ?? Date.now();
+		setElapsedMs(Math.max(0, Date.now() - origin));
+		const interval = window.setInterval(() => {
+			setElapsedMs(Math.max(0, Date.now() - origin));
+		}, 250);
+		return () => window.clearInterval(interval);
+	}, [startedAt]);
+
+	return (
+		<div className="gui-btw-loading" data-btw-thinking-live="">
+			<span className="gui-btw-spinner" aria-hidden="true" />
+			<span>
+				{elapsedMs > 0
+					? t("transcript.btwThinkingFor", {
+							duration: formatBtwThinkingDuration(elapsedMs),
+						})
+					: t("settings.thinking")}
+			</span>
+		</div>
+	);
+}
+
+interface SideQuestionTurnRowProps {
+	turn: BtwTurn;
+	index: number;
+	isStreamingTurn: boolean;
+	askingStartedAt: number | null;
+	thinkingOpen: boolean;
+	copied: boolean;
+	inserted: boolean;
+	onToggleThinking: (index: number) => void;
+	onCopy: (turn: BtwTurn, index: number) => void;
+	onInsert: (turn: BtwTurn, index: number) => void;
+	onBranch: (question: string, replyText: string) => Promise<void>;
+}
+
+const SideQuestionTurnRow = memo(function SideQuestionTurnRow({
+	turn,
+	index,
+	isStreamingTurn,
+	askingStartedAt,
+	thinkingOpen,
+	copied,
+	inserted,
+	onToggleThinking,
+	onCopy,
+	onInsert,
+	onBranch,
+}: SideQuestionTurnRowProps): ReactNode {
+	const isCompleted = !turn.error && turn.answer.length > 0 && !isStreamingTurn;
+	const hasThinking = typeof turn.thinkingMs === "number" && !isStreamingTurn;
+	const durationText = hasThinking ? formatBtwThinkingDuration(turn.thinkingMs ?? 0) : "";
+
+	return (
+		<div className="gui-btw-turn" data-btw-turn="">
+			<div className="gui-btw-q">{turn.question}</div>
+			{turn.error ? (
+				<div className="gui-btw-error">{turn.error}</div>
+			) : isStreamingTurn ? (
+				<>
+					<BtwLiveThinkingStatus startedAt={askingStartedAt} />
+					{turn.answer.length > 0 && (
+						<div className="gui-btw-a">
+							<Markdown text={turn.answer} />
+						</div>
+					)}
+				</>
+			) : (
+				<>
+					{hasThinking && (
+						<div className="gui-btw-thinking-wrap">
+							<button
+								type="button"
+								className={`gui-btw-thinking-btn${thinkingOpen ? " gui-btw-thinking-btn--open" : ""}`}
+								aria-expanded={thinkingOpen}
+								data-btw-thinking-toggle=""
+								onClick={() => onToggleThinking(index)}
+							>
+								<span>{t("transcript.btwThoughtFor", { duration: durationText })}</span>
+								<ChevronRight size={12} className="gui-btw-thinking-chevron" aria-hidden="true" />
+							</button>
+							{thinkingOpen && (
+								<div className="gui-btw-thinking-summary">
+									{turn.thinkingSummary || t("transcript.btwThinkingMeta", { duration: durationText })}
+								</div>
+							)}
+						</div>
+					)}
+					<div className="gui-btw-a">
+						<Markdown text={turn.answer || "…"} />
+					</div>
+				</>
+			)}
+			{isCompleted && (
+				<div className="gui-btw-actions" data-btw-turn-actions="">
+					<button
+						type="button"
+						className="gui-btw-action-btn"
+						data-btw-action="copy"
+						title={t("transcript.btwCopyAnswer")}
+						aria-label={t("transcript.btwCopyAnswer")}
+						onClick={() => onCopy(turn, index)}
+					>
+						{copied ? <Check size={12} /> : <Copy size={12} />}
+						<span>{copied ? t("transcript.btwCopied") : t("transcript.btwCopyAnswer")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-btw-action-btn gui-btw-action-btn--primary"
+						data-btw-action="insert-main"
+						title={t("transcript.btwInsertToMain")}
+						onClick={() => onInsert(turn, index)}
+					>
+						{inserted ? <Check size={12} /> : <CornerUpLeft size={12} />}
+						<span>{inserted ? t("transcript.btwInsertedToMain") : t("transcript.btwInsertToMain")}</span>
+					</button>
+					<button
+						type="button"
+						className="gui-btw-branch"
+						data-btw-action="branch"
+						title={t("transcript.branchAnswer")}
+						onClick={() => void onBranch(turn.question, turn.answer)}
+					>
+						<GitBranch size={12} />
+						<span>{t("settings.branch")}</span>
+					</button>
+				</div>
+			)}
+		</div>
+	);
+});
 
 /**
  * Right-panel side question tab (`panel.tab.side-question`).
@@ -93,7 +262,6 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 	const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 	const [insertedIdx, setInsertedIdx] = useState<number | null>(null);
 	const [expandedThinking, setExpandedThinking] = useState<Record<number, boolean>>({});
-	const [elapsedMs, setElapsedMs] = useState(0);
 	const [editingTitle, setEditingTitle] = useState(false);
 	const [titleDraft, setTitleDraft] = useState("");
 	const [promoteMenuOpen, setPromoteMenuOpen] = useState(false);
@@ -121,6 +289,34 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 	}, [draft]);
 
 	useEffect(() => {
+		const el = taRef.current;
+		if (!el) return;
+		let lastWidth = -1;
+		const invalidateAndAutosize = (): void => {
+			textareaMetricsCache.delete(el);
+			autosizeSideTextarea(el);
+		};
+		const ro =
+			typeof ResizeObserver === "function"
+				? new ResizeObserver(entries => {
+						const nextWidth = entries[0]?.contentRect.width ?? -1;
+						if (lastWidth >= 0 && Math.abs(nextWidth - lastWidth) > 0.5) {
+							lastWidth = nextWidth;
+							invalidateAndAutosize();
+						} else {
+							lastWidth = nextWidth;
+						}
+					})
+				: null;
+		ro?.observe(el);
+		window.addEventListener("resize", invalidateAndAutosize);
+		return () => {
+			ro?.disconnect();
+			window.removeEventListener("resize", invalidateAndAutosize);
+		};
+	}, []);
+
+	useEffect(() => {
 		if (editingTitle) titleInputRef.current?.focus();
 	}, [editingTitle]);
 
@@ -134,20 +330,6 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		const el = bodyRef.current;
 		if (el) el.scrollTop = el.scrollHeight;
 	}, [btw.turns.length, btw.asking]);
-
-	// Live thinking timer only while asking (zero rAF).
-	useEffect(() => {
-		if (!btw.asking) {
-			setElapsedMs(0);
-			return;
-		}
-		const startedAt = btw.askingStartedAt ?? Date.now();
-		setElapsedMs(Math.max(0, Date.now() - startedAt));
-		const interval = window.setInterval(() => {
-			setElapsedMs(Math.max(0, Date.now() - startedAt));
-		}, 250);
-		return () => window.clearInterval(interval);
-	}, [btw.asking, btw.askingStartedAt]);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -258,31 +440,38 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 		[rpc, sessionId, btw.asking, promoting, activeThread?.id],
 	);
 
-	const handleCopyTurn = (turn: BtwTurn, idx: number): void => {
+	const handleToggleThinking = useCallback((idx: number): void => {
+		setExpandedThinking(prev => ({ ...prev, [idx]: !prev[idx] }));
+	}, []);
+
+	const handleCopyTurn = useCallback((turn: BtwTurn, idx: number): void => {
 		void navigator.clipboard?.writeText(turn.answer).catch(() => {});
 		setCopiedIdx(idx);
 		const timer = window.setTimeout(() => {
 			setCopiedIdx(prev => (prev === idx ? null : prev));
 		}, 1500);
 		feedbackTimersRef.current.push(timer);
-	};
+	}, []);
 
-	const handleInsertTurn = (turn: BtwTurn, idx: number): void => {
-		if (!sessionId) return;
-		dispatchInsertSideQuestionRef({
-			sessionId,
-			threadId: activeThread?.id ?? "btw-panel",
-			title: activeThread?.title ?? t("transcript.btwTabPrefix"),
-			question: turn.question,
-			answerSnippet: buildBtwSnippet(turn.answer, 84),
-			fullAnswer: turn.answer,
-		});
-		setInsertedIdx(idx);
-		const timer = window.setTimeout(() => {
-			setInsertedIdx(prev => (prev === idx ? null : prev));
-		}, 1500);
-		feedbackTimersRef.current.push(timer);
-	};
+	const handleInsertTurn = useCallback(
+		(turn: BtwTurn, idx: number): void => {
+			if (!sessionId) return;
+			dispatchInsertSideQuestionRef({
+				sessionId,
+				threadId: activeThread?.id ?? "btw-panel",
+				title: activeThread?.title ?? t("transcript.btwTabPrefix"),
+				question: turn.question,
+				answerSnippet: buildBtwSnippet(turn.answer, 84),
+				fullAnswer: turn.answer,
+			});
+			setInsertedIdx(idx);
+			const timer = window.setTimeout(() => {
+				setInsertedIdx(prev => (prev === idx ? null : prev));
+			}, 1500);
+			feedbackTimersRef.current.push(timer);
+		},
+		[sessionId, activeThread?.id, activeThread?.title],
+	);
 
 	const handleJumpOrigin = (): void => {
 		if (!sessionId || !btw.originAnchor) return;
@@ -515,107 +704,21 @@ export default function SideQuestionPanelPage({ rpc, sessionId }: SlotComponentP
 				) : (
 					btw.turns.map((turn, i) => {
 						const isStreamingTurn = btw.asking && i === btw.turns.length - 1;
-						const isCompleted = !turn.error && turn.answer.length > 0 && !isStreamingTurn;
-						const hasThinking = typeof turn.thinkingMs === "number" && !isStreamingTurn;
-						const thinkingOpen = Boolean(expandedThinking[i]);
-						const durationText = hasThinking ? formatBtwThinkingDuration(turn.thinkingMs ?? 0) : "";
-
 						return (
-							<div className="gui-btw-turn" key={turn.id ?? i} data-btw-turn="">
-								<div className="gui-btw-q">{turn.question}</div>
-								{turn.error ? (
-									<div className="gui-btw-error">{turn.error}</div>
-								) : isStreamingTurn ? (
-									<>
-										<div className="gui-btw-loading" data-btw-thinking-live="">
-											<span className="gui-btw-spinner" aria-hidden="true" />
-											<span>
-												{elapsedMs > 0
-													? t("transcript.btwThinkingFor", {
-															duration: formatBtwThinkingDuration(elapsedMs),
-														})
-													: t("settings.thinking")}
-											</span>
-										</div>
-										{turn.answer.length > 0 && (
-											<div className="gui-btw-a">
-												<Markdown text={turn.answer} />
-											</div>
-										)}
-									</>
-								) : (
-									<>
-										{hasThinking && (
-											<div className="gui-btw-thinking-wrap">
-												<button
-													type="button"
-													className={`gui-btw-thinking-btn${thinkingOpen ? " gui-btw-thinking-btn--open" : ""}`}
-													aria-expanded={thinkingOpen}
-													data-btw-thinking-toggle=""
-													onClick={() => setExpandedThinking(prev => ({ ...prev, [i]: !prev[i] }))}
-												>
-													<span>{t("transcript.btwThoughtFor", { duration: durationText })}</span>
-													<ChevronRight
-														size={12}
-														className="gui-btw-thinking-chevron"
-														aria-hidden="true"
-													/>
-												</button>
-												{thinkingOpen && (
-													<div className="gui-btw-thinking-summary">
-														{turn.thinkingSummary ||
-															t("transcript.btwThinkingMeta", { duration: durationText })}
-													</div>
-												)}
-											</div>
-										)}
-										<div className="gui-btw-a">
-											<Markdown text={turn.answer || "…"} />
-										</div>
-									</>
-								)}
-								{isCompleted && (
-									<div className="gui-btw-actions" data-btw-turn-actions="">
-										<button
-											type="button"
-											className="gui-btw-action-btn"
-											data-btw-action="copy"
-											title={t("transcript.btwCopyAnswer")}
-											aria-label={t("transcript.btwCopyAnswer")}
-											onClick={() => handleCopyTurn(turn, i)}
-										>
-											{copiedIdx === i ? <Check size={12} /> : <Copy size={12} />}
-											<span>
-												{copiedIdx === i ? t("transcript.btwCopied") : t("transcript.btwCopyAnswer")}
-											</span>
-										</button>
-										<button
-											type="button"
-											className="gui-btw-action-btn gui-btw-action-btn--primary"
-											data-btw-action="insert-main"
-											title={t("transcript.btwInsertToMain")}
-											onClick={() => handleInsertTurn(turn, i)}
-										>
-											{insertedIdx === i ? <Check size={12} /> : <CornerUpLeft size={12} />}
-											<span>
-												{insertedIdx === i
-													? t("transcript.btwInsertedToMain")
-													: t("transcript.btwInsertToMain")}
-											</span>
-										</button>
-										<button
-											type="button"
-											className="gui-btw-branch"
-											data-btw-action="branch"
-											title={t("transcript.branchAnswer")}
-											onClick={() => void handleBranch(turn.question, turn.answer)}
-										>
-											<GitBranch size={12} />
-											<span>{t("settings.branch")}</span>
-										</button>
-									</div>
-								)}
-							</div>
+							<SideQuestionTurnRow
+								key={turn.id ?? i}
+								turn={turn}
+								index={i}
+								isStreamingTurn={isStreamingTurn}
+								askingStartedAt={isStreamingTurn ? (btw.askingStartedAt ?? null) : null}
+								thinkingOpen={Boolean(expandedThinking[i])}
+								copied={copiedIdx === i}
+								inserted={insertedIdx === i}
+								onToggleThinking={handleToggleThinking}
+								onCopy={handleCopyTurn}
+								onInsert={handleInsertTurn}
+								onBranch={handleBranch}
+							/>
 						);
 					})
 				)}

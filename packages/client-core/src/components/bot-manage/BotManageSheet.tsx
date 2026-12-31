@@ -88,6 +88,7 @@ interface ConnectorRow {
 	connectorId?: string;
 	status?: string;
 	offForBots?: string[];
+	authRequired?: boolean;
 }
 
 function usePrefersReducedMotion(): boolean {
@@ -1360,7 +1361,14 @@ export function BotManageSheet({
 													<div key={conn.name} className="bm-hub-row-item">
 														<div className="bm-hub-row-copy">
 															<span className="bm-hub-row-name">{conn.name}</span>
-															{conn.status ? (
+															{conn.authRequired ? (
+																<span
+																	className="bm-hub-row-sub bm-hub-row-sub--warn"
+																	data-bot-connector-auth=""
+																>
+																	{t("marketplace.pluginAuthUnauthenticated")}
+																</span>
+															) : conn.status ? (
 																<span className="bm-hub-row-sub">{conn.status}</span>
 															) : null}
 														</div>

@@ -274,26 +274,45 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 							},
 							mousemove: (event: MouseEvent, editor: EditorView) => {
 								const at = mentionAt(editor, event);
-								if (!at) {
+								if (at) {
+									const preview = resolverRef.current?.(at.name);
+									if (!preview) {
+										setPop(current => (current === null ? current : null));
+										return false;
+									}
+									const coords = editor.coordsAtPos(at.mark.from);
+									if (!coords) return false;
+									setPop(current => {
+										if (
+											current?.name === at.name &&
+											current.preview !== undefined &&
+											Math.abs(current.x - coords.left) < 2 &&
+											Math.abs(current.y - coords.top) < 2
+										) {
+											return current;
+										}
+										return { name: at.name, preview, x: coords.left, y: coords.top };
+									});
+									return false;
+								}
+								const refHit = referencePopAt(editor, event);
+								if (!refHit) {
 									setPop(current => (current === null ? current : null));
 									return false;
 								}
-								const preview = resolverRef.current?.(at.name);
-								if (!preview) {
-									setPop(current => (current === null ? current : null));
-									return false;
-								}
-								const coords = editor.coordsAtPos(at.mark.from);
+								const coords = editor.coordsAtPos(refHit.mark.from);
 								if (!coords) return false;
+								const key = `ref:${refHit.reference.kind}:${refHit.mark.from}:${refHit.reference.title}`;
 								setPop(current => {
 									if (
-										current?.name === at.name &&
+										current?.name === key &&
+										current.reference !== undefined &&
 										Math.abs(current.x - coords.left) < 2 &&
 										Math.abs(current.y - coords.top) < 2
 									) {
 										return current;
 									}
-									return { name: at.name, preview, x: coords.left, y: coords.top };
+									return { name: key, reference: refHit.reference, x: coords.left, y: coords.top };
 								});
 								return false;
 							},
@@ -412,6 +431,19 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 			for (const mark of marksRef.current) {
 				if (!mark.mentionName || pos < mark.from || pos > mark.to) continue;
 				return { mark, name: mark.mentionName };
+			}
+			return null;
+		}
+
+		function referencePopAt(
+			editor: EditorView,
+			event: MouseEvent,
+		): { mark: EditorMark; reference: NonNullable<EditorMark["referencePop"]> } | null {
+			const pos = editor.posAtCoords({ x: event.clientX, y: event.clientY });
+			if (pos === null) return null;
+			for (const mark of marksRef.current) {
+				if (!mark.referencePop || pos < mark.from || pos > mark.to) continue;
+				return { mark, reference: mark.referencePop };
 			}
 			return null;
 		}

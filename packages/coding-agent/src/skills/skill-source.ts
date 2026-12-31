@@ -15,7 +15,7 @@ import * as path from "node:path";
 
 export const SKILL_SOURCE_FILE = ".musepi-skill.json";
 
-export type SkillSourceKind = "skillhub" | "skills.sh" | "git";
+export type SkillSourceKind = "skillhub" | "skills.sh" | "git" | "local";
 
 export interface SkillSourceRecord {
 	schemaVersion: 1;
@@ -51,7 +51,14 @@ export async function readSkillSource(skillDir: string): Promise<SkillSourceReco
 	try {
 		const parsed = JSON.parse(await readFile(skillSourcePath(skillDir), "utf8")) as Partial<SkillSourceRecord>;
 		if (parsed.schemaVersion !== 1) return null;
-		if (parsed.source !== "skillhub" && parsed.source !== "skills.sh" && parsed.source !== "git") return null;
+		if (
+			parsed.source !== "skillhub" &&
+			parsed.source !== "skills.sh" &&
+			parsed.source !== "git" &&
+			parsed.source !== "local"
+		) {
+			return null;
+		}
 		return parsed as SkillSourceRecord;
 	} catch {
 		return null;

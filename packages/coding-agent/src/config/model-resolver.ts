@@ -1721,6 +1721,68 @@ export function resolveRoleSelection(
 }
 
 /**
+ * Expand an ordered list of role names (and optional explicit fallback models)
+ * into a deduplicated list of available models, preserving every role's
+ * comma-separated fallback patterns so callers can retry on runtime failures
+ * (e.g. HTTP 429, free usage limit, 5xx, timeout).
+ */
+export function resolveRoleModelCandidates(
+	roles: readonly string[],
+	settings: Settings,
+	availableModels: Model<Api>[],
+	options?: { extraPatterns?: readonly (string | undefined)[]; fallbackModels?: readonly (Model<Api> | undefined)[] },
+): Array<{ model: Model<Api>; thinkingLevel?: ConfiguredThinkingLevel }> {
+	const matchPreferences = getModelMatchPreferences(settings);
+	const out: Array<{ model: Model<Api>; thinkingLevel?: ConfiguredThinkingLevel }> = [];
+	const seen = new Set<string>();
+	const push = (model: Model<Api> | undefined, thinkingLevel?: ConfiguredThinkingLevel): void => {
+		if (!model) return;
+		const key = `${model.provider}/${model.id}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		out.push({ model, thinkingLevel });
+	};
+	const expandPattern = (rawValue: string | undefined): void => {
+		if (!rawValue || !rawValue.trim()) return;
+		const trimmed = rawValue.trim();
+		const patterns = resolveConfiguredModelPatterns(trimmed, settings);
+		let anyMatched = false;
+		if (patterns && patterns.length > 0) {
+			for (const pattern of patterns) {
+				const resolved = resolveModelRoleValue(pattern, availableModels, { settings, matchPreferences });
+				if (resolved.model) {
+					anyMatched = true;
+					push(resolved.model, resolved.thinkingLevel);
+				}
+			}
+		}
+		if (!anyMatched) {
+			const fallback = resolveModelRoleValue(trimmed, availableModels, { settings, matchPreferences });
+			push(fallback.model, fallback.thinkingLevel);
+		}
+	};
+	for (const pattern of options?.extraPatterns ?? []) expandPattern(pattern);
+	for (const role of roles) {
+		const configured = settings.getModelRole(role);
+		if (configured?.trim()) {
+			expandPattern(configured);
+		} else {
+			// Unset builtin roles still resolve via `pi/<role>` priority aliases.
+			expandPattern(formatModelRoleAlias(role));
+		}
+	}
+	for (const model of options?.fallbackModels ?? []) push(model);
+	return out;
+}
+
+/** True when a provider/transport error warrants retrying the next fallback model. */
+export function isRetryableRoleModelError(message: string): boolean {
+	return /\b(429|500|502|503|504)\b|rate.?limit|usage.?limit|free.?usage|quota|overload|capacity|timeout|timed out|abort|unavailable|temporarily|econn|enotfound|fetch failed/i.test(
+		message,
+	);
+}
+
+/**
  * Resolve the model for the `advisor` role. A configured `modelRoles.advisor`
  * wins outright (a bad override surfaces as no model rather than silently
  * running something else); when unset it falls back to the `slow` priority

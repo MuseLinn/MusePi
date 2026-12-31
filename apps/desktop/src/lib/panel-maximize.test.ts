@@ -1,9 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import {
+	cancelPendingMaximizeCollapse,
+	collapseMaximizedPanel,
+	computeCollapseSpacerDelayFrac,
+	exitPanelMaximized,
+	getPanelMaximized,
+	installPanelMaximizeController,
 	measurePanelMaximizedGeometry,
 	panelMaximizeColumn,
 	panelSeamX,
+	pinMaximizedForClip,
+	releaseMaximizedClipPin,
 	seamAnchorRight,
+	setPanelMaximized,
+	updatePanelMaximized,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import { Window } from "happy-dom";
 
@@ -57,7 +67,7 @@ describe("seamAnchorRight", () => {
 });
 
 describe("split-mode maximize anchor", () => {
-	it("anchors to .gui-workbench-panes and clips top to .gui-split-pane-card when outside .gui-chat-surface", () => {
+	it("covers full .gui-workbench-panes including split headers when outside .gui-chat-surface", () => {
 		const win = new Window();
 		const doc = win.document;
 		const frame = doc.createElement("div");
@@ -96,8 +106,280 @@ describe("split-mode maximize anchor", () => {
 		expect(panelMaximizeColumn(panel as unknown as HTMLElement) === (panes as unknown as HTMLElement)).toBe(true);
 		measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
 		expect(panel.style.getPropertyValue("--pane-max-left")).toBe("80px");
-		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("48px");
+		expect(panel.style.getPropertyValue("--pane-max-top")).toBe("0px");
 		expect(panel.style.getPropertyValue("--pane-max-width")).toBe("900px");
-		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("632px");
+		expect(panel.style.getPropertyValue("--pane-max-height")).toBe("680px");
+	});
+});
+
+describe("portaled topbar maximize button", () => {
+	it("toggles maximize on .gui-pane-right--inner when clicked inside #gui-right-panel-head-slot", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		const prevMouseEvent = globalThis.MouseEvent;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		globalThis.MouseEvent = win.MouseEvent as unknown as typeof MouseEvent;
+		const dispose = installPanelMaximizeController();
+		try {
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const topbar = win.document.createElement("div");
+			topbar.className = "gui-workbench-topbar";
+			const slot = win.document.createElement("div");
+			slot.id = "gui-right-panel-head-slot";
+			const btn = win.document.createElement("button");
+			btn.className = "gui-pane-tool";
+			btn.setAttribute("data-panel-maximize", "");
+			slot.appendChild(btn);
+			topbar.appendChild(slot);
+
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			frame.append(topbar, panel);
+			win.document.body.appendChild(frame);
+
+			btn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+			expect(getPanelMaximized()).toBe(true);
+			expect(panel.classList.contains("gui-pane-right--maximized")).toBe(true);
+
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(getPanelMaximized()).toBe(false);
+		} finally {
+			dispose();
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+			globalThis.MouseEvent = prevMouseEvent;
+		}
+	});
+});
+
+describe("single-session maximized header pin & collapse rect pin", () => {
+	it("starts body below topbar when #gui-right-panel-head-slot keeps .gui-pane-head and pins rect on collapse", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		try {
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const topbar = win.document.createElement("div");
+			topbar.className = "gui-workbench-topbar";
+			topbar.getBoundingClientRect = (() => ({
+				left: 0,
+				top: 0,
+				right: 1280,
+				bottom: 42,
+				width: 1280,
+				height: 42,
+			})) as never;
+			const slot = win.document.createElement("div");
+			slot.id = "gui-right-panel-head-slot";
+			const head = win.document.createElement("div");
+			head.className = "gui-pane-head";
+			slot.appendChild(head);
+			topbar.appendChild(slot);
+
+			const surface = win.document.createElement("div");
+			surface.className = "gui-chat-surface";
+			const card = win.document.createElement("div");
+			card.className = "gui-chat-column";
+			card.getBoundingClientRect = (() => ({
+				left: 260,
+				top: 42,
+				right: 900,
+				bottom: 720,
+				width: 640,
+				height: 678,
+			})) as never;
+			const rail = win.document.createElement("div");
+			rail.className = "gui-right-rail";
+			rail.getBoundingClientRect = (() => ({
+				left: 1236,
+				top: 42,
+				right: 1280,
+				bottom: 720,
+				width: 44,
+				height: 678,
+			})) as never;
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner gui-pane-right--maximized";
+			surface.append(card, panel, rail);
+			frame.append(topbar, surface);
+			win.document.body.appendChild(frame);
+
+			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			expect(panel.style.getPropertyValue("--pane-max-left")).toBe("260px");
+			expect(panel.style.getPropertyValue("--pane-max-top")).toBe("42px");
+			expect(panel.style.getPropertyValue("--pane-max-width")).toBe("976px");
+			expect(panel.style.getPropertyValue("--pane-max-height")).toBe("678px");
+
+			// Simulate React flipping open=false (dropping maximized class & CSS vars)
+			setPanelMaximized(true);
+			panel.classList.remove("gui-pane-right--maximized");
+			panel.style.removeProperty("--pane-max-left");
+			panel.style.removeProperty("--pane-max-top");
+			collapseMaximizedPanel(panel as unknown as HTMLElement);
+			expect(getPanelMaximized()).toBe(false);
+			expect(win.document.documentElement.dataset.rightPanelMaximized).toBeUndefined();
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(true);
+			expect(panel.style.left).toBe("260px");
+			expect(panel.style.top).toBe("42px");
+			expect(panel.style.width).toBe("976px");
+			expect(panel.style.height).toBe("678px");
+			expect(panel.style.transform).toBe("translateX(48px)");
+			cancelPendingMaximizeCollapse(panel as unknown as HTMLElement);
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+			expect(panel.style.transform).toBe("");
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+
+			// Clip-to-anchor collapse prefers the live positive rect over stale
+			// cached geometry, clears maximize store state immediately, and does
+			// not mutate transform so WAAPI clip-path shrinks straight to the
+			// top-right collapse button.
+			setPanelMaximized(true);
+			panel.classList.add("gui-pane-right--maximized");
+			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			panel.getBoundingClientRect = (() => ({
+				left: 272,
+				top: 42,
+				right: 1236,
+				bottom: 720,
+				width: 964,
+				height: 678,
+			})) as never;
+			pinMaximizedForClip(panel as unknown as HTMLElement);
+			expect(getPanelMaximized()).toBe(false);
+			expect(win.document.documentElement.dataset.rightPanelMaximized).toBeUndefined();
+			expect(panel.dataset.clipCollapsingMax).toBe("true");
+			expect(panel.style.left).toBe("272px");
+			expect(panel.style.width).toBe("964px");
+			expect(panel.style.top).toBe("42px");
+			expect(panel.style.transform).toBe("");
+			// ContextPanel's collapse effect must no-op while clip owns exit.
+			collapseMaximizedPanel(panel as unknown as HTMLElement);
+			expect(panel.style.transform).toBe("");
+			releaseMaximizedClipPin(panel as unknown as HTMLElement);
+			expect(panel.dataset.clipCollapsingMax).toBeUndefined();
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+		} finally {
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+		}
+	});
+});
+
+describe("2-phase maximized clip collapse spacer choreography", () => {
+	it("clamps spacer shrink delay fraction to [0.25, 0.65]", () => {
+		expect(computeCollapseSpacerDelayFrac(1000, 300)).toBe(0.65);
+		expect(computeCollapseSpacerDelayFrac(1000, 500)).toBe(0.5);
+		expect(computeCollapseSpacerDelayFrac(1000, 900)).toBe(0.25);
+		expect(computeCollapseSpacerDelayFrac(300, 300)).toBe(0.25);
+		expect(computeCollapseSpacerDelayFrac(0, 300)).toBe(0.25);
+	});
+
+	it("animates .gui-pane-max-spacer in phase 2 and cancels cleanly on release", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		const prevGetComputedStyle = globalThis.getComputedStyle;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		globalThis.getComputedStyle = (() => ({
+			getPropertyValue: (name: string) =>
+				name === "--duration-one-take" ? "320ms" : name === "--ease-one-take" ? "ease-out" : "",
+		})) as never;
+		try {
+			const surface = win.document.createElement("div");
+			surface.className = "gui-chat-surface";
+			const card = win.document.createElement("div");
+			card.className = "gui-chat-column";
+			card.getBoundingClientRect = (() => ({
+				left: 260,
+				top: 42,
+				right: 940,
+				bottom: 720,
+				width: 680,
+				height: 678,
+			})) as never;
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			panel.style.width = "300px";
+			panel.getBoundingClientRect = (() => ({
+				left: 940,
+				top: 42,
+				right: 1240,
+				bottom: 720,
+				width: 300,
+				height: 678,
+			})) as never;
+			surface.append(card, panel);
+			win.document.body.appendChild(surface);
+
+			updatePanelMaximized(panel as unknown as HTMLElement, true);
+			const spacer = surface.querySelector(".gui-pane-max-spacer") as unknown as HTMLElement | null;
+			expect(spacer !== null).toBe(true);
+
+			let capturedKeyframes: Keyframe[] | undefined;
+			let capturedOptions: KeyframeAnimationOptions | undefined;
+			let cancelled = 0;
+			(spacer as unknown as { animate: HTMLElement["animate"] }).animate = ((
+				keyframes: Keyframe[],
+				options: KeyframeAnimationOptions,
+			) => {
+				capturedKeyframes = keyframes;
+				capturedOptions = options;
+				return {
+					cancel: () => {
+						cancelled += 1;
+					},
+				} as unknown as Animation;
+			}) as HTMLElement["animate"];
+
+			panel.getBoundingClientRect = (() => ({
+				left: 240,
+				top: 42,
+				right: 1240,
+				bottom: 720,
+				width: 1000,
+				height: 678,
+			})) as never;
+			pinMaximizedForClip(panel as unknown as HTMLElement);
+			expect(capturedKeyframes as unknown).toEqual([
+				{ width: "300px", flexBasis: "300px", offset: 0 },
+				{ width: "300px", flexBasis: "300px", offset: 0.65 },
+				{ width: "0px", flexBasis: "0px", offset: 1 },
+			]);
+			expect(capturedOptions as unknown).toEqual({ duration: 320, easing: "ease-out", fill: "forwards" });
+
+			releaseMaximizedClipPin(panel as unknown as HTMLElement);
+			expect(cancelled).toBe(1);
+			expect(surface.querySelector(".gui-pane-max-spacer") === null).toBe(true);
+		} finally {
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+			globalThis.getComputedStyle = prevGetComputedStyle;
+		}
 	});
 });

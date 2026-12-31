@@ -7,13 +7,20 @@ import { createRoot, type Root } from "react-dom/client";
 
 const roots: Root[] = [];
 
-function mount(node: ReturnType<typeof createElement>): void {
+function mount(
+	node: ReturnType<typeof createElement>,
+	panelAttrs?: Record<string, string>,
+	configurePanel?: (panel: HTMLDivElement) => void,
+): HTMLDivElement {
 	const host = document.createElement("div");
 	document.body.appendChild(host);
 	// The capsule anchors to the maximized panel's box and renders nothing
 	// until it can measure one — stand in for that panel with a fixed rect.
 	const panel = document.createElement("div");
 	panel.className = "gui-pane-right--maximized";
+	if (panelAttrs) {
+		for (const [k, v] of Object.entries(panelAttrs)) panel.setAttribute(k, v);
+	}
 	panel.getBoundingClientRect = () =>
 		({
 			x: 100,
@@ -26,12 +33,14 @@ function mount(node: ReturnType<typeof createElement>): void {
 			bottom: 600,
 			toJSON: () => ({}),
 		}) as DOMRect;
+	configurePanel?.(panel);
 	document.body.appendChild(panel);
 	const root = createRoot(host);
 	roots.push(root);
 	act(() => {
 		root.render(node);
 	});
+	return panel;
 }
 
 afterEach(() => {
@@ -165,5 +174,165 @@ describe("MaximizedSessionCapsule", () => {
 			input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		});
 		expect(onSend).toHaveBeenCalledWith("继续执行下一步");
+	});
+
+	it("suppresses capsule when side-question surface is active in single or split column and recovers on tab switch", async () => {
+		const panel = mount(
+			createElement(MaximizedSessionCapsule, {
+				displayName: "MusePi",
+				statusLabel: "空闲",
+				statusKind: "idle",
+				working: false,
+				pendingApprovals: 0,
+				entries: makeEntries(),
+				onSend: () => {},
+				onStop: () => {},
+				onRestore: () => {},
+			}),
+			{ "data-active-panel-surfaces": "ext:panel.tab.side-question" },
+		);
+
+		// Hidden from frame 1 — zero flash over the side-question composer
+		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+
+		// Switching to a non-side-question tab restores the capsule
+		await act(async () => {
+			panel.setAttribute("data-active-panel-surfaces", "files");
+			await Bun.sleep(40);
+		});
+		const shownHost = document.body.querySelector<HTMLElement>(".gui-max-capsule-host");
+		expect(shownHost).not.toBeNull();
+		expect(shownHost?.getAttribute("data-state")).not.toBe("closing");
+
+		// Verify clearance is written from the capsule's own offsetHeight and cleared on split-column suppression
+		Object.defineProperty(shownHost!, "offsetHeight", { value: 78, configurable: true });
+		await act(async () => {
+			window.dispatchEvent(new Event("resize"));
+			await Bun.sleep(40);
+		});
+		expect(panel.style.getPropertyValue("--gui-max-capsule-clearance")).toBe("92px");
+
+		await act(async () => {
+			panel.setAttribute("data-active-panel-surfaces", "files ext:panel.tab.side-question");
+			await Bun.sleep(40);
+		});
+		const closingHost = document.body.querySelector<HTMLElement>(".gui-max-capsule-host");
+		expect(closingHost?.getAttribute("data-state")).toBe("closing");
+		expect(panel.style.getPropertyValue("--gui-max-capsule-clearance")).toBe("");
+
+		await act(async () => {
+			await Bun.sleep(300);
+		});
+		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+	});
+
+	it("falls back to suppressing when data-active-panel-surfaces is absent and [data-btw-panel] is mounted", () => {
+		mount(
+			createElement(MaximizedSessionCapsule, {
+				displayName: "MusePi",
+				statusLabel: "空闲",
+				statusKind: "idle",
+				working: false,
+				pendingApprovals: 0,
+				entries: makeEntries(),
+				onSend: () => {},
+				onStop: () => {},
+				onRestore: () => {},
+			}),
+			undefined,
+			panel => {
+				const btw = document.createElement("div");
+				btw.setAttribute("data-btw-panel", "");
+				panel.appendChild(btw);
+			},
+		);
+
+		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+	});
+
+	it("uses --pane-max-* target rect while morphing and ignores bubbling child transitionend events", async () => {
+		let rectReads = 0;
+		const panel = mount(
+			createElement(MaximizedSessionCapsule, {
+				displayName: "MusePi",
+				statusLabel: "空闲",
+				statusKind: "idle",
+				working: false,
+				pendingApprovals: 0,
+				entries: makeEntries(),
+				onSend: () => {},
+				onStop: () => {},
+				onRestore: () => {},
+			}),
+			{ "data-active-panel-surfaces": "files" },
+			el => {
+				el.classList.add("gui-pane-right--morphing");
+				el.style.setProperty("--pane-max-left", "240px");
+				el.style.setProperty("--pane-max-top", "48px");
+				el.style.setProperty("--pane-max-width", "960px");
+				el.style.setProperty("--pane-max-height", "720px");
+				el.getBoundingClientRect = () => {
+					rectReads += 1;
+					return {
+						x: 100,
+						y: 0,
+						width: 400,
+						height: 600,
+						left: 100,
+						top: 0,
+						right: 500,
+						bottom: 600,
+						toJSON: () => ({}),
+					} as DOMRect;
+				};
+			},
+		);
+
+		const host = document.body.querySelector<HTMLElement>(".gui-max-capsule-host");
+		expect(host?.style.left).toBe("240px");
+		expect(host?.style.width).toBe("960px");
+		expect(rectReads).toBe(0);
+
+		const child = document.createElement("button");
+		panel.appendChild(child);
+		await act(async () => {
+			const evt = new Event("transitionend", { bubbles: true });
+			Object.defineProperty(evt, "propertyName", { value: "opacity" });
+			child.dispatchEvent(evt);
+			await Bun.sleep(40);
+		});
+		expect(rectReads).toBe(0);
+	});
+
+	it("fires onExited promptly when closing while already suppressed", () => {
+		const onExited = mock(() => {});
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const panel = document.createElement("div");
+		panel.className = "gui-pane-right--maximized";
+		panel.setAttribute("data-active-panel-surfaces", "ext:panel.tab.side-question");
+		document.body.appendChild(panel);
+		const root = createRoot(host);
+		roots.push(root);
+		const baseProps = {
+			displayName: "MusePi",
+			statusLabel: "空闲",
+			statusKind: "idle" as const,
+			working: false,
+			pendingApprovals: 0,
+			entries: makeEntries(),
+			onExited,
+			onSend: () => {},
+			onStop: () => {},
+			onRestore: () => {},
+		};
+		act(() => {
+			root.render(createElement(MaximizedSessionCapsule, { ...baseProps, open: true }));
+		});
+		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+		act(() => {
+			root.render(createElement(MaximizedSessionCapsule, { ...baseProps, open: false }));
+		});
+		expect(onExited).toHaveBeenCalledTimes(1);
 	});
 });

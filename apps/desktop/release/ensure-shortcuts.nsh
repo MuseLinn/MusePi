@@ -58,36 +58,103 @@
 ; every same-named process — including the user's terminal TUI sessions and
 ; CLI daemon at ~/.musepi/bin/musepi.exe (0.4.19 regression: installing
 ; while a TUI was live killed it). This override only considers processes
-; whose executable path lives under $INSTDIR — the GUI and the vendor daemon
-; this install owns — and leaves unrelated musepi.exe processes untouched.
-; Escaping follows the stock FIND_PROCESS/KILL_PROCESS macros exactly:
-; $$_ is PowerShell's $_ escaped for NSIS, $INSTDIR is single-quoted, and
-; the -Command body uses double quotes only at the PS-string level.
+; belonging to $INSTDIR\ while explicitly skipping the current installer or
+; uninstaller process tree (PID + ancestors) and known setup/uninstall hosts,
+; so standalone Uninstall MusePi.exe, Un_*.exe, old-uninstaller.exe, and the
+; outer MusePi-*-setup.exe bootstrapper can never kill themselves.
+; Paths and PID are passed via environment variables so spaces, quotes, '$',
+; or apostrophes in $INSTDIR can never break PowerShell parsing.
 !macro customCheckAppRunning
   Push $0
   Push $1
   Push $2
+  Push $3
+  Push $4
   StrCpy $1 "$INSTDIR"
   StrCpy $2 $1 1 -1
   ${if} $2 != "\"
     StrCpy $1 "$1\"
   ${endif}
-  ; Stop only processes owned by this install directory (ExecutablePath or
-  ; CommandLine referencing $INSTDIR\) — never kill unrelated ~/.musepi/bin
-  ; TUI/CLI daemons. Retry up to 3 rounds so DLL/asar handles release cleanly.
+  InitPluginsDir
+  System::Call 'kernel32::GetCurrentProcessId() i .r3'
+  System::Call 'kernel32::SetEnvironmentVariable(t "MUSEPI_CLEAN_TARGET", t "$1")'
+  System::Call 'kernel32::SetEnvironmentVariable(t "MUSEPI_CLEAN_SELF_PID", t "$3")'
+  ; Prefer native 64-bit/ARM64-host PowerShell from Sysnative when running under
+  ; WOW64 (32-bit NSIS); fall back to $SYSDIR when already native or absent.
+  ${if} ${FileExists} "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    StrCpy $4 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ${else}
+    StrCpy $4 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ${endif}
+
+  ; Write the script to $PLUGINSDIR instead of an inline -Command string:
+  ; standard Unicode NSIS caps string literals at NSIS_MAX_STRLEN (1024), so a
+  ; long one-liner gets silently truncated at runtime.
+  Push $5
+  FileOpen $5 "$PLUGINSDIR\musepi-stop-procs.ps1" w
+  ${if} $5 != ""
+    FileWrite $5 "$$p = $$env:MUSEPI_CLEAN_TARGET$\r$\n"
+    FileWrite $5 "if ([string]::IsNullOrEmpty($$p)) { exit 0 }$\r$\n"
+    FileWrite $5 "$$selfPid = 0$\r$\n"
+    FileWrite $5 "[void][int]::TryParse($$env:MUSEPI_CLEAN_SELF_PID, [ref]$$selfPid)$\r$\n"
+    FileWrite $5 "try { $$all = @(Get-CimInstance Win32_Process -ErrorAction Stop) } catch { exit 0 }$\r$\n"
+    FileWrite $5 "$$skip = New-Object 'System.Collections.Generic.HashSet[int]'$\r$\n"
+    FileWrite $5 "[void]$$skip.Add($$PID)$\r$\n"
+    FileWrite $5 "if ($$selfPid -gt 0) {$\r$\n"
+    FileWrite $5 "  $$cur = $$selfPid$\r$\n"
+    FileWrite $5 "  for ($$h = 0; $$h -lt 8 -and $$cur -gt 0; $$h++) {$\r$\n"
+    FileWrite $5 "    if (-not $$skip.Add($$cur)) { break }$\r$\n"
+    FileWrite $5 "    $$row = $$all | Where-Object { $$_.ProcessId -eq $$cur } | Select-Object -First 1$\r$\n"
+    FileWrite $5 "    if ($$null -eq $$row) { break }$\r$\n"
+    FileWrite $5 "    $$cur = [int]$$row.ParentProcessId$\r$\n"
+    FileWrite $5 "  }$\r$\n"
+    FileWrite $5 "}$\r$\n"
+    FileWrite $5 "function Test-Owned($$proc) {$\r$\n"
+    FileWrite $5 "  $$id = [int]$$proc.ProcessId$\r$\n"
+    FileWrite $5 "  if ($$skip.Contains($$id)) { return $$false }$\r$\n"
+    FileWrite $5 "  $$n = [string]$$proc.Name$\r$\n"
+    FileWrite $5 "  if ($$n -match '^(?i)(powershell\.exe|pwsh\.exe|cmd\.exe|explorer\.exe|MusePiInstallerHost\.exe|MusePiSetup\.exe|old-uninstaller\.exe|Uninstall MusePi\.exe|Un_[A-Za-z0-9]+\.exe|MusePi-.*-setup\.exe)$$') { return $$false }$\r$\n"
+    FileWrite $5 "  if ($$proc.ExecutablePath -and $$proc.ExecutablePath.StartsWith($$p, [StringComparison]::OrdinalIgnoreCase)) { return $$true }$\r$\n"
+    FileWrite $5 "  if ($$proc.CommandLine -and $$proc.CommandLine.IndexOf($$p, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $$true }$\r$\n"
+    FileWrite $5 "  return $$false$\r$\n"
+    FileWrite $5 "}$\r$\n"
+    FileWrite $5 "$$procs = @($$all | Where-Object { Test-Owned $$_ })$\r$\n"
+    FileWrite $5 "if ($$procs.Count -eq 0) { exit 0 }$\r$\n"
+    FileWrite $5 "$$procs | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }$\r$\n"
+    FileWrite $5 "Start-Sleep -Milliseconds 700$\r$\n"
+    FileWrite $5 "try { $$all2 = @(Get-CimInstance Win32_Process -ErrorAction Stop) } catch { exit 0 }$\r$\n"
+    FileWrite $5 "$$left = @($$all2 | Where-Object { Test-Owned $$_ })$\r$\n"
+    FileWrite $5 "if ($$left.Count -eq 0) { exit 0 }$\r$\n"
+    FileWrite $5 "$$left | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }$\r$\n"
+    FileWrite $5 "exit 1$\r$\n"
+    FileClose $5
+  ${endif}
+
+  ; Stop only processes owned by this install directory — never kill unrelated
+  ; ~/.musepi/bin TUI/CLI daemons or our own setup/uninstall ancestor chain.
+  ; Retry up to 3 rounds so DLL/asar handles release cleanly.
   StrCpy $2 0
-  ${Do}
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$$p = '$1'; $$procs = @(Get-CimInstance Win32_Process | Where-Object { ($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, 'CurrentCultureIgnoreCase')) -or ($$_.CommandLine -and $$_.CommandLine.IndexOf($$p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $$_.Name -ne 'powershell.exe' -and $$_.Name -ne 'cmd.exe' -and $$_.Name -ne 'MusePiInstallerHost.exe' -and $$_.Name -ne 'MusePiSetup.exe') }); if ($$procs.Count -eq 0) { exit 0 }; $$procs | ForEach-Object { Stop-Process -Id $$_.ProcessId -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 700; $$left = @(Get-CimInstance Win32_Process | Where-Object { ($$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$p, 'CurrentCultureIgnoreCase')) -or ($$_.CommandLine -and $$_.CommandLine.IndexOf($$p, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $$_.Name -ne 'powershell.exe' -and $$_.Name -ne 'cmd.exe' -and $$_.Name -ne 'MusePiInstallerHost.exe' -and $$_.Name -ne 'MusePiSetup.exe') }); if ($$left.Count -eq 0) { exit 0 }; $$left | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 1"`
-    Pop $0
-    ${if} $0 == 0
-      ${ExitDo}
-    ${endif}
-    IntOp $2 $2 + 1
-    ${if} $2 >= 3
-      ${ExitDo}
-    ${endif}
-    Sleep 800
-  ${Loop}
+  ${if} ${FileExists} "$PLUGINSDIR\musepi-stop-procs.ps1"
+    ${Do}
+      nsExec::Exec `"$4" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\musepi-stop-procs.ps1"`
+      Pop $0
+      ${if} $0 == 0
+        ${ExitDo}
+      ${endif}
+      IntOp $2 $2 + 1
+      ${if} $2 >= 3
+        DetailPrint "Some processes under $1 did not exit cleanly (last code=$0)."
+        ${ExitDo}
+      ${endif}
+      Sleep 800
+    ${Loop}
+    Delete "$PLUGINSDIR\musepi-stop-procs.ps1"
+  ${endif}
+  Pop $5
+  System::Call 'kernel32::SetEnvironmentVariable(t "MUSEPI_CLEAN_TARGET", p 0)'
+  System::Call 'kernel32::SetEnvironmentVariable(t "MUSEPI_CLEAN_SELF_PID", p 0)'
+  Pop $4
+  Pop $3
   Pop $2
   Pop $1
   Pop $0

@@ -12,11 +12,37 @@
  * instead of being swapped for a different element.
  */
 
-import { AlignJustify, Check, Copy, ListOrdered, StretchHorizontal, WrapText } from "lucide";
+import {
+	AlignJustify,
+	Check,
+	ChevronDown,
+	ChevronUp,
+	Copy,
+	ListOrdered,
+	StretchHorizontal,
+	WrapText,
+} from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { MarkdownBlockProps } from "../registry";
 import { sanitizeMarkdownHtml } from "../sanitize";
+
+const LONG_CODE_FOLD_LINES = 48;
+
+function findScrollContainer(el: HTMLElement): HTMLElement | null {
+	let cur = el.parentElement;
+	while (cur) {
+		const style = window.getComputedStyle(cur);
+		if (
+			(style.overflowY === "auto" || style.overflowY === "scroll") &&
+			cur.scrollHeight > cur.clientHeight
+		) {
+			return cur;
+		}
+		cur = cur.parentElement;
+	}
+	return null;
+}
 
 export interface MarkdownCodeBlockProps extends MarkdownBlockProps {
 	/** Raw source, before any escaping or highlighting. */
@@ -47,8 +73,13 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 		() => typeof document !== "undefined" && document.documentElement.classList.contains("gui-code-lines"),
 		[],
 	);
+	const codeLines = useMemo(() => lines(code), [code]);
+	const lineCount = codeLines.length;
+	const isLong = lineCount >= LONG_CODE_FOLD_LINES;
+	const rootRef = useRef<HTMLDivElement | null>(null);
 	const [numbered, setNumbered] = useState(globalLines);
 	const [wrapped, setWrapped] = useState(false);
+	const [folded, setFolded] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const timer = useRef<number | null>(null);
 
@@ -67,15 +98,54 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 		});
 	};
 
-	const className = ["tr-code", numbered ? "tr-code--lines" : "tr-code--no-lines", wrapped ? "tr-code--wrap" : ""]
+	const toggleFold = (): void => {
+		const nextFolded = !folded;
+		setFolded(nextFolded);
+		// Scroll-anchor compensation: when folding a tall block whose header was
+		// scrolled above the viewport, pull the container back so the user lands
+		// on the collapsed header instead of losing their place.
+		if (nextFolded && rootRef.current && typeof window !== "undefined") {
+			const block = rootRef.current;
+			const scroller = findScrollContainer(block);
+			if (scroller) {
+				const blockRect = block.getBoundingClientRect();
+				const scrollerRect = scroller.getBoundingClientRect();
+				if (blockRect.top < scrollerRect.top) {
+					scroller.scrollTop += blockRect.top - scrollerRect.top - 8;
+				}
+			}
+		}
+	};
+
+	const className = [
+		"tr-code",
+		numbered ? "tr-code--lines" : "tr-code--no-lines",
+		wrapped ? "tr-code--wrap" : "",
+		folded ? "tr-code--folded" : "",
+	]
 		.filter(Boolean)
 		.join(" ");
 
 	return (
-		<div className={className}>
+		<div ref={rootRef} className={className}>
 			<div className="tr-code-head">
-				<span className="tr-code-lang">{label}</span>
+				<span className="tr-code-lang">
+					{label}
+					{isLong ? <span className="tr-code-lines-badge tabular-nums">{lineCount}</span> : null}
+				</span>
 				<span className="tr-code-actions">
+					{isLong ? (
+						<button
+							type="button"
+							className="tr-code-btn tr-code-fold"
+							aria-expanded={!folded}
+							aria-label={folded ? labels.expand : labels.close}
+							title={folded ? labels.expand : labels.close}
+							onClick={toggleFold}
+						>
+							<MorphIcon icon={folded ? ChevronDown : ChevronUp} size={14} spring="snappy" />
+						</button>
+					) : null}
 					<button
 						type="button"
 						className="tr-code-btn tr-code-lines"
@@ -107,24 +177,26 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 					</button>
 				</span>
 			</div>
-			<pre>
-				{/* Highlighted markup wins; until it arrives the block draws its own
-				 * lines, so the box never shrinks between the two. */}
-				{highlighted != null ? (
-					<code
-						className={lang ? `language-${lang}` : undefined}
-						dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(highlighted) }}
-					/>
-				) : (
-					<code className={lang ? `language-${lang}` : undefined}>
-						{lines(code).map((line, index) => (
-							<span key={index} className="tr-code-line">
-								{line}
-							</span>
-						))}
-					</code>
-				)}
-			</pre>
+			{folded ? null : (
+				<pre>
+					{/* Highlighted markup wins; until it arrives the block draws its own
+					 * lines, so the box never shrinks between the two. */}
+					{highlighted != null ? (
+						<code
+							className={lang ? `language-${lang}` : undefined}
+							dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(highlighted) }}
+						/>
+					) : (
+						<code className={lang ? `language-${lang}` : undefined}>
+							{codeLines.map((line, index) => (
+								<span key={index} className="tr-code-line">
+									{line}
+								</span>
+							))}
+						</code>
+					)}
+				</pre>
+			)}
 		</div>
 	);
 }

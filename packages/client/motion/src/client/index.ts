@@ -35,6 +35,19 @@ export {
 	writeSendFlightCurve,
 	writeSendFlightEffect,
 } from "./send-flight-prefs";
+export type {
+	IndicatorBox,
+	IndicatorMeasureMode,
+	SlidingIndicatorOptions,
+	SlidingThumb,
+} from "./sliding-indicator";
+export {
+	DEFAULT_INDICATOR_SELECTOR,
+	DEFAULT_THUMB_SELECTOR,
+	measureIndicatorBox,
+	useSlidingIndicator,
+	useSlidingThumb,
+} from "./sliding-indicator";
 export type { SpringConfig, SpringOptions } from "./spring-motion";
 export {
 	animateSpring,

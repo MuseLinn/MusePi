@@ -850,6 +850,10 @@
 	white-space: nowrap;
 }
 
+.bm-hub-row-sub--warn {
+	color: var(--color-warning, #c8871f);
+}
+
 .bm-hub-empty {
 	margin: 0;
 	padding: 16px 12px;

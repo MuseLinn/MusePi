@@ -15,7 +15,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type Api, completeSimple, type Model } from "@musepi/pi-ai";
-import { isModelRoleAliasValue, resolveModelRoleValue, resolveRoleSelection } from "../../config/model-resolver";
+import {
+	getModelMatchPreferences,
+	isModelRoleAliasValue,
+	resolveConfiguredModelPatterns,
+	resolveModelRoleValue,
+	resolveRoleSelection,
+} from "../../config/model-resolver";
 import {
 	checkoutGithubPrWorktree,
 	inferSecretNameForModel,
@@ -24,7 +30,7 @@ import {
 	parsePrNumber,
 	resolveDefaultGithubInstallModel,
 } from "../../github";
-import { resolveSessionSummaryModel } from "../../session/summary-model";
+import { isRetryableSummaryError, resolveSessionSummaryModelChain } from "../../session/summary-model";
 import { probeRepoOrigin } from "../../utils/github-agent-auth";
 import {
 	parseGhAuthStatusScopes,
@@ -76,6 +82,25 @@ const GITHUB_SUMMARY_SYSTEM_PROMPT =
 	"You summarize a GitHub pull request or issue for a developer mid-scan. " +
 	"Reply in markdown, at most ~180 words: what it does, why, the notable risks or open questions, and the current state. " +
 	"Use only the material given; never invent file names, numbers, or decisions that are not in it.";
+
+/** Append a reply-language directive matching the client/settings locale while
+ *  keeping code identifiers, paths, branch names, and error literals verbatim. */
+export function buildGithubSummarySystemPrompt(locale?: string): string {
+	const tag = typeof locale === "string" ? locale.trim() : "";
+	if (!tag || !/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(tag)) return GITHUB_SUMMARY_SYSTEM_PROMPT;
+	const lower = tag.toLowerCase();
+	const language =
+		lower === "zh-tw" || lower === "zh-hk" || lower.startsWith("zh-hant")
+			? `Traditional Chinese (${tag})`
+			: lower === "zh" || lower === "zh-cn" || lower.startsWith("zh-hans")
+				? `Simplified Chinese (${tag})`
+				: `the language identified by BCP-47 tag "${tag}"`;
+	return (
+		`${GITHUB_SUMMARY_SYSTEM_PROMPT} ` +
+		`Write the summary in ${language}. ` +
+		"Keep code identifiers, file paths, branch names, API names, PR/issue numbers, and quoted error literals in their original language."
+	);
+}
 
 function truncate(text: string, max: number): string {
 	return text.length > max ? `${text.slice(0, max)}\n…(truncated)` : text;
@@ -687,7 +712,7 @@ export class GitHubService implements DaemonService {
 	 * returned, not stored — the client caches it per item+updatedAt.
 	 */
 	async summary(params: unknown): Promise<unknown> {
-		const p = (params ?? {}) as { cwd?: unknown; kind?: unknown; number?: unknown; repo?: unknown };
+		const p = (params ?? {}) as { cwd?: unknown; kind?: unknown; number?: unknown; repo?: unknown; locale?: unknown };
 		const kind = p.kind === "issue" ? "issue" : p.kind === "pr" ? "pr" : null;
 		if (!kind) return { error: "kind required" };
 		const num = Number(p.number);
@@ -695,23 +720,50 @@ export class GitHubService implements DaemonService {
 		const registry = this.host.registry?.();
 		const settings = this.host.settings?.();
 		if (!registry || !settings) return { error: "no summary model configured" };
+		const settingsLocaleRaw = (settings.get as (key: string) => unknown)("settings.locale");
+		const targetLocale =
+			typeof p.locale === "string" && p.locale.trim()
+				? p.locale.trim()
+				: typeof settingsLocaleRaw === "string" && settingsLocaleRaw.trim()
+					? settingsLocaleRaw.trim()
+					: "";
+		const systemPrompt = buildGithubSummarySystemPrompt(targetLocale);
 		const available = registry.getAvailable();
 		const overrideRaw = (settings.get as (key: string) => unknown)("session.summary.model");
 		const configured = typeof overrideRaw === "string" ? overrideRaw.trim() : "";
-		const model: Model<Api> | undefined = resolveSessionSummaryModel({
+		const matchPreferences = getModelMatchPreferences(settings);
+		const resolvePatternList = (patternValue: string | undefined): Model<Api>[] => {
+			if (!patternValue || !patternValue.trim()) return [];
+			const trimmed = patternValue.trim();
+			const patterns = resolveConfiguredModelPatterns(trimmed, settings);
+			const matched: Model<Api>[] = [];
+			if (patterns && patterns.length > 0) {
+				for (const pattern of patterns) {
+					const r = resolveModelRoleValue(pattern, available, { settings, matchPreferences });
+					if (r.model) matched.push(r.model);
+				}
+			}
+			if (matched.length === 0 && isModelRoleAliasValue(trimmed, settings)) {
+				const aliasModel = resolveModelRoleValue(trimmed, available, { settings, matchPreferences }).model;
+				if (aliasModel) matched.push(aliasModel);
+			}
+			return matched;
+		};
+		const candidates = resolveSessionSummaryModelChain({
 			override: configured,
-			roles: {
-				smol: resolveRoleSelection(["smol"], settings, available)?.model,
-				tiny: resolveRoleSelection(["tiny"], settings, available)?.model,
+			roleCandidates: {
+				smol: resolvePatternList(
+					settings.getModelRole("smol") ?? resolveRoleSelection(["smol"], settings, available)?.model?.id,
+				),
+				tiny: resolvePatternList(settings.getModelRole("tiny")),
+				default: resolvePatternList(settings.getModelRole("default")),
 			},
 			fallback: available[0],
 			available,
-			resolveAlias: value =>
-				isModelRoleAliasValue(value, settings)
-					? resolveModelRoleValue(value, available, { settings }).model
-					: undefined,
+			resolvePatternList,
 		});
-		if (!model) return { error: "no summary model configured" };
+		if (candidates.length === 0) return { error: "no summary model configured" };
+		const firstModelRef = `${candidates[0].provider}/${candidates[0].id}`;
 
 		const detailRes = (
 			kind === "pr"
@@ -719,35 +771,62 @@ export class GitHubService implements DaemonService {
 				: await this.issueView({ cwd: p.cwd, number: num, repo: p.repo })
 		) as { pr?: Record<string, unknown> | null; issue?: Record<string, unknown> | null; error?: string };
 		const item = detailRes.pr ?? detailRes.issue;
-		if (!item) return { error: detailRes.error ?? "not found" };
+		if (!item) return { error: detailRes.error ?? "not found", model: firstModelRef };
 
-		try {
-			const response = await completeSimple(
-				model,
-				{
-					systemPrompt: [GITHUB_SUMMARY_SYSTEM_PROMPT],
-					messages: [{ role: "user", content: buildGithubSummaryPrompt(kind, item), timestamp: Date.now() }],
-				},
-				{
-					apiKey: registry.resolver(model, `github-summary-${kind}-${num}`),
-					maxTokens: 900,
-					temperature: 0,
-					signal: AbortSignal.timeout(60_000),
-				},
-			);
-			if (response.stopReason === "error") {
-				return { error: response.errorMessage ?? "summary failed" };
+		const prompt = buildGithubSummaryPrompt(kind, item);
+		const triedModels: string[] = [];
+		let lastError = "summary failed";
+		let lastModelRef = firstModelRef;
+
+		for (let i = 0; i < candidates.length; i++) {
+			const candidate = candidates[i];
+			const modelRef = `${candidate.provider}/${candidate.id}`;
+			lastModelRef = modelRef;
+			triedModels.push(modelRef);
+			try {
+				const response = await completeSimple(
+					candidate,
+					{
+						systemPrompt: [systemPrompt],
+						messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
+					},
+					{
+						apiKey: registry.resolver(candidate, `github-summary-${kind}-${num}`),
+						maxTokens: 900,
+						temperature: 0,
+						signal: AbortSignal.timeout(60_000),
+					},
+				);
+				if (response.stopReason === "error") {
+					lastError = response.errorMessage ?? "summary failed";
+					if (i < candidates.length - 1 && isRetryableSummaryError(lastError)) continue;
+					return { error: lastError, model: modelRef, triedModels };
+				}
+				const text = Array.isArray(response.content)
+					? response.content
+							.map(block =>
+								block && typeof block === "object" && "text" in block ? String(block.text ?? "") : "",
+							)
+							.join("\n")
+					: String(response.content ?? "");
+				const summary = text.trim();
+				if (summary) {
+					const fallbackFrom = triedModels.slice(0, -1);
+					return {
+						summary,
+						model: modelRef,
+						...(targetLocale ? { locale: targetLocale } : {}),
+						...(fallbackFrom.length > 0 ? { fallbackFrom } : {}),
+					};
+				}
+				lastError = "summary failed";
+			} catch (error) {
+				lastError = error instanceof Error ? error.message : String(error);
+				if (i < candidates.length - 1 && isRetryableSummaryError(lastError)) continue;
+				return { error: lastError, model: modelRef, triedModels };
 			}
-			const text = Array.isArray(response.content)
-				? response.content
-						.map(block => (block && typeof block === "object" && "text" in block ? String(block.text ?? "") : ""))
-						.join("\n")
-				: String(response.content ?? "");
-			const summary = text.trim();
-			return summary ? { summary } : { error: "summary failed" };
-		} catch (error) {
-			return { error: error instanceof Error ? error.message : String(error) };
 		}
+		return { error: lastError, model: lastModelRef, triedModels };
 	}
 
 	async authStatus(params: unknown): Promise<unknown> {

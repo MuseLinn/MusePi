@@ -1508,6 +1508,7 @@ export class DaemonServer {
 				mcpResourcesSnapshot: (sessionId, cwd) => this.#host.mcpResourcesSnapshot(sessionId, cwd),
 				mcpComplete: (sessionId, cwd, serverName, params) =>
 					this.#host.mcpComplete(sessionId, cwd, serverName, params),
+				onChanged: () => this.#services.get<EventService>("events").broadcastExtensionsChanged(),
 			}),
 		);
 		// User-scope connector file (integrations page add/remove). The path is

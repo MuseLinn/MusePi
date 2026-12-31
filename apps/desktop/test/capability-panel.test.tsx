@@ -106,7 +106,12 @@ describe("CapabilitySidePanel in the rail's sidebar slot", () => {
 		expect(container.querySelector(".gui-side-panel-search input") === null).toBe(false);
 		expect(container.querySelector(".gui-side-panel-section") === null).toBe(false);
 		expect(rows(container).map(row => row.dataset.capabilityTab)).toEqual(["skills", "plugins", "marketplace"]);
-		// One accent for selection, no second heading that repeats the page.
+		// Destination title lives in the left panel header (matching Bot / Sessions);
+		// browse section heading remains distinct, and the sliding wash mounts in the list.
+		expect(container.querySelector(".gui-capability-head .gui-bot-head-title")?.textContent).toBe(
+			t("tools.capabilityCenter"),
+		);
+		expect(container.querySelector(".gui-capability-nav-list .gui-slide-thumb") === null).toBe(false);
 		expect(container.querySelector(".gui-side-panel-section-title")?.textContent).not.toContain(
 			t("tools.capabilityCenter"),
 		);

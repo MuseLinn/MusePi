@@ -7,6 +7,7 @@ import {
 	cacheHitRateFromBuckets,
 	formatCompactCount,
 	formatTokenBookEquivalent,
+	groupModelsByBaseFamily,
 	readCachedUsageMap,
 	readUsageMetricMode,
 	readWelcomeStatsMode,
@@ -21,7 +22,7 @@ import {
 } from "@musepi/client-core/src/lib/usage-insights";
 import { getUsageQuotaController, type UsageQuotaSnapshot } from "@musepi/client-core/src/lib/usage-quota-store";
 import { usePointerLight } from "@musepi/client-core/src/lib/use-pointer-light";
-import { morphBounce } from "@musepi/client-ui-primitives";
+import { morphBounce, Reveal } from "@musepi/client-ui-primitives";
 import { Bot, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import {
 	type ReactNode,
@@ -565,7 +566,8 @@ export function WelcomeStatsCard({
 		() => buildMiniHeatmap(isBotScene && botHeatPoints.length > 0 ? botHeatPoints : yearlyDashboard?.timeSeries),
 		[isBotScene, botHeatPoints, yearlyDashboard],
 	);
-	const modelRows = useMemo(() => {
+	const [expandedFamily, setExpandedFamily] = useState<string | null>(null);
+	const modelFamilies = useMemo(() => {
 		const list = (dashboard?.byModel ?? []).map(m => {
 			const b = {
 				input: m.totalInputTokens,
@@ -581,7 +583,7 @@ export function WelcomeStatsCard({
 				color: undefined as string | undefined,
 			};
 		});
-		return list.sort((a, b) => b.tokens - a.tokens).slice(0, 6);
+		return groupModelsByBaseFamily(list).slice(0, 6);
 	}, [dashboard, metricMode]);
 
 	const breakdownRows = useMemo(
@@ -593,9 +595,17 @@ export function WelcomeStatsCard({
 						calls: r.calls,
 						tokens: r.tokens,
 						color: r.color,
+						variants: undefined as ReturnType<typeof groupModelsByBaseFamily>[number]["variants"] | undefined,
 					}))
-				: modelRows,
-		[isBotScene, botRows, modelRows],
+				: modelFamilies.map(g => ({
+						id: g.variants.length === 1 ? g.variants[0]!.id : g.key,
+						label: g.label,
+						calls: g.calls,
+						tokens: g.tokens,
+						color: g.color,
+						variants: g.variants.length > 1 ? g.variants : undefined,
+					})),
+		[isBotScene, botRows, modelFamilies],
 	);
 
 	if (mode === "hidden") return null;
@@ -997,6 +1007,8 @@ export function WelcomeStatsCard({
 								) : null}
 								<div className="gui-welcome-stats__models">
 									{breakdownRows.map((row, idx) => {
+										const hasVariants = Boolean(row.variants && row.variants.length > 1);
+										const isExpanded = hasVariants && expandedFamily === row.id;
 										const active = focusedKey === row.id;
 										const dimmed = focusedKey !== null && !active;
 										const share =
@@ -1005,30 +1017,80 @@ export function WelcomeStatsCard({
 												: 0;
 										const color = row.color ?? MODEL_COLORS[idx % MODEL_COLORS.length];
 										return (
-											<button
-												key={row.id}
-												type="button"
-												className="gui-welcome-stats__model-row"
-												data-focused={active ? "1" : undefined}
-												data-dimmed={dimmed ? "1" : undefined}
-												onClick={() => setFocusedKey(prev => (prev === row.id ? null : row.id))}
-											>
-												<span className="gui-welcome-stats__swatch" style={{ background: color }} />
-												<span className="gui-welcome-stats__model-name" title={row.label}>
-													{row.label}
-												</span>
-												<span className="gui-welcome-stats__model-bar">
-													<span
-														style={{
-															width: `${Math.max(4, (row.tokens / breakdownPeak) * 100)}%`,
-															background: color,
-														}}
-													/>
-												</span>
-												<span className="gui-welcome-stats__model-val tabular-nums">
-													{formatCompactCount(row.tokens)} · {share}%
-												</span>
-											</button>
+											<div key={row.id} className="gui-welcome-stats__model-group">
+												<button
+													type="button"
+													className="gui-welcome-stats__model-row"
+													data-focused={active ? "1" : undefined}
+													data-dimmed={dimmed ? "1" : undefined}
+													aria-expanded={hasVariants ? isExpanded : undefined}
+													onClick={() => {
+														if (hasVariants) {
+															setExpandedFamily(prev => (prev === row.id ? null : row.id));
+														} else {
+															setFocusedKey(prev => (prev === row.id ? null : row.id));
+														}
+													}}
+												>
+													<span className="gui-welcome-stats__swatch" style={{ background: color }} />
+													<span className="gui-welcome-stats__model-name" title={row.label}>
+														{row.label}
+														{hasVariants ? (
+															<span className="gui-welcome-stats__tier-count tabular-nums">
+																{isExpanded ? " ▾" : " ▸"}
+																{row.variants!.length}
+															</span>
+														) : null}
+													</span>
+													<span className="gui-welcome-stats__model-bar">
+														<span
+															style={{
+																width: `${Math.max(4, (row.tokens / breakdownPeak) * 100)}%`,
+																background: color,
+															}}
+														/>
+													</span>
+													<span className="gui-welcome-stats__model-val tabular-nums">
+														{formatCompactCount(row.tokens)} · {share}%
+													</span>
+												</button>
+												{hasVariants ? (
+													<Reveal open={isExpanded}>
+														<div className="gui-welcome-stats__tiers">
+															{row.variants!.map((variant, vIdx) => {
+																const vShare =
+																	row.tokens > 0
+																		? Math.round((variant.tokens / row.tokens) * 1000) / 10
+																		: 0;
+																const mixPct = Math.max(45, 100 - vIdx * 18);
+																const tierColor = `color-mix(in oklab, ${color} ${mixPct}%, var(--color-text) ${100 - mixPct}%)`;
+																return (
+																	<div
+																		key={variant.id}
+																		className="gui-welcome-stats__tier-row"
+																		title={variant.label}
+																	>
+																		<span className="gui-welcome-stats__tier-label">
+																			{variant.variantLabel}
+																		</span>
+																		<span className="gui-welcome-stats__model-bar">
+																			<span
+																				style={{
+																					width: `${Math.max(4, (variant.tokens / Math.max(1, row.tokens)) * 100)}%`,
+																					background: tierColor,
+																				}}
+																			/>
+																		</span>
+																		<span className="gui-welcome-stats__model-val tabular-nums">
+																			{formatCompactCount(variant.tokens)} · {vShare}%
+																		</span>
+																	</div>
+																);
+															})}
+														</div>
+													</Reveal>
+												) : null}
+											</div>
 										);
 									})}
 								</div>

@@ -87,7 +87,16 @@ function makeClient(
 			if (method === "channels.list") return [];
 			if (method === "connectors.list")
 				return {
-					servers: [{ name: "connector:github", connectorId: "github", status: "connected", offForBots: [] }],
+					servers: [
+						{ name: "connector:github", connectorId: "github", status: "connected", offForBots: [] },
+						{
+							name: "connector:google-drive",
+							connectorId: "google-drive",
+							status: "disconnected",
+							authRequired: true,
+							offForBots: [],
+						},
+					],
 					selected: null,
 				};
 			if (method === "group.list") return [];
@@ -152,6 +161,10 @@ describe("BotManageSheet 5-icon Bot Hub", () => {
 			expect(document.querySelector<HTMLElement>("[data-bot-hub-panel='connectors']")?.hidden).toBe(false);
 			expect(calls.some(c => c.method === "channels.list")).toBe(true);
 			expect(calls.some(c => c.method === "connectors.list")).toBe(true);
+
+			const authBadge = document.querySelector("[data-bot-hub-panel='connectors'] [data-bot-connector-auth]");
+			expect(authBadge !== null).toBe(true);
+			expect(authBadge?.textContent).toBe(t("marketplace.pluginAuthUnauthenticated"));
 
 			const connSwitch = document.querySelector<HTMLButtonElement>(
 				"[data-bot-hub-panel='connectors'] button[role='switch']",

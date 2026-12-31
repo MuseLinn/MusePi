@@ -1,4 +1,5 @@
 import type { Api, Model } from "@musepi/pi-ai";
+import { isRetryableRoleModelError } from "../config/model-resolver";
 
 /**
  * 摘要用哪个模型 —— 纯函数，便于单测，也让"配置契约"与"怎么读设置"分开。
@@ -39,4 +40,56 @@ export function resolveSessionSummaryModel(input: SummaryModelInput): Model<Api>
 		// 落下去走角色链，由调用方记一条 warn。
 	}
 	return input.roles.smol ?? input.roles.tiny ?? input.fallback;
+}
+
+export interface SummaryModelChainInput {
+	/** `session.summary.model`：空字符串表示按默认角色链。 */
+	override: string;
+	/** 已按 `effectivePatterns` 展开的候选模型列表（按优先级排列）。 */
+	roleCandidates: {
+		smol?: readonly Model<Api>[];
+		tiny?: readonly Model<Api>[];
+		default?: readonly Model<Api>[];
+	};
+	/** 兜底候选（通常为 available[0]）。 */
+	fallback?: Model<Api>;
+	available: readonly Model<Api>[];
+	/** 把角色别名或逗号分隔回退模式展开为所有命中的模型。 */
+	resolvePatternList(value: string): readonly Model<Api>[];
+}
+
+/**
+ * 返回去重后的摘要候选模型链（按优先级排列）：
+ * 显式覆盖 → smol 及其回退 → tiny 及其回退 → default 及其回退 → fallback。
+ * 用于在首个模型命中 429 / 额度耗尽 / 临时故障时自动顺延尝试下一个可用模型。
+ */
+export function resolveSessionSummaryModelChain(input: SummaryModelChainInput): Model<Api>[] {
+	const out: Model<Api>[] = [];
+	const seen = new Set<string>();
+	const push = (model: Model<Api> | undefined): void => {
+		if (!model) return;
+		const key = `${model.provider}/${model.id}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		out.push(model);
+	};
+	const override = input.override.trim();
+	if (override) {
+		const expanded = input.resolvePatternList(override);
+		for (const m of expanded) push(m);
+		if (expanded.length === 0) {
+			const direct = input.available.find(m => `${m.provider}/${m.id}` === override || m.id === override);
+			push(direct);
+		}
+	}
+	for (const m of input.roleCandidates.smol ?? []) push(m);
+	for (const m of input.roleCandidates.tiny ?? []) push(m);
+	for (const m of input.roleCandidates.default ?? []) push(m);
+	push(input.fallback);
+	return out;
+}
+
+/** Return true when a summary error warrants trying the next model in the fallback chain. */
+export function isRetryableSummaryError(message: string): boolean {
+	return isRetryableRoleModelError(message);
 }

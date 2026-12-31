@@ -53,7 +53,7 @@ describe("capability-center Cordis plugin", () => {
 		// The page header owns the title/description/back path only — the three
 		// destinations now live in the rail's `sidebar.panel.capability` pane.
 		expect(host.querySelectorAll(".gui-capability-tab")).toHaveLength(0);
-		expect(host.querySelectorAll(".gui-capability-pane")).toHaveLength(5); // 3 tabs + 2 技能 sub-panes
+		expect(host.querySelectorAll(".gui-capability-pane")).toHaveLength(6); // 3 tabs + 3 技能 sub-panes (discover / installed / rules)
 		expect(host.querySelectorAll(".gui-capability-pane--on")).toHaveLength(2); // skills + nested discover
 		expect(host.querySelectorAll(".gui-capability-body > .gui-capability-pane--on")).toHaveLength(1);
 		expect(readCapabilityNav().tab).toBe("skills");

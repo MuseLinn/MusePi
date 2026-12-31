@@ -94,14 +94,9 @@ describe("builtin preset inventory and fallback chip", () => {
 		for (const mode of BUILTIN_PRESET_MODES) {
 			expect(BUILTIN_MODE_TEMPLATES[mode.id]!.label).toBe(mode.label);
 		}
-		expect(BUILTIN_PRESET_MODES.map(mode => mode.id)).toEqual([
-			"work",
-			"chat",
-			"ptc",
-			"minimal",
-			"design",
-			"creator",
-		]);
+		expect(BUILTIN_PRESET_MODES.map(mode => mode.id)).toEqual(["work", "chat", "ptc", "minimal", "design"]);
+		// Retired historical sessions referencing `creator` fall back cleanly to `work`.
+		expect(resolveMode("creator", id => BUILTIN_MODE_TEMPLATES[id]).id).toBe("work");
 	});
 });
 
@@ -321,7 +316,6 @@ describe("preset names and descriptions i18n", () => {
 			}
 			expect(t("preset chat description")).toContain("bash/ask");
 			expect(t("preset design description")).toBe(BUILTIN_MODE_TEMPLATES.design?.description ?? "");
-			expect(t("preset creator description")).toBe(BUILTIN_MODE_TEMPLATES.creator?.description ?? "");
 			expect(t("preset chat description")).toBe(BUILTIN_MODE_TEMPLATES.chat?.description ?? "");
 			expect(t("preset ptc description")).toBe(BUILTIN_MODE_TEMPLATES.ptc?.description ?? "");
 			expect(t("preset minimal description")).toBe(BUILTIN_MODE_TEMPLATES.minimal?.description ?? "");

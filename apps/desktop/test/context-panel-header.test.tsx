@@ -161,6 +161,61 @@ describe("ContextPanel header row", () => {
 		expect(host.querySelector(".gui-pane-col-strip") === null).toBe(true);
 		expect(host.querySelector(".gui-pane-col-tools") === null).toBe(true);
 	});
+
+	it("portals both single-column and internal-split headers into #gui-right-panel-head-slot without remounting global tools", () => {
+		const slot = document.createElement("div");
+		slot.id = "gui-right-panel-head-slot";
+		document.body.appendChild(slot);
+		hosts.push(slot);
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		hosts.push(host);
+		const root = createRoot(host);
+		roots.push(root);
+		const baseTabs = [tab("agents::", 0), tab("agents::two", 1)];
+		const renderSplit = (split: boolean): void => {
+			act(() =>
+				root.render(
+					<ContextPanel
+						snap={snap}
+						rpc={rpc}
+						open
+						onViewChange={() => {}}
+						panelTabs={{
+							tabs: baseTabs,
+							activeId: baseTabs[0]!.id,
+							split,
+							columnActive: [baseTabs[0]!.id, baseTabs[1]!.id],
+							splitRatio: 0.5,
+							open: () => {},
+							close: () => {},
+							closeMany: () => {},
+							duplicate: () => {},
+							activate: () => {},
+							reorder: () => {},
+							moveToColumn: () => {},
+							setSplit: () => {},
+							setSplitRatio: () => {},
+							setDirty: () => {},
+						}}
+						agentId={null}
+						onAgentSelect={() => {}}
+					/>,
+				),
+			);
+		};
+		renderSplit(false);
+		expect(slot.querySelectorAll(".gui-pane-head")).toHaveLength(1);
+		const maxBtnBefore = slot.querySelector<HTMLButtonElement>("[data-panel-maximize]");
+		expect(maxBtnBefore !== null).toBe(true);
+		expect(host.querySelector(".gui-pane-head-row") === null).toBe(true);
+
+		renderSplit(true);
+		expect(slot.querySelectorAll(".gui-pane-head")).toHaveLength(2);
+		expect(slot.querySelector(".gui-pane-head-divider") !== null).toBe(true);
+		expect(host.querySelector(".gui-pane-columns .gui-pane-head") === null).toBe(true);
+		expect(slot.querySelector<HTMLButtonElement>("[data-panel-maximize]") === maxBtnBefore).toBe(true);
+	});
 });
 
 describe("ContextPanel split divider", () => {

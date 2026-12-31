@@ -9,11 +9,20 @@ import {
 	rankAtCandidates,
 } from "@musepi/client-core/src/lib/at-completion";
 import { currentLine, tokenQuery } from "@musepi/client-core/src/lib/completion-trigger";
+import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
 import type { SessionListNode } from "@musepi/client-core/src/lib/session-list-types";
 import { rankSlashEntries } from "@musepi/client-core/src/lib/slash-rank";
+import { useExtensionRegistry } from "@musepi/client-core/src/lib/slot-registry";
+import { useLocale } from "@musepi/client-locale/use-locale";
 import type { AtBotEntry, SessionCompletionEntry } from "@musepi/client-ui-composer/src/composer/completion-menus";
 import { autosize } from "@musepi/client-ui-composer/src/composer/composer-autosize";
-import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from "react";
+import {
+	collectPluginRefs,
+	collectRuleRefs,
+	type ContextRuleRow,
+	seedResourceRef,
+} from "@musepi/client-ui-composer/src/composer/use-composer-marks";
+import { type Dispatch, type SetStateAction, useEffect, useMemo, useRef, useState } from "react";
 
 /** Composer-intercepted slash commands (open GUI panels or fire GUI-owned
  *  RPCs instead of hitting the agent) — they win ties in the / completion
@@ -22,6 +31,10 @@ const SLASH_GUI_NATIVE: ReadonlySet<string> = new Set(["usage", "context", "guid
 
 /** How many sessions the "@" menu offers before the query narrows them. */
 const AT_SESSION_LIMIT = 50;
+/** How many plugins the "@" menu offers before the query narrows them. */
+const AT_PLUGIN_LIMIT = 40;
+/** How many rules the "@" menu offers before the query narrows them. */
+const AT_RULE_LIMIT = 40;
 /** How many MCP resources the "@" menu offers before the query narrows them. */
 const AT_RESOURCE_LIMIT = 40;
 
@@ -154,6 +167,7 @@ export function useCompletion({
 } {
 	const ownedRef = useRef<ComposerEditorHandle | null>(null);
 	const taRef = editorRef ?? ownedRef;
+	const locale = useLocale();
 	// Slash-command completion (TUI parity): typing "/" lists the daemon's
 	// builtin registry; Enter/click inserts the command token.
 	const [slashOpen, setSlashOpen] = useState(false);
@@ -181,13 +195,74 @@ export function useCompletion({
 	const atEntriesRequestRef = useRef(0);
 	const atSessionsRequestRef = useRef(0);
 	const atResourcesRequestRef = useRef(0);
+	const atRulesRequestRef = useRef(0);
+	const atOpenRef = useRef(false);
+	atOpenRef.current = atOpen;
+	const extensionRegistry = useExtensionRegistry(atOpen ? rpc : null);
+	const [atRules, setAtRules] = useState<readonly ContextRuleRow[] | null>(null);
 	const [atResources, setAtResources] = useState<AtResourceEntry[] | null>(null);
+	const loadAtRules = (): void => {
+		if (!rpc) return;
+		const request = ++atRulesRequestRef.current;
+		void rpc
+			.request<{ contexts?: ContextRuleRow[] }>("context.list", {})
+			.then(res => {
+				if (atRulesRequestRef.current !== request) return;
+				setAtRules(Array.isArray(res?.contexts) ? res.contexts : []);
+			})
+			.catch(() => {
+				if (atRulesRequestRef.current === request) setAtRules([]);
+			});
+	};
+	const loadAtResources = (): void => {
+		if (!rpc) return;
+		const request = ++atResourcesRequestRef.current;
+		void rpc
+			.request<{ resources?: AtResourceEntry[] }>("connectors.resources", {
+				...(sessionId ? { sessionId } : {}),
+				...(cwd ? { cwd } : {}),
+			})
+			.then(res => {
+				if (atResourcesRequestRef.current !== request) return;
+				const rows = Array.isArray(res?.resources) ? res.resources : [];
+				for (const r of rows) {
+					seedResourceRef({
+						uri: r.uri.startsWith("mcp://") ? r.uri.slice("mcp://".length) : r.uri,
+						name: r.name,
+						serverName: r.serverName,
+						...(r.description ? { description: r.description } : {}),
+					});
+				}
+				setAtResources(rows);
+			})
+			.catch(() => {
+				if (atResourcesRequestRef.current === request) setAtResources([]);
+			});
+	};
 	useEffect(() => {
 		atEntriesRequestRef.current += 1;
 		atResourcesRequestRef.current += 1;
+		atRulesRequestRef.current += 1;
 		setAtEntries(null);
 		setAtResources(null);
+		setAtRules(null);
 	}, [sessionId, cwd, extraRoots]);
+	// Connector toggles or OAuth completions in Workbench or Bot panels emit
+	// `extensions.changed`; invalidate cached MCP resources immediately, and
+	// refetch right away if the `@` menu is currently open.
+	useEffect(() => {
+		if (!rpc) return;
+		return onDaemonEvent(rpc, "extensions.changed", () => {
+			atResourcesRequestRef.current += 1;
+			atRulesRequestRef.current += 1;
+			setAtResources(null);
+			setAtRules(null);
+			if (atOpenRef.current) {
+				loadAtResources();
+				loadAtRules();
+			}
+		});
+	}, [rpc, sessionId, cwd]);
 	/** Session candidates for the "@" menu — loaded on first open, so a
 	 *  session is referenced the same way a file is. */
 	const [atSessions, setAtSessions] = useState<SessionCompletionEntry[] | null>(null);
@@ -387,24 +462,41 @@ export function useCompletion({
 					.catch(() => {});
 			}
 			if (!atResources && rpc) {
-				const request = ++atResourcesRequestRef.current;
-				void rpc
-					.request<{ resources?: AtResourceEntry[] }>("connectors.resources", {
-						...(sessionId ? { sessionId } : {}),
-						...(cwd ? { cwd } : {}),
-					})
-					.then(res => {
-						if (atResourcesRequestRef.current !== request) return;
-						setAtResources(Array.isArray(res?.resources) ? res.resources : []);
-					})
-					.catch(() => {
-						if (atResourcesRequestRef.current === request) setAtResources([]);
-					});
+				loadAtResources();
+			}
+			if (!atRules && rpc) {
+				loadAtRules();
 			}
 		} else {
 			setAtOpen(false);
 		}
 	};
+
+	const pluginCandidates = useMemo(
+		() =>
+			collectPluginRefs(extensionRegistry, locale).map((p): AtCandidate => ({
+				kind: "plugin",
+				id: p.id,
+				name: p.name,
+				...(p.description ? { description: p.description } : {}),
+				...(p.version ? { version: p.version } : {}),
+			})),
+		[extensionRegistry, locale],
+	);
+	const ruleCandidates = useMemo(
+		() =>
+			collectRuleRefs(atRules ?? [], extensionRegistry, locale).map((r): AtCandidate => ({
+				kind: "rule",
+				id: r.id,
+				name: r.name,
+				...(r.description ? { description: r.description } : {}),
+				...(r.filePath ? { filePath: r.filePath } : {}),
+				...(r.level ? { level: r.level } : {}),
+				...(r.pluginName ? { pluginName: r.pluginName } : {}),
+				...(r.subtitle ? { subtitle: r.subtitle } : {}),
+			})),
+		[atRules, extensionRegistry, locale],
+	);
 
 	// Rank first, then cap: taking the first 50 rows of an unsorted list would
 	// hide the session that actually matches the query behind the newest ones.
@@ -432,6 +524,8 @@ export function useCompletion({
 					cwd: s.cwd,
 					updatedAt: s.updatedAt,
 				})),
+			...pluginCandidates,
+			...ruleCandidates,
 			...(atResources ?? []).map((r): AtCandidate => ({
 				kind: "resource",
 				serverName: r.serverName,
@@ -445,11 +539,23 @@ export function useCompletion({
 		],
 		atQuery,
 	);
-	// A picker is not a directory listing: cap the session half so a long
-	// history cannot push the file half out of the menu.
+	// A picker is not a directory listing: cap each group so a long history or
+	// plugin catalog cannot push other reference kinds out of the menu.
 	let sessionSlots = AT_SESSION_LIMIT;
+	let pluginSlots = AT_PLUGIN_LIMIT;
+	let ruleSlots = AT_RULE_LIMIT;
 	let resourceSlots = AT_RESOURCE_LIMIT;
 	const atFilter = atRanked.filter(candidate => {
+		if (candidate.kind === "plugin") {
+			if (pluginSlots <= 0) return false;
+			pluginSlots -= 1;
+			return true;
+		}
+		if (candidate.kind === "rule") {
+			if (ruleSlots <= 0) return false;
+			ruleSlots -= 1;
+			return true;
+		}
 		if (candidate.kind === "resource") {
 			if (resourceSlots <= 0) return false;
 			resourceSlots -= 1;
@@ -464,10 +570,9 @@ export function useCompletion({
 	const insertAt = (candidate: AtCandidate | string): void => {
 		const ta = taRef.current;
 		if (!ta) return;
-		// A session inserts a read-tool-resolvable URL; a resource inserts its
-		// standard `mcp://<uri>` reference; a file inserts its path (absolute
-		// for additional roots, whose relative path would resolve against the
-		// wrong directory).
+		// A session inserts `history://<id>`; plugins and rules insert encoded
+		// `plugin://<id>` / `rule://<id>` tokens; resources insert `mcp://<uri>`;
+		// files insert their path.
 		const inserted =
 			typeof candidate === "string"
 				? candidate
@@ -478,11 +583,15 @@ export function useCompletion({
 						candidate.name
 					: candidate.kind === "session"
 						? `history://${candidate.id}`
-						: candidate.kind === "resource"
-							? candidate.uri.startsWith("mcp://")
-								? candidate.uri
-								: `mcp://${candidate.uri}`
-							: (candidate.insertPath ?? candidate.path);
+						: candidate.kind === "plugin"
+							? `plugin://${encodeURIComponent(candidate.id)}`
+							: candidate.kind === "rule"
+								? `rule://${encodeURIComponent(candidate.id)}`
+								: candidate.kind === "resource"
+									? candidate.uri.startsWith("mcp://")
+										? candidate.uri
+										: `mcp://${candidate.uri}`
+									: (candidate.insertPath ?? candidate.path);
 		// Replace the "@query" token in place: the @ may sit mid-line after
 		// Chinese text or punctuation, so the split runs through its anchor.
 		const { next, caret } = applyAtInsertion(ta.value, atAnchor, atQuery, inserted);

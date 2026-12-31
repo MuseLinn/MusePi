@@ -13,14 +13,15 @@ import {
 	type ExtensionItem,
 	useExtensionRegistry,
 } from "@musepi/client-core/src/lib/slot-registry";
+import { morphSurfaceBack, morphSurfaceFrom } from "@musepi/client-motion/client";
 import { ContextMenu, type ContextMenuItem } from "@musepi/client-ui-conversation/src/client/ContextMenu";
 import { kindGlyph, PluginIcon } from "@musepi/client-ui-plugin-market/src/client/PluginIcon";
 import { PluginInstallDialog } from "@musepi/client-ui-plugin-market/src/client/PluginInstallDialog";
-import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { AdaptiveChunkGrid, Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { ConfigFormRenderer } from "@musepi/client-ui-settings-form/src/client/ConfigFormRenderer";
 import { coerceConfigValues, type PluginStaticInventory, resolveLocalizedText } from "@musepi/pi-wire";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hasMissingRequiredConfig, matchPluginMcpServers } from "./plugin-detail-tabs";
 import {
 	checkPluginUpdates,
@@ -417,7 +418,20 @@ export function PluginManifestSections({ item, rpc }: { item: ExtensionItem; rpc
 
 /** Shared horizontal geometry for package and module cards. Only the content
  * and actions vary; click and keyboard behavior stay identical in every view. */
+function findPluginCard(
+	attr: "data-plugin-card-id" | "data-plugin-package-name",
+	value: string | null | undefined,
+): HTMLElement | null {
+	if (!value || typeof document === "undefined") return null;
+	for (const el of document.querySelectorAll<HTMLElement>(`[${attr}]`)) {
+		if (el.getAttribute(attr) === value) return el;
+	}
+	return null;
+}
+
 function PluginHorizontalCard({
+	cardAttr,
+	cardId,
 	name,
 	description,
 	icon,
@@ -425,6 +439,8 @@ function PluginHorizontalCard({
 	actions,
 	onOpen,
 }: {
+	cardAttr?: "data-plugin-card-id" | "data-plugin-package-name";
+	cardId?: string;
 	name: string;
 	description?: string | null;
 	icon: ReactNode;
@@ -433,8 +449,11 @@ function PluginHorizontalCard({
 	onOpen(): void;
 }): ReactNode {
 	return (
-		<div
+		<Card
+			variant="interactive"
+			padding="sm"
 			className="gui-plugin-card"
+			{...(cardAttr && cardId ? { [cardAttr]: cardId } : {})}
 			role="button"
 			tabIndex={0}
 			aria-label={`${t("tools.extOpenPluginDetails")} · ${name}`}
@@ -459,7 +478,7 @@ function PluginHorizontalCard({
 				{actions}
 				<Icon name="arrow-right-s" className="h-3.5 w-3.5 shrink-0 opacity-40" />
 			</div>
-		</div>
+		</Card>
 	);
 }
 
@@ -598,6 +617,8 @@ function ModulePluginCard({
 	// list row that carried one (#W189).
 	return (
 		<PluginHorizontalCard
+			cardAttr="data-plugin-card-id"
+			cardId={e.id}
 			name={name}
 			description={builtinDescription(e)}
 			icon={
@@ -670,14 +691,15 @@ function ModulePluginCard({
 	);
 }
 
-/** List and grid variants intentionally export the same card implementation. */
-export function ModuleRow(props: ModuleCardProps): ReactNode {
+/** List and grid variants intentionally export the same card implementation,
+ *  memoized so typing in search or toggling one plugin skips unchanged siblings. */
+export const ModuleRow = memo(function ModuleRow(props: ModuleCardProps): ReactNode {
 	return <ModulePluginCard {...props} />;
-}
+});
 
-export function ModuleCard(props: ModuleCardProps): ReactNode {
+export const ModuleCard = memo(function ModuleCard(props: ModuleCardProps): ReactNode {
 	return <ModulePluginCard {...props} />;
-}
+});
 
 function PackagePluginCard({
 	pkg,
@@ -706,6 +728,8 @@ function PackagePluginCard({
 }): ReactNode {
 	return (
 		<PluginHorizontalCard
+			cardAttr="data-plugin-package-name"
+			cardId={pkg.name}
 			name={pkg.name}
 			description={pkg.description}
 			icon={
@@ -806,6 +830,8 @@ export function UnifiedPluginsView({
 	onPackagesRefreshed,
 	onCountChange,
 	onInventoryCountChange,
+	searchQuery,
+	onSearchQueryChange,
 	variant = "list",
 }: {
 	rpc: RpcClient | null;
@@ -824,6 +850,10 @@ export function UnifiedPluginsView({
 	/** 库存模式的条目总数（完整库存口径），供页签计数显示；与管理面计数
 	 *  并列时用户能直接看出管理面是库存的子集（#W189）。 */
 	onInventoryCountChange?(count: number): void;
+	/** Optional controlled search query so parent pages can share one search
+	 *  bar across UnifiedPluginsView and sibling embedded sections. */
+	searchQuery?: string;
+	onSearchQueryChange?(value: string): void;
 	/** list = 能力中心管理模式：只列真实插件模块（内置几个 + 用户
 	 *  安装/自建）与插件包；cards = 能力中心全部库存模式：完整库存（含内置
 	 *  插件单元），只读。 */
@@ -833,9 +863,13 @@ export function UnifiedPluginsView({
 	// 防双击：一次只允许一个模块开关在途。插件包开关由父级 own。
 	const [busyId, setBusyId] = useState<string | null>(null);
 	// Search matches name, display name, id and description, case-insensitively.
-	const [query, setQuery] = useState("");
+	const [localQuery, setLocalQuery] = useState("");
+	const query = searchQuery ?? localQuery;
+	const setQuery = onSearchQueryChange ?? setLocalQuery;
 	// 详情弹层：行点击打开，同一时刻至多一个。
 	const [detailId, setDetailId] = useState<string | null>(null);
+	const moduleOriginRef = useRef<HTMLElement | null>(null);
+	const packageOriginRef = useRef<HTMLElement | null>(null);
 	// spec 安装弹层：marketplace 只覆盖已收录的包,自建/未发布的插件走这条。
 	const [installOpen, setInstallOpen] = useState(false);
 	// 「添加插件」菜单锚点（市场 / 本机 spec 两条入口）。
@@ -985,15 +1019,44 @@ export function UnifiedPluginsView({
 		[plugins, modules],
 	);
 	const { servers: liveMcpServers } = usePluginMcpStatus(rpc, hasAnyDeclaredMcp);
-	const moduleHasMcpError = (e: ExtensionItem): boolean =>
-		matchPluginMcpServers(
-			e.declared?.items.mcpServers,
-			e.declared?.mcpDetails,
-			liveMcpServers,
-			e.state === "active" && !e.loadError,
-		).hasError;
-	const packageHasMcpError = (p: PluginPackageEntry): boolean =>
-		matchPluginMcpServers(p.declared?.items.mcpServers, p.declared?.mcpDetails, liveMcpServers, p.enabled).hasError;
+	const mcpErrorByModuleId = useMemo(() => {
+		const out = new Set<string>();
+		if (!liveMcpServers || liveMcpServers.length === 0) return out;
+		for (const e of modules) {
+			if ((e.declared?.items.mcpServers.length ?? 0) === 0 && (e.declared?.mcpDetails?.length ?? 0) === 0) {
+				continue;
+			}
+			if (
+				matchPluginMcpServers(
+					e.declared?.items.mcpServers,
+					e.declared?.mcpDetails,
+					liveMcpServers,
+					e.state === "active" && !e.loadError,
+				).hasError
+			) {
+				out.add(e.id);
+			}
+		}
+		return out;
+	}, [modules, liveMcpServers]);
+	const mcpErrorByPackageName = useMemo(() => {
+		const out = new Set<string>();
+		if (!liveMcpServers || liveMcpServers.length === 0) return out;
+		for (const p of plugins) {
+			if ((p.declared?.items.mcpServers.length ?? 0) === 0 && (p.declared?.mcpDetails?.length ?? 0) === 0) {
+				continue;
+			}
+			if (
+				matchPluginMcpServers(p.declared?.items.mcpServers, p.declared?.mcpDetails, liveMcpServers, p.enabled)
+					.hasError
+			) {
+				out.add(p.name);
+			}
+		}
+		return out;
+	}, [plugins, liveMcpServers]);
+	const moduleHasMcpError = (e: ExtensionItem): boolean => mcpErrorByModuleId.has(e.id);
+	const packageHasMcpError = (p: PluginPackageEntry): boolean => mcpErrorByPackageName.has(p.name);
 	// 分组：官方 = 内置插件单元；已安装 = 插件包 + 用户级模块。
 	const normalizedQuery = query.trim().toLocaleLowerCase();
 	// 两个模式的官方清单不同层：list（manage）只收可启停/可配置项，
@@ -1026,13 +1089,11 @@ export function UnifiedPluginsView({
 		() => plugins.filter(p => matchesQuery([p.name, p.description, p.path], normalizedQuery)),
 		[plugins, normalizedQuery],
 	);
-	// Sidebar badge: every manageable entry this pane can show — official
-	// manage lane + installed packages + user-level modules not owned by a
-	// package. Search filtering must not move it.
-	const totalPluginCount = useMemo(
-		() => manageablePluginCount(modules, plugins, variant),
-		[modules, plugins, variant],
-	);
+	// Sidebar badge & tab counts: always compute both pools regardless of the
+	// active variant so switching straight into either tab never shows `0` on
+	// its sibling pill. Search filtering must not move either count.
+	const managePluginCount = useMemo(() => manageablePluginCount(modules, plugins, "list"), [modules, plugins]);
+	const inventoryPluginCount = useMemo(() => manageablePluginCount(modules, plugins, "cards"), [modules, plugins]);
 	// Track B rows are not plugins; say where their removal still lives instead
 	// of silently dropping them from this list.
 	const legacyExtensionCount = useMemo(
@@ -1040,11 +1101,11 @@ export function UnifiedPluginsView({
 		[data],
 	);
 	useEffect(() => {
-		onCountChange?.(totalPluginCount);
-	}, [onCountChange, totalPluginCount]);
+		onCountChange?.(managePluginCount);
+	}, [onCountChange, managePluginCount]);
 	useEffect(() => {
-		if (variant === "cards") onInventoryCountChange?.(totalPluginCount);
-	}, [variant, totalPluginCount, onInventoryCountChange]);
+		onInventoryCountChange?.(inventoryPluginCount);
+	}, [inventoryPluginCount, onInventoryCountChange]);
 	const detailItem = detailId ? (modules.find(e => e.id === detailId) ?? null) : null;
 
 	// Deep-link focus (`app://plugin/<id>`): open the matching plugin detail dialog once loaded.
@@ -1093,9 +1154,13 @@ export function UnifiedPluginsView({
 	// 唯一条目，模块收进包详情弹层的「包含的组件」。模块路径在包目录下即归
 	// 该包（module path = <pkg>/index.ts）。未归属任何已安装包的插件模块
 	// 保留自己的行（裸加载的 plugin 不经 node_modules）。
+	const packagePaths = useMemo(() => filteredPackages.map(p => p.path).filter(Boolean), [filteredPackages]);
 	const packagedModules = useMemo(
-		() => installedModules.filter(e => filteredPackages.some(p => isPathInside(e.path, p.path))),
-		[installedModules, filteredPackages],
+		() =>
+			packagePaths.length === 0
+				? []
+				: installedModules.filter(e => packagePaths.some(pkgPath => isPathInside(e.path, pkgPath))),
+		[installedModules, packagePaths],
 	);
 	const standaloneModules = useMemo(() => {
 		const packaged = new Set(packagedModules.map(e => e.id));
@@ -1149,20 +1214,54 @@ export function UnifiedPluginsView({
 			value: filteredPackages.length + standaloneModules.length,
 		},
 	];
-	const scopeMatches = (e: ExtensionItem): boolean => {
-		if (scope === null) return true;
-		if (scope === "session") return sessionNames.has(e.name);
-		if (scope === "global") return !sessionNames.has(e.name);
-		if (scope === "experimental") return e.experimental === true;
-		return false;
-	};
-	const scopedOfficial = scope === "installed" ? [] : official.filter(scopeMatches);
-	const scopedSession = scopedOfficial.filter(e => sessionNames.has(e.name));
-	const scopedGlobal = scopedOfficial.filter(e => !sessionNames.has(e.name));
+	const scopedOfficial = useMemo(() => {
+		if (scope === "installed") return [];
+		if (scope === null) return official;
+		return official.filter(e => {
+			if (scope === "session") return sessionNames.has(e.name);
+			if (scope === "global") return !sessionNames.has(e.name);
+			if (scope === "experimental") return e.experimental === true;
+			return false;
+		});
+	}, [scope, official, sessionNames]);
+	const scopedSession = useMemo(
+		() => scopedOfficial.filter(e => sessionNames.has(e.name)),
+		[scopedOfficial, sessionNames],
+	);
+	const scopedGlobal = useMemo(
+		() => scopedOfficial.filter(e => !sessionNames.has(e.name)),
+		[scopedOfficial, sessionNames],
+	);
 	const showInstalled = scope === null || scope === "installed";
 
 	// 当前详情弹层打开的包 + 归属它的模块与设置组件。
 	const [packageDetail, setPackageDetail] = useState<PluginPackageEntry | null>(null);
+	const openModuleDetail = useCallback((item: ExtensionItem): void => {
+		const origin = findPluginCard("data-plugin-card-id", item.id);
+		moduleOriginRef.current = origin;
+		morphSurfaceFrom(origin, "plugin-detail", () => setDetailId(item.id));
+	}, []);
+	const closeModuleDetail = useCallback((): void => {
+		const origin = moduleOriginRef.current?.isConnected
+			? moduleOriginRef.current
+			: findPluginCard("data-plugin-card-id", detailId);
+		morphSurfaceBack(document.querySelector(".gui-plugin-dialog--module"), origin, "plugin-detail", () =>
+			setDetailId(null),
+		);
+	}, [detailId]);
+	const openPackageDetail = useCallback((pkg: PluginPackageEntry): void => {
+		const origin = findPluginCard("data-plugin-package-name", pkg.name);
+		packageOriginRef.current = origin;
+		morphSurfaceFrom(origin, "plugin-package", () => setPackageDetail(pkg));
+	}, []);
+	const closePackageDetail = useCallback((): void => {
+		const origin = packageOriginRef.current?.isConnected
+			? packageOriginRef.current
+			: findPluginCard("data-plugin-package-name", packageDetail?.name);
+		morphSurfaceBack(document.querySelector(".gui-plugin-dialog--package"), origin, "plugin-package", () =>
+			setPackageDetail(null),
+		);
+	}, [packageDetail?.name]);
 	const activePackageDetail = useMemo(
 		() => (packageDetail ? (plugins.find(p => p.name === packageDetail.name) ?? packageDetail) : null),
 		[packageDetail, plugins],
@@ -1178,6 +1277,34 @@ export function UnifiedPluginsView({
 				: [],
 		[activePackageDetail, data],
 	);
+
+	const officialRowEntries = useMemo(() => {
+		const groups = new Map<string, ExtensionItem[]>();
+		for (const e of grouped.official) {
+			const key = packageKeyOf(e);
+			const group = groups.get(key);
+			if (group) group.push(e);
+			else groups.set(key, [e]);
+		}
+		const out: Array<
+			| { kind: "head"; key: string; label: string; count: number }
+			| { kind: "module"; key: string; item: ExtensionItem }
+		> = [];
+		for (const [key, members] of groups) {
+			if (members.length > 1) {
+				out.push({
+					kind: "head",
+					key: `pkg:${key}`,
+					label: packageLabelOf(members[0]!),
+					count: members.length,
+				});
+			}
+			for (const e of members) {
+				out.push({ kind: "module", key: e.id, item: e });
+			}
+		}
+		return out;
+	}, [grouped.official]);
 
 	// 同包模块收进一个包头之下（组内仍是逐模块行与开关）；单模块包不加头，
 	// 与改版前逐行渲染一致。分组键只来自 daemon 的 packagePath 事实。
@@ -1208,7 +1335,7 @@ export function UnifiedPluginsView({
 						busy={busyId !== null}
 						mcpError={moduleHasMcpError(e)}
 						onToggle={toggleModule}
-						onOpen={item => setDetailId(item.id)}
+						onOpen={openModuleDetail}
 					/>,
 				);
 			}
@@ -1216,16 +1343,21 @@ export function UnifiedPluginsView({
 		return out;
 	};
 
-	const toggleModule = (e: ExtensionItem): void => {
-		if (!rpc || busyId) return;
-		setBusyId(e.id);
-		void rpc
-			.request("extensions.setEnabled", { id: e.id, enabled: e.state !== "active" })
-			.then(() => onError(null))
-			.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
-			.finally(() => setBusyId(null));
-		// daemon 广播 extensions.changed → registry 单例重拉，不本地乐观更新。
-	};
+	const busyIdRef = useRef<string | null>(null);
+	busyIdRef.current = busyId;
+	const toggleModule = useCallback(
+		(e: ExtensionItem): void => {
+			if (!rpc || busyIdRef.current) return;
+			setBusyId(e.id);
+			void rpc
+				.request("extensions.setEnabled", { id: e.id, enabled: e.state !== "active" })
+				.then(() => onError(null))
+				.catch((err: unknown) => onError(err instanceof Error ? err.message : String(err)))
+				.finally(() => setBusyId(null));
+			// daemon 广播 extensions.changed → registry 单例重拉，不本地乐观更新。
+		},
+		[rpc, onError],
+	);
 
 	// 双清空才是真空态：任一链路有货就展示统一清单。能力中心按 manage 层
 	// 计数——只有只读库存时不该声称「已加载插件」。
@@ -1364,21 +1496,23 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsSession")} · {scopedSession.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{scopedSession.map(e => (
+							<AdaptiveChunkGrid
+								items={scopedSession}
+								className="gui-plugin-cards"
+								getKey={e => `inventory:${e.id}`}
+								renderItem={e => (
 									<ModuleCard
-										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
-								))}
-							</div>
+								)}
+							/>
 						</div>
 					)}
 					{scopedGlobal.length > 0 && (
@@ -1386,21 +1520,23 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsGlobal")} · {scopedGlobal.length}
 							</div>
-							<div className="gui-plugin-cards">
-								{scopedGlobal.map(e => (
+							<AdaptiveChunkGrid
+								items={scopedGlobal}
+								className="gui-plugin-cards"
+								getKey={e => `inventory:${e.id}`}
+								renderItem={e => (
 									<ModuleCard
-										key={`inventory:${e.id}`}
 										e={e}
 										rpc={rpc}
 										busy={busyId !== null}
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
-								))}
-							</div>
+								)}
+							/>
 						</div>
 					)}
 					{showInstalled && (filteredPackages.length > 0 || standaloneModules.length > 0) && (
@@ -1419,7 +1555,7 @@ export function UnifiedPluginsView({
 											uninstallBusy={uninstallBusy}
 											detail
 											readOnly
-											onOpen={() => setPackageDetail(p)}
+											onOpen={() => openPackageDetail(p)}
 											onToggle={() => onTogglePackage(p)}
 											onUninstall={() => uninstallWithConfirm(p)}
 										/>
@@ -1436,7 +1572,7 @@ export function UnifiedPluginsView({
 										mcpError={moduleHasMcpError(e)}
 										detail
 										readOnly
-										onOpen={item => setDetailId(item.id)}
+										onOpen={openModuleDetail}
 										onToggle={toggleModule}
 									/>
 								))}
@@ -1458,7 +1594,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsConfig")} · {grouped.settings.length}
 							</div>
-							{renderGroupedRows(grouped.settings)}
+							<div className="gui-plugin-cards">{renderGroupedRows(grouped.settings)}</div>
 						</div>
 					)}
 					{grouped.experimental.length > 0 && (
@@ -1466,7 +1602,7 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsExperimental")} · {grouped.experimental.length}
 							</div>
-							{renderGroupedRows(grouped.experimental)}
+							<div className="gui-plugin-cards">{renderGroupedRows(grouped.experimental)}</div>
 						</div>
 					)}
 					{grouped.official.length > 0 && (
@@ -1474,7 +1610,28 @@ export function UnifiedPluginsView({
 							<div className="gui-ext-group-title">
 								{t("tools.extPluginsBundled")} · {grouped.official.length}
 							</div>
-							{renderGroupedRows(grouped.official)}
+							<AdaptiveChunkGrid
+								items={officialRowEntries}
+								className="gui-plugin-cards"
+								getKey={entry => entry.key}
+								renderItem={entry =>
+									entry.kind === "head" ? (
+										<div className="gui-ext-package-head">
+											<span>{entry.label}</span>
+											<span className="gui-ext-package-count">{entry.count}</span>
+										</div>
+									) : (
+										<ModuleRow
+											e={entry.item}
+											rpc={rpc}
+											busy={busyId !== null}
+											mcpError={moduleHasMcpError(entry.item)}
+											onToggle={toggleModule}
+											onOpen={openModuleDetail}
+										/>
+									)
+								}
+							/>
 						</div>
 					)}
 					{heldBack.length > 0 && (
@@ -1483,17 +1640,21 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsMoreOfficial")} · {heldBack.length}
 							</div>
 							<div className="gui-ext-plugins-scope">{t("tools.extPluginsMoreOfficialHint")}</div>
-							{heldBack.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							<AdaptiveChunkGrid
+								items={heldBack}
+								className="gui-plugin-cards"
+								getKey={e => e.id}
+								renderItem={e => (
+									<ModuleRow
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={openModuleDetail}
+									/>
+								)}
+							/>
 						</div>
 					)}
 					{(grouped.installed.length > 0 || filteredPackages.length > 0 || standaloneModules.length > 0) && (
@@ -1502,48 +1663,50 @@ export function UnifiedPluginsView({
 								{t("tools.extPluginsInstalled")} ·{" "}
 								{grouped.installed.length + filteredPackages.length + standaloneModules.length}
 							</div>
-							{filteredPackages.map(p => (
-								<PackagePluginCard
-									key={p.path}
-									pkg={p}
-									update={updatesByName.get(p.name)}
-									mcpError={packageHasMcpError(p)}
-									uninstallBusy={uninstallBusy}
-									onOpen={() => setPackageDetail(p)}
-									onToggle={() => onTogglePackage(p)}
-									onUninstall={() => uninstallWithConfirm(p)}
-									onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
-								/>
-							))}
-							{grouped.installed.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
-							{standaloneModules.map(e => (
-								<ModuleRow
-									key={e.id}
-									e={e}
-									rpc={rpc}
-									busy={busyId !== null}
-									mcpError={moduleHasMcpError(e)}
-									onToggle={toggleModule}
-									onOpen={item => setDetailId(item.id)}
-								/>
-							))}
+							<div className="gui-plugin-cards">
+								{filteredPackages.map(p => (
+									<PackagePluginCard
+										key={p.path}
+										pkg={p}
+										update={updatesByName.get(p.name)}
+										mcpError={packageHasMcpError(p)}
+										uninstallBusy={uninstallBusy}
+										onOpen={() => openPackageDetail(p)}
+										onToggle={() => onTogglePackage(p)}
+										onUninstall={() => uninstallWithConfirm(p)}
+										onCheckUpdates={rpc && !checkingUpdates ? runCheckUpdates : undefined}
+									/>
+								))}
+								{grouped.installed.map(e => (
+									<ModuleRow
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={openModuleDetail}
+									/>
+								))}
+								{standaloneModules.map(e => (
+									<ModuleRow
+										key={e.id}
+										e={e}
+										rpc={rpc}
+										busy={busyId !== null}
+										mcpError={moduleHasMcpError(e)}
+										onToggle={toggleModule}
+										onOpen={openModuleDetail}
+									/>
+								))}
+							</div>
 						</div>
 					)}
 				</div>
 			)}
 			<PluginDetailDialog
 				open={detailItem !== null}
-				onClose={() => setDetailId(null)}
+				onClose={closeModuleDetail}
 				item={detailItem}
 				rpc={rpc}
 				onError={onError}
@@ -1559,7 +1722,7 @@ export function UnifiedPluginsView({
 			/>
 			<PluginPackageDialog
 				open={activePackageDetail !== null}
-				onClose={() => setPackageDetail(null)}
+				onClose={closePackageDetail}
 				pkg={activePackageDetail}
 				modules={packageModules}
 				components={packageComponents}

@@ -2,7 +2,12 @@ import "./happy-dom-shim";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { flySharedElementGhost } from "@musepi/client-motion/client";
+import {
+	animateSurfaceClip,
+	flySharedElementGhost,
+	morphSurfaceBack,
+	morphSurfaceFrom,
+} from "@musepi/client-motion/client";
 
 function makeRect(left: number, top: number, width: number, height: number): DOMRect {
 	return {
@@ -124,5 +129,96 @@ describe("flySharedElementGhost", () => {
 		expect(chatView).not.toContain("gui-vt-agent-island-close");
 		expect(chatView).not.toContain("morphSurfaceBack(");
 		expect(chatView).toContain('extraClass: "gui-vt-agent-island"');
+	});
+
+	test("morphSurfaceFrom clears tracked leaving surfaces without scanning open dialogs", async () => {
+		const doc = document as Document & {
+			startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+		};
+		const prevStart = doc.startViewTransition;
+		const prevQuery = doc.querySelectorAll.bind(doc);
+		const prevGetCs = globalThis.getComputedStyle;
+		const openDialog = document.createElement("div");
+		openDialog.className = "gui-dialog";
+		const leavingDialog = document.createElement("div");
+		leavingDialog.className = "gui-dialog gui-dialog--plugin";
+		const card = document.createElement("button");
+		document.body.append(openDialog, leavingDialog, card);
+
+		let styleCalls = 0;
+		globalThis.getComputedStyle = ((el: Element) => {
+			styleCalls += 1;
+			return prevGetCs(el);
+		}) as typeof getComputedStyle;
+		const queriedSelectors: string[] = [];
+		doc.querySelectorAll = ((selector: string) => {
+			queriedSelectors.push(selector);
+			return prevQuery(selector);
+		}) as typeof doc.querySelectorAll;
+
+		const resolvers: Array<() => void> = [];
+		doc.startViewTransition = (cb: () => void) => {
+			cb();
+			return {
+				finished: new Promise<void>(res => {
+					resolvers.push(res);
+				}),
+			};
+		};
+
+		try {
+			morphSurfaceBack(leavingDialog, card, "plugin-detail", () => {});
+			styleCalls = 0;
+			queriedSelectors.length = 0;
+			morphSurfaceFrom(card, "plugin-detail", () => {});
+			// Tracked leaving dialog is cleared directly in O(1); non-closing `.gui-dialog` is never scanned.
+			expect(leavingDialog.style.viewTransitionName).toBe("none");
+			expect(queriedSelectors.includes(".gui-dialog")).toBe(false);
+			expect(queriedSelectors.includes(".gui-dialog--closing")).toBe(true);
+			expect(styleCalls).toBe(0);
+			for (const r of resolvers) r();
+			await Promise.resolve();
+			await Promise.resolve();
+		} finally {
+			doc.startViewTransition = prevStart;
+			doc.querySelectorAll = prevQuery;
+			globalThis.getComputedStyle = prevGetCs;
+		}
+	});
+
+	test("animateSurfaceClip skips getComputedStyle when WAAPI progress is finite", () => {
+		const surface = document.createElement("div");
+		const anchor = document.createElement("button");
+		document.body.append(surface, anchor);
+		surface.getBoundingClientRect = () => makeRect(60, 50, 240, 600);
+		anchor.getBoundingClientRect = () => makeRect(70, 70, 26, 26);
+
+		const prevGetCs = globalThis.getComputedStyle;
+		let surfaceStyleReads = 0;
+		globalThis.getComputedStyle = ((el: Element) => {
+			if (el === surface) surfaceStyleReads += 1;
+			return prevGetCs(el);
+		}) as typeof getComputedStyle;
+
+		const origAnimate = surface.animate;
+		let progress = 0.5;
+		surface.animate = (() => {
+			return {
+				finished: new Promise<void>(() => {}),
+				cancel() {},
+				effect: { getComputedTiming: () => ({ progress }) },
+			} as unknown as Animation;
+		}) as typeof surface.animate;
+
+		try {
+			animateSurfaceClip(surface, anchor, () => {}, { direction: "to-anchor" });
+			surfaceStyleReads = 0;
+			progress = 0.4;
+			animateSurfaceClip(surface, anchor, () => {}, { direction: "from-anchor" });
+			expect(surfaceStyleReads).toBe(0);
+		} finally {
+			surface.animate = origAnimate;
+			globalThis.getComputedStyle = prevGetCs;
+		}
 	});
 });

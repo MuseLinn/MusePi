@@ -165,6 +165,12 @@ describe("DisplayContext contract", () => {
 		expect(textWithoutDisplayContext(body, undefined)).toBe("请看这个会话 @history://abc");
 	});
 
+	it("hides trailing referenced_plugins and referenced_rules blocks", () => {
+		const body =
+			'结合 @plugin://google-drive 和 @rule://AGENTS.md\n\n<referenced_plugins>\n<plugin id="google-drive" name="Google Drive" />\n</referenced_plugins>\n\n<referenced_rules>\n<rule id="AGENTS.md" name="AGENTS.md" />\n</referenced_rules>';
+		expect(textWithoutDisplayContext(body, undefined)).toBe("结合 @plugin://google-drive 和 @rule://AGENTS.md");
+	});
+
 	it("carries an optional quote anchor through persistence without touching the prompt", () => {
 		const anchor = { text: "rendered fragment", prefix: "before ", suffix: " after", start: 12 };
 		const context = createChatQuoteContext({ messageId: "user-1", quote: "**rendered** fragment", anchor });

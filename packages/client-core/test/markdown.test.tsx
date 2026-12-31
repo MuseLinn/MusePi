@@ -74,6 +74,36 @@ describe("Transcript Markdown", () => {
 		expect(html).not.toContain("<script");
 	});
 
+	it("renders safe presentational README HTML and inline CSS while stripping unsafe rules", () => {
+		const logo = renderMarkdownAllowHtml(
+			'<p align="center"><img src="https://example.com/logo.svg" alt="Logo" width="150" /></p>',
+		);
+		expect(logo).toContain('<p align="center">');
+		expect(logo).toContain('src="https://example.com/logo.svg"');
+		expect(logo).toContain('alt="Logo"');
+		expect(logo).toContain('width="150"');
+		expect(logo).toContain('loading="lazy"');
+
+		const heading = renderMarkdownAllowHtml(
+			'<img src="https://example.com/terminal.svg" width="24" height="24" style="vertical-align: middle; margin-right: 4px; position: fixed"> Quickstart',
+		);
+		expect(heading).toContain('style="vertical-align: middle; margin-right: 4px"');
+		expect(heading).not.toContain("position");
+		expect(heading).toContain("Quickstart");
+
+		// Any active/external CSS token (`url(`, `javascript:`, etc.) rejects the whole style attr fail-closed.
+		const hostileCss = renderMarkdownAllowHtml(
+			'<span style="color: red; background: url(javascript:alert(1))">Note</span>',
+		);
+		expect(hostileCss).toContain("<span>Note</span>");
+		expect(hostileCss).not.toContain("url(");
+		expect(hostileCss).not.toContain("javascript:");
+		expect(hostileCss).not.toContain("style=");
+
+		const safeCss = renderMarkdownAllowHtml('<span style="color: #6b7280; font-weight: 600">Muted</span>');
+		expect(safeCss).toContain('<span style="color: #6b7280; font-weight: 600">Muted</span>');
+	});
+
 	it("renders GitHub alert blockquotes as titled callouts", () => {
 		const html = renderMarkdown("> [!NOTE]\n> Watch out for this.\n");
 

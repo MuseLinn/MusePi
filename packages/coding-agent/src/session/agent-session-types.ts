@@ -36,6 +36,7 @@ import type { ExtensionRunner } from "../extensibility/extensions";
 import type { ContextUsage } from "../extensibility/extensions/types";
 import type { Skill, SkillWarning } from "../extensibility/skills";
 import type { FileSlashCommand } from "../extensibility/slash-commands";
+import type { MCPManager } from "../mcp/manager";
 import type { MessageSourceTokens } from "../modes/utils/context-usage";
 import type { PromptContextMessage } from "../prompts/types";
 import type { SecretObfuscator } from "../secrets/obfuscator";
@@ -186,6 +187,8 @@ export interface AgentSessionConfig {
 	slashCommands?: FileSlashCommand[];
 	/** Extension runner created with wrapped tools. */
 	extensionRunner?: ExtensionRunner;
+	/** Active MCPManager lookup used for `@mcp://` mention auto-injection. */
+	getMCPManager?: () => MCPManager | undefined;
 	/**
 	 * Prompt-cache warmer owned by the main agent loop. The session arms it per
 	 * main-loop request, settles it when the agent run finishes, and invalidates

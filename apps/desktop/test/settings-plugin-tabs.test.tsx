@@ -6,24 +6,22 @@ import { apply as applyIndexes } from "../src/plugins/index-library/index";
 import { navGroups } from "../src/plugins/settings-shell/SettingsNav";
 
 describe("settings pages as Cordis plugins", () => {
-	test("connectors and the index library register settings.section entries with their ids", () => {
+	test("connectors is retired from settings.section while the index library still registers", () => {
 		const entries: { slot: string; id?: string }[] = [];
 		const ctx = {
 			slots: {
 				register: (component: { slot: string; id?: string }) => entries.push(component),
 			},
 		};
-		applyConnectors(ctx as never);
+		applyConnectors();
 		applyIndexes(ctx as never);
 		expect(entries.map(entry => ({ slot: entry.slot, id: entry.id }))).toEqual([
-			{ slot: "settings.section", id: "connectors" },
 			{ slot: "settings.section", id: "indexes" },
 		]);
 	});
 
 	test("a takeover id keeps the built-in nav row instead of adding an ext row", () => {
 		const items = navGroups([
-			{ id: "connectors", label: "连接器" },
 			{ id: "indexes", label: "索引库" },
 			{ id: "widgets", label: "小组件" },
 			// The retired page ids stay aliases of 会话与记忆, so a takeover entry
@@ -32,10 +30,9 @@ describe("settings pages as Cordis plugins", () => {
 			{ id: "memory", label: "记忆" },
 		]).flatMap(group => group.items);
 
-		expect(items.filter(item => item.id === "connectors")).toHaveLength(1);
+		expect(items.filter(item => item.id === "connectors")).toHaveLength(0);
 		expect(items.filter(item => item.id === "indexes")).toHaveLength(1);
 		expect(items.filter(item => item.id === "session-memory")).toHaveLength(1);
-		expect(items.some(item => item.id === "ext:connectors")).toBe(false);
 		expect(items.some(item => item.id === "ext:indexes")).toBe(false);
 		expect(items.some(item => item.id === "ext:sessions")).toBe(false);
 		expect(items.some(item => item.id === "ext:memory")).toBe(false);
@@ -46,7 +43,7 @@ describe("settings pages as Cordis plugins", () => {
 	test("owner options name the built-in row's icon, label, order and keywords", () => {
 		const groups = navGroups([
 			{
-				id: "connectors",
+				id: "external-api",
 				label: "Remote tools",
 				icon: "star",
 				order: -1,
@@ -54,13 +51,13 @@ describe("settings pages as Cordis plugins", () => {
 			},
 		]);
 		const items = groups.flatMap(group => group.items);
-		const row = items.find(item => item.id === "connectors")!;
+		const row = items.find(item => item.id === "external-api")!;
 		expect(row.label).toBe("Remote tools");
 		expect(row.icon).toBe("star");
 		expect(row.keywords).toEqual(["remote mcp"]);
 		// order positions it inside the group (the alias pages keep their own).
-		const agentGroup = groups.find(group => group.items.some(item => item.id === "connectors"))!;
-		expect(agentGroup.items[0]!.id).toBe("connectors");
+		const agentGroup = groups.find(group => group.items.some(item => item.id === "external-api"))!;
+		expect(agentGroup.items[0]!.id).toBe("external-api");
 	});
 
 	test("an entry without an id is not a nav page", () => {

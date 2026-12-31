@@ -36,6 +36,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -157,6 +158,8 @@ namespace MusePiInstallerHost
     {
         public string UiIndex;
         public string InstallRoot;
+        public string PluginsDir;
+        public long ExpectedBytes;
         public string AnswersPath;
         public string StatusFile;
         public string HostStatusFile;
@@ -190,6 +193,8 @@ namespace MusePiInstallerHost
             "MusePiInstallerHost.exe --ui <index.html> [options]\n" +
             "  --ui              path to installer/ui/index.html\n" +
             "  --install-root    default target directory shown on the location page\n" +
+            "  --plugins-dir     NSIS $PLUGINSDIR, used to track archive extraction progress\n" +
+            "  --expected-kb     optional expected unpacked size in KB for real progress ratio\n" +
             "  --answers         answers.ini path written on install (default: state dir)\n" +
             "  --status          install-status.ini the installer writes phases into\n" +
             "  --host-status     host-status.ini this host writes its exit code into\n" +
@@ -227,6 +232,19 @@ namespace MusePiInstallerHost
                 else if (arg == "--install-root" && i + 1 < args.Length)
                 {
                     options.InstallRoot = Path.GetFullPath(args[++i]);
+                }
+                else if (arg == "--plugins-dir" && i + 1 < args.Length)
+                {
+                    options.PluginsDir = Path.GetFullPath(args[++i]);
+                }
+                else if (arg == "--expected-kb" && i + 1 < args.Length)
+                {
+                    long expectedKb;
+                    if (long.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out expectedKb)
+                        && expectedKb > 0)
+                    {
+                        options.ExpectedBytes = expectedKb * 1024L;
+                    }
                 }
                 else if (arg == "--answers" && i + 1 < args.Length)
                 {
@@ -302,6 +320,10 @@ namespace MusePiInstallerHost
         private string _upgradeBackupDir;
         /// <summary>True once a backup exists and has not been discarded.</summary>
         private bool _upgradeBackupReady;
+        private Icon _bigIcon;
+        private Icon _smallIcon;
+        private string _tempWebViewFolder;
+        private readonly TaskbarProgress _taskbarProgress = new TaskbarProgress();
 
         /// <summary>
         /// Convert CSS pixels to physical pixels for the current display.
@@ -436,6 +458,7 @@ namespace MusePiInstallerHost
             ClientSize = ScaleToDevicePixels(ViewWidth, ViewHeight);
             BackColor = Color.FromArgb(21, 20, 23);
             Text = "MusePi 安装程序";
+            ApplyWindowIcon();
             DoubleBuffered = true;
             KeyPreview = true;
 
@@ -449,6 +472,7 @@ namespace MusePiInstallerHost
             ApplyDwmWindowChrome();
 
             StartInstallerMonitor();
+            StartStaleCleanup();
 
             Shown += async delegate
             {
@@ -482,10 +506,76 @@ namespace MusePiInstallerHost
             };
             FormClosed += delegate
             {
+                ClearShutdownBlock();
+                _taskbarProgress.Clear(Handle);
+                if (_bigIcon != null) { _bigIcon.Dispose(); _bigIcon = null; }
+                if (_smallIcon != null) { _smallIcon.Dispose(); _smallIcon = null; }
                 Environment.ExitCode = _exitCode;
                 WriteHostStatus(_exitCode);
+                CleanupTempWebViewFolder();
             };
         }
+
+        /// <summary>
+        /// Load the embedded MusePi icon (same master as build/icon.ico and the
+        /// titlebar mark) and apply DPI-matched big/small frames for the taskbar,
+        /// Alt+Tab, and window chrome.
+        /// </summary>
+        private void ApplyWindowIcon()
+        {
+            try
+            {
+                int bigSize = GetSystemMetrics(SM_CXICON);
+                int smallSize = GetSystemMetrics(SM_CXSMICON);
+                if (bigSize <= 0) bigSize = 32;
+                if (smallSize <= 0) smallSize = 16;
+
+                using (Stream iconStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AppIcon"))
+                {
+                    if (iconStream != null)
+                    {
+                        using (Icon multi = new Icon(iconStream))
+                        {
+                            _bigIcon = new Icon(multi, new Size(bigSize, bigSize));
+                            _smallIcon = new Icon(multi, new Size(smallSize, smallSize));
+                        }
+                    }
+                }
+
+                if (_bigIcon == null)
+                {
+                    Icon fallback = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                    if (fallback != null) _bigIcon = fallback;
+                }
+
+                if (_bigIcon != null) Icon = _bigIcon;
+                HandleCreated += delegate { SendWindowIcons(); };
+                if (IsHandleCreated) SendWindowIcons();
+            }
+            catch (Exception)
+            {
+                // Icon loading is visual polish; never fail the installer over it.
+            }
+        }
+
+        private void SendWindowIcons()
+        {
+            try
+            {
+                if (_bigIcon != null) SendMessage(Handle, WM_SETICON, (IntPtr)ICON_BIG, _bigIcon.Handle);
+                if (_smallIcon != null) SendMessage(Handle, WM_SETICON, (IntPtr)ICON_SMALL, _smallIcon.Handle);
+            }
+            catch (Exception) { }
+        }
+
+        private const int WM_SETICON = 0x0080;
+        private const int ICON_SMALL = 0;
+        private const int ICON_BIG = 1;
+        private const int SM_CXICON = 11;
+        private const int SM_CXSMICON = 49;
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int index);
 
         /// <summary>
         /// Ask DWM to round the window corners and keep the shadow.
@@ -544,8 +634,7 @@ namespace MusePiInstallerHost
         {
             try
             {
-                CoreWebView2Environment environment = await CreateEnvironmentAsync();
-                await _view.EnsureCoreWebView2Async(environment);
+                await EnsureWebViewReadyAsync();
 
                 CoreWebView2 core = _view.CoreWebView2;
                 core.Settings.AreDefaultContextMenusEnabled = false;
@@ -579,53 +668,56 @@ namespace MusePiInstallerHost
         }
 
         /// <summary>
-        /// Create the WebView2 environment with a user-data folder that is safe to
-        /// write from the install location.
-        ///
-        /// Why this is not just `CreateAsync(null, null, null)`: with a null folder
-        /// WebView2 creates "&lt;host exe&gt;.WebView2" NEXT TO the executable. During
-        /// development that is the build directory, which is writable — but the
-        /// installer ships inside %ProgramFiles%, where the user has no write
-        /// permission, so the default would fail exactly where it matters.
-        ///
-        /// The preferred location is therefore %LOCALAPPDATA%\MusePi\Installer\WebView2.
-        /// If creating a custom environment fails on the running machine (it does on
-        /// some hardened Windows images, returning E_UNEXPECTED), fall back to the
-        /// default so the wizard still opens instead of dying at startup.
+        /// Initialize WebView2 using the shared per-user folder first. If that
+        /// folder is locked by a lingering msedgewebview2.exe child (0x800700AA
+        /// ERROR_BUSY) or cannot be created, retry once with a private per-run
+        /// folder that is cleaned up when this window closes.
         /// </summary>
-        private async Task<CoreWebView2Environment> CreateEnvironmentAsync()
+        private async Task EnsureWebViewReadyAsync()
         {
-            string customFolder = Path.Combine(
+            string sharedFolder = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MusePi",
                 "Installer",
                 "WebView2");
 
-            // C# 5 forbids `await` inside a catch block, so the failure is recorded
-            // and handled after the try/catch.
-            CoreWebView2Environment custom = null;
-            Exception failure = null;
+            Exception firstFailure = null;
             try
             {
-                Directory.CreateDirectory(customFolder);
-                custom = await CoreWebView2Environment.CreateAsync(null, customFolder, null);
+                Directory.CreateDirectory(sharedFolder);
+                CoreWebView2Environment sharedEnv =
+                    await CoreWebView2Environment.CreateAsync(null, sharedFolder, null);
+                await _view.EnsureCoreWebView2Async(sharedEnv);
+                return;
             }
             catch (Exception ex)
             {
-                failure = ex;
+                firstFailure = ex;
             }
 
-            if (custom != null) return custom;
-
-            // Degrade rather than fail: the exe-adjacent default works whenever the
-            // host itself sits in a writable directory (dev builds, or the
-            // extracted-to-TEMP case that NSIS performs before launching us).
             Console.Error.WriteLine(
-                "[host] custom user-data folder unavailable ("
-                + (failure == null ? "unknown" : failure.GetType().Name)
-                + "), falling back to default: "
-                + (failure == null ? "" : failure.Message));
-            return await CoreWebView2Environment.CreateAsync(null, null, null);
+                "[host] shared WebView2 profile unavailable ("
+                + (firstFailure == null ? "unknown" : firstFailure.GetType().Name)
+                + ": " + (firstFailure == null ? "" : firstFailure.Message)
+                + "), retrying with a private per-run profile");
+
+            string privateFolder = Path.Combine(
+                Path.GetTempPath(),
+                "MusePi-Installer-WebView2-" + Guid.NewGuid().ToString("N"));
+            _tempWebViewFolder = privateFolder;
+            Directory.CreateDirectory(privateFolder);
+            CoreWebView2Environment privateEnv =
+                await CoreWebView2Environment.CreateAsync(null, privateFolder, null);
+            await _view.EnsureCoreWebView2Async(privateEnv);
+        }
+
+        private void CleanupTempWebViewFolder()
+        {
+            if (string.IsNullOrEmpty(_tempWebViewFolder)) return;
+            try { _view.Dispose(); }
+            catch (Exception) { }
+            try { Directory.Delete(_tempWebViewFolder, true); }
+            catch (Exception) { }
         }
 
         private void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -654,13 +746,15 @@ namespace MusePiInstallerHost
             {
                 string defaultPath = DefaultInstallPath();
                 string installedVersion = DetectInstalledVersion(defaultPath);
+                bool broken = IsBrokenInstallDirectory(defaultPath);
                 string appVersion = AppVersion();
                 string relation = CompareVersions(installedVersion, appVersion);
                 Post("{\"type\":\"ready\",\"appVersion\":\"" + Escape(appVersion)
                      + "\",\"defaultPath\":\"" + Escape(defaultPath)
                      + "\",\"installedVersion\":\"" + Escape(installedVersion)
                      + "\",\"installRelation\":\"" + Escape(relation)
-                     + "\",\"language\":\"" + Escape(_language) + "\"}");
+                     + "\",\"broken\":" + (broken ? "true" : "false")
+                     + ",\"language\":\"" + Escape(_language) + "\"}");
                 if (_options.UiFlow) StartHarnessFlow();
                 return;
             }
@@ -759,25 +853,43 @@ namespace MusePiInstallerHost
             if (_language == "zh-TW")
             {
                 if (key == "pickDirectory") return "選擇 MusePi 的安裝位置";
+                if (key == "shutdownBlock") return "MusePi 正在安裝中，立即重新啟動可能會導致程式損毀。";
                 return "MusePi 安裝程式";
             }
             if (_language == "zh-CN")
             {
                 if (key == "pickDirectory") return "选择 MusePi 的安装位置";
+                if (key == "shutdownBlock") return "MusePi 正在安装中，立即重启可能会导致程序损坏。";
                 return "MusePi 安装程序";
             }
             if (key == "pickDirectory") return "Choose the MusePi install location";
+            if (key == "shutdownBlock") return "MusePi is installing. Restarting now may leave the app incomplete.";
             return "MusePi Setup";
         }
 
         private void PostInstallInfo(string target)
         {
             string installedVersion = DetectInstalledVersion(target);
+            bool broken = IsBrokenInstallDirectory(target);
             string appVersion = AppVersion();
             string relation = CompareVersions(installedVersion, appVersion);
             Post("{\"type\":\"install-info\",\"path\":\"" + Escape(target)
                  + "\",\"installedVersion\":\"" + Escape(installedVersion)
-                 + "\",\"installRelation\":\"" + Escape(relation) + "\"}");
+                 + "\",\"installRelation\":\"" + Escape(relation)
+                 + "\",\"broken\":" + (broken ? "true" : "false") + "}");
+        }
+
+        internal static bool IsBrokenInstallDirectory(string target)
+        {
+            if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return false;
+            bool hasExe = File.Exists(Path.Combine(target, "MusePi.exe"));
+            bool hasAsar = File.Exists(Path.Combine(target, "resources", "app.asar"));
+            if (hasExe && hasAsar) return false;
+            if (hasExe || hasAsar) return true;
+            if (File.Exists(Path.Combine(target, "Uninstall MusePi.exe"))) return true;
+            if (File.Exists(Path.Combine(target, "chrome_100_percent.pak"))
+                && Directory.Exists(Path.Combine(target, "resources"))) return true;
+            return false;
         }
 
         internal static string DetectInstalledVersion(string target)
@@ -795,15 +907,22 @@ namespace MusePiInstallerHost
                 }
                 catch (Exception) { }
             }
+            string version = DetectInstalledVersionInHive(Registry.CurrentUser, target);
+            if (!string.IsNullOrEmpty(version)) return version;
+            return DetectInstalledVersionInHive(Registry.LocalMachine, target);
+        }
+
+        private static string DetectInstalledVersionInHive(RegistryKey hive, string target)
+        {
             const string uninstallRoot = @"Software\Microsoft\Windows\CurrentVersion\Uninstall";
             try
             {
-                using (RegistryKey root = Registry.CurrentUser.OpenSubKey(uninstallRoot))
+                using (RegistryKey root = hive.OpenSubKey(uninstallRoot))
                 {
                     if (root == null) return "";
                     foreach (string name in root.GetSubKeyNames())
                     {
-                        using (RegistryKey key = Registry.CurrentUser.OpenSubKey(uninstallRoot + "\\" + name))
+                        using (RegistryKey key = hive.OpenSubKey(uninstallRoot + "\\" + name))
                         {
                             if (key == null) continue;
                             string uninstallString = key.GetValue("UninstallString") as string;
@@ -959,6 +1078,7 @@ namespace MusePiInstallerHost
             _installSucceeded = false;
             _exitCode = ExitCancelled;
             _installStartedUtc = DateTime.UtcNow;
+            SetTaskbarIndeterminate();
             Post("{\"type\":\"progress\",\"phase\":\"preparing\"}");
 
             Thread worker = new Thread(delegate() { PrepareAndInstall(target, desktopShortcut, startMenu, cleanInstall); });
@@ -988,7 +1108,10 @@ namespace MusePiInstallerHost
                 // duplicating 1.2 GB into a rollback backup (user data in ~/.musepi
                 // is never touched).
                 bool isClean = cleanInstall == "1";
-                if (_targetHadFiles && !isClean)
+                bool willBackup = _targetHadFiles && !isClean;
+                EnsureSufficientDiskSpace(target, willBackup ? MeasureBytes(target) : 0L, willBackup);
+                SetShutdownBlock();
+                if (willBackup)
                 {
                     Post("{\"type\":\"progress\",\"phase\":\"backingUp\"}");
                     PrepareUpgradeBackup(target);
@@ -1005,12 +1128,15 @@ namespace MusePiInstallerHost
             catch (SetupBlockedException blocked)
             {
                 _installing = false;
-                Post("{\"type\":\"error\",\"reason\":\"" + Escape(blocked.Reason) + "\"}");
+                ClearShutdownBlock();
+                Post("{\"type\":\"error\",\"reason\":\"" + Escape(blocked.Reason)
+                     + "\",\"message\":\"" + Escape(blocked.Message) + "\"}");
                 CapturePageAfter("9-error", 400);
             }
             catch (Exception error)
             {
                 _installing = false;
+                ClearShutdownBlock();
                 Post("{\"type\":\"error\",\"reason\":\"directory\",\"message\":\""
                      + Escape(error.Message) + "\"}");
                 Console.Error.WriteLine("[install] " + error.GetType().Name + ": " + error.Message);
@@ -1019,40 +1145,39 @@ namespace MusePiInstallerHost
         }
 
         /// <summary>
-        /// The installer runs its own sections silently; it cannot report how far
-        /// a File copy has got. So this reports what is observable and true: the
-        /// phase the installer published, and how much has been written INTO the
-        /// target since the install started. No percentage is invented.
-        ///
-        /// **Measuring the target's total size is wrong**, and it is what the
-        /// 0.8.0 installer shipped: the wizard lets the user pick any directory,
-        /// so installing over an existing folder (a program files tree, or a
-        /// directory that already held a previous copy) made the number include
-        /// everything that was there before. That is how "已写入 1723 MB" appeared
-        /// for a 1241 MB product.
-        ///
-        /// So the baseline is taken the moment the install is accepted, and the
-        /// reported figure is the growth since then. The number is also clamped
-        /// monotonic: an installer that deletes a stale file mid-copy would
-        /// otherwise make the progress visibly go backwards, which reads as a
-        /// failed install even though it is working.
+        /// Follow the silent NSIS install by observing real filesystem work:
+        ///   1. unpacking: app-*.7z written into $PLUGINSDIR
+        ///   2. extracting: Nsis7z::Extract unpacking into $PLUGINSDIR\7z-out
+        ///   3. installing: CopyFiles writing into $INSTDIR (delta vs baseline)
+        /// When electron-builder publishes expectedKB (from APP_*_UNPACKED_SIZE),
+        /// the host computes a real, monotonic progress ratio across stages.
+        /// When unknown (e.g. preview harness), no ratio is sent and the UI stays
+        /// indeterminate with real byte count, speed, and elapsed time.
         /// </summary>
         private void WatchInstall()
         {
             string lastPhase = "";
             long lastBytes = -1;
-            // The installer publishes the target's size before the first file
-            // lands; fall back to measuring it here when it did not.
+            long lastTotal = -1;
+            int lastPercentInt = -1;
             long baselineBytes = InstallerStatus.ReadBaseline(_options.StatusFile);
-            long reportedBytes = 0;
+            long expectedBytes = _options.ExpectedBytes > 0
+                ? _options.ExpectedBytes
+                : InstallerStatus.ReadExpectedBytes(_options.StatusFile);
+            long reportedExtractBytes = 0;
+            long reportedInstallBytes = 0;
+            long reportedArchiveBytes = 0;
+            double maxRatio = 0.0;
+            bool sawExtracting = false;
+            bool sawInstalling = false;
+            string extractDir = string.IsNullOrEmpty(_options.PluginsDir)
+                ? ""
+                : Path.Combine(_options.PluginsDir, "7z-out");
             DateTime lastMeasure = DateTime.MinValue;
             DateTime started = DateTime.UtcNow;
 
             while (true)
             {
-                // The phase is read before the cancel request is honoured: if the
-                // installer had already published "done", the install succeeded and
-                // a late cancel must show the finish page, not destroy the result.
                 string phase = InstallerStatus.ReadPhase(_options.StatusFile);
                 if (phase == "done")
                 {
@@ -1068,8 +1193,6 @@ namespace MusePiInstallerHost
 
                 if (!InstallerAlive())
                 {
-                    // The installer writes "done" before it can exit, so a late
-                    // write between these two reads is still a success.
                     Thread.Sleep(400);
                     if (InstallerStatus.ReadPhase(_options.StatusFile) == "done")
                     {
@@ -1080,56 +1203,201 @@ namespace MusePiInstallerHost
                     return;
                 }
 
-                if (phase == "installing" && lastPhase != "installing")
+                if (expectedBytes <= 0)
                 {
-                    lastPhase = "installing";
-                    // No total travels with this: the file section runs silent, so
-                    // there is no denominator and the UI keeps its indeterminate
-                    // band. Reporting a made-up one would put a percentage on
-                    // screen that the installer cannot honour.
-                    Post("{\"type\":\"progress\",\"phase\":\"installing\",\"upgrade\":"
-                         + (_targetHadFiles ? "true" : "false") + "}");
+                    long parsedExpected = InstallerStatus.ReadExpectedBytes(_options.StatusFile);
+                    if (parsedExpected > 0) expectedBytes = parsedExpected;
+                }
+                if (baselineBytes < 0)
+                {
+                    long parsedBaseline = InstallerStatus.ReadBaseline(_options.StatusFile);
+                    if (parsedBaseline >= 0) baselineBytes = parsedBaseline;
+                }
+
+                if (phase == "installing" && lastPhase == "")
+                {
+                    lastPhase = "awaiting";
+                    Post("{\"type\":\"progress\",\"phase\":\"awaiting\",\"upgrade\":"
+                         + (_targetHadFiles ? "true" : "false")
+                         + (expectedBytes > 0 ? ",\"totalBytes\":" + expectedBytes : "")
+                         + "}");
                     CapturePageAfter("3-progress", 900);
                 }
 
                 if (phase == "" && (DateTime.UtcNow - started).TotalSeconds > 180)
                 {
-                    // No answers were applied and no liveness signal was given:
-                    // this host was launched outside an installer that drives it.
                     FailInstall("installerSilent");
                     return;
                 }
 
                 if (phase == "installing"
-                    && (DateTime.UtcNow - lastMeasure).TotalMilliseconds >= 900)
+                    && (DateTime.UtcNow - lastMeasure).TotalMilliseconds >= 550)
                 {
                     lastMeasure = DateTime.UtcNow;
-                    long measured = MeasureBytes(_target);
-                    // First sample when the installer published no baseline: the
-                    // copy may already be under way, so this under-reports the
-                    // total — a bar that finishes slightly early, not one that
-                    // starts from someone else's files.
-                    if (baselineBytes < 0)
+                    long targetMeasured = MeasureBytes(_target);
+                    if (baselineBytes < 0) baselineBytes = targetMeasured;
+                    long targetWritten = targetMeasured - baselineBytes;
+                    if (targetWritten < 0) targetWritten = 0;
+
+                    string activeStage = "";
+                    long stageBytes = 0;
+                    long stageTotal = expectedBytes > 0 ? expectedBytes : 0;
+
+                    if (targetWritten > 0 || sawInstalling)
                     {
-                        baselineBytes = measured;
+                        sawInstalling = true;
+                        activeStage = "installing";
+                        if (targetWritten > reportedInstallBytes) reportedInstallBytes = targetWritten;
+                        stageBytes = reportedInstallBytes;
                     }
-                    long written = measured - baselineBytes;
-                    if (written < 0) written = 0;
-                    // Monotonic: never let the readout fall back. A copy that
-                    // removes a stale file before writing the new one would
-                    // otherwise report a smaller total mid-flight.
-                    if (written > reportedBytes)
+                    else if (!string.IsNullOrEmpty(extractDir) && Directory.Exists(extractDir))
                     {
-                        reportedBytes = written;
+                        long extracted = MeasureBytes(extractDir);
+                        if (extracted > 0 || sawExtracting)
+                        {
+                            sawExtracting = true;
+                            activeStage = "extracting";
+                            if (extracted > reportedExtractBytes) reportedExtractBytes = extracted;
+                            stageBytes = reportedExtractBytes;
+                        }
                     }
-                    if (reportedBytes != lastBytes)
+
+                    if (activeStage == "" && !string.IsNullOrEmpty(_options.PluginsDir))
                     {
-                        lastBytes = reportedBytes;
-                        Post("{\"type\":\"progress\",\"phase\":\"installing\",\"bytes\":" + reportedBytes + "}");
+                        long archiveBytes = MeasurePackageArchiveBytes(_options.PluginsDir);
+                        if (archiveBytes > 0)
+                        {
+                            activeStage = "unpacking";
+                            if (archiveBytes > reportedArchiveBytes) reportedArchiveBytes = archiveBytes;
+                            stageBytes = reportedArchiveBytes;
+                            stageTotal = 0;
+                        }
+                    }
+
+                    if (activeStage == "")
+                    {
+                        activeStage = "installing";
+                        stageBytes = reportedInstallBytes;
+                    }
+
+                    double ratio = ComputeInstallRatio(activeStage, stageBytes, expectedBytes, sawExtracting);
+                    if (ratio >= 0.0 && ratio > maxRatio) maxRatio = ratio;
+
+                    int percentInt = expectedBytes > 0 ? (int)Math.Round(maxRatio * 100.0) : -1;
+                    if (activeStage != lastPhase
+                        || stageBytes != lastBytes
+                        || stageTotal != lastTotal
+                        || percentInt != lastPercentInt)
+                    {
+                        lastPhase = activeStage;
+                        lastBytes = stageBytes;
+                        lastTotal = stageTotal;
+                        lastPercentInt = percentInt;
+
+                        StringBuilder payload = new StringBuilder();
+                        payload.Append("{\"type\":\"progress\",\"phase\":\"").Append(activeStage).Append("\"");
+                        payload.Append(",\"upgrade\":").Append(_targetHadFiles ? "true" : "false");
+                        payload.Append(",\"bytes\":").Append(stageBytes);
+                        if (stageTotal > 0)
+                        {
+                            payload.Append(",\"totalBytes\":").Append(stageTotal);
+                        }
+                        if (expectedBytes > 0 && activeStage != "unpacking")
+                        {
+                            payload.Append(",\"ratio\":").Append(maxRatio.ToString("0.000", CultureInfo.InvariantCulture));
+                            SetTaskbarProgress(maxRatio);
+                        }
+                        else
+                        {
+                            SetTaskbarIndeterminate();
+                        }
+                        payload.Append("}");
+                        Post(payload.ToString());
                     }
                 }
 
                 Thread.Sleep(180);
+            }
+        }
+
+        /// <summary>
+        /// Map real measured bytes onto a monotonic [0, 0.98] range when
+        /// expectedBytes is known. Returns -1 when no real denominator exists.
+        /// </summary>
+        internal static double ComputeInstallRatio(
+            string stage, long stageBytes, long expectedBytes, bool sawExtracting)
+        {
+            if (expectedBytes <= 0 || stageBytes < 0) return -1.0;
+            double fraction = (double)stageBytes / (double)expectedBytes;
+            if (fraction < 0.0) fraction = 0.0;
+            if (fraction > 1.0) fraction = 1.0;
+
+            if (stage == "extracting")
+            {
+                return fraction * 0.72;
+            }
+            if (stage == "installing")
+            {
+                if (sawExtracting) return 0.72 + fraction * 0.26;
+                return fraction * 0.98;
+            }
+            return -1.0;
+        }
+
+        private static long MeasurePackageArchiveBytes(string pluginsDir)
+        {
+            long total = 0;
+            try
+            {
+                string[] candidates = new string[]
+                {
+                    "app-64.7z", "app-arm64.7z", "app-32.7z",
+                    "app-64.zip", "app-arm64.zip", "app-32.zip",
+                };
+                foreach (string name in candidates)
+                {
+                    string file = Path.Combine(pluginsDir, name);
+                    if (!File.Exists(file)) continue;
+                    FileInfo info = new FileInfo(file);
+                    if (info.Length > total) total = info.Length;
+                }
+            }
+            catch (Exception) { }
+            return total;
+        }
+
+        private void SetTaskbarIndeterminate()
+        {
+            PostTaskbarAction(delegate { _taskbarProgress.SetIndeterminate(Handle); });
+        }
+
+        private void SetTaskbarProgress(double ratio)
+        {
+            ulong current = (ulong)Math.Max(0, Math.Min(1000, (int)Math.Round(ratio * 1000.0)));
+            PostTaskbarAction(delegate { _taskbarProgress.SetValue(Handle, current, 1000); });
+        }
+
+        private void SetTaskbarError()
+        {
+            PostTaskbarAction(delegate { _taskbarProgress.SetError(Handle); });
+        }
+
+        private void ClearTaskbarProgress()
+        {
+            PostTaskbarAction(delegate { _taskbarProgress.Clear(Handle); });
+        }
+
+        private void PostTaskbarAction(Action action)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(action); }
+                catch (Exception) { }
+            }
+            else
+            {
+                action();
             }
         }
         private void Succeed()
@@ -1137,12 +1405,14 @@ namespace MusePiInstallerHost
             _installSucceeded = true;
             _installing = false;
             _exitCode = ExitSuccess;
+            ClearShutdownBlock();
             // The new version is in place and verified by its own installer, so
             // the previous copy has done its job.
             DiscardUpgradeBackup();
             // The launcher reads this receipt after the installer exits; write it
             // when the outcome is known, not when the window finally closes.
             WriteHostStatus(ExitSuccess);
+            ClearTaskbarProgress();
             Post("{\"type\":\"installed\",\"path\":\"" + Escape(_target) + "\"}");
             if (_options.UiFlow)
             {
@@ -1160,12 +1430,19 @@ namespace MusePiInstallerHost
             bool restored = upgrade && _upgradeBackupReady;
             Rollback(_target, !upgrade);
             restored = restored && !_upgradeBackupReady;
+            string uninstallFallback = InstallerStatus.ReadUninstallFallback(_options.StatusFile);
             _installing = false;
             _exitCode = ExitFailed;
+            ClearShutdownBlock();
             WriteHostStatus(ExitFailed);
+            SetTaskbarError();
             Post("{\"type\":\"failed\",\"reason\":\"" + Escape(reason)
                  + "\",\"upgrade\":" + (upgrade ? "true" : "false")
-                 + (restored ? ",\"restored\":true" : "") + "}");
+                 + (restored ? ",\"restored\":true" : "")
+                 + (!string.IsNullOrEmpty(uninstallFallback)
+                     ? ",\"uninstallFallback\":\"" + Escape(uninstallFallback) + "\""
+                     : "")
+                 + "}");
             if (_options.UiFlow)
             {
                 CapturePageAfter("6-failed", 400);
@@ -1192,7 +1469,9 @@ namespace MusePiInstallerHost
             restored = restored && !_upgradeBackupReady;
             _installing = false;
             _exitCode = ExitCancelled;
+            ClearShutdownBlock();
             WriteHostStatus(ExitCancelled);
+            ClearTaskbarProgress();
             Post("{\"type\":\"cancelled\",\"upgrade\":" + (upgrade ? "true" : "false")
                  + (restored ? ",\"restored\":true" : "") + "}");
             if (_options.UiFlow)
@@ -1291,8 +1570,6 @@ namespace MusePiInstallerHost
             if (string.IsNullOrEmpty(target) || !Directory.Exists(target)) return;
             try
             {
-                if (!File.Exists(Path.Combine(target, _options.AppExe))) return;
-
                 string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 if (string.IsNullOrEmpty(localAppData)) return;
                 // One backup per target path: a hash keeps concurrent installs to
@@ -1300,19 +1577,95 @@ namespace MusePiInstallerHost
                 string key = StablePathKey(target);
                 _upgradeBackupDir = Path.Combine(localAppData, "MusePi", "installer-rollback", key);
 
+                // Never overwrite a valid pre-upgrade backup with a torn install left
+                // behind by an earlier crash or reboot.
+                if (IsBrokenInstallDirectory(target))
+                {
+                    if (VerifyBackupIntegrity(_upgradeBackupDir, "", _options.AppExe))
+                    {
+                        _upgradeBackupReady = true;
+                    }
+                    return;
+                }
+                if (!File.Exists(Path.Combine(target, _options.AppExe))) return;
+
                 if (Directory.Exists(_upgradeBackupDir))
                 {
                     try { Directory.Delete(_upgradeBackupDir, true); }
                     catch (Exception) { return; }
                 }
-                CopyDirectory(target, _upgradeBackupDir);
-                _upgradeBackupReady = File.Exists(Path.Combine(_upgradeBackupDir, _options.AppExe));
+                long backupTotal = MeasureBytes(target);
+                long copied = 0;
+                DateTime lastReport = DateTime.MinValue;
+                int failedFiles = CopyDirectoryWithProgress(target, _upgradeBackupDir, delegate(long delta)
+                {
+                    copied += delta;
+                    if ((DateTime.UtcNow - lastReport).TotalMilliseconds < 180) return;
+                    lastReport = DateTime.UtcNow;
+                    if (backupTotal > 0)
+                    {
+                        double ratio = Math.Min(1.0, (double)copied / (double)backupTotal);
+                        SetTaskbarProgress(ratio);
+                        Post("{\"type\":\"progress\",\"phase\":\"backingUp\",\"bytes\":" + copied
+                             + ",\"totalBytes\":" + backupTotal
+                             + ",\"ratio\":" + ratio.ToString("0.000", CultureInfo.InvariantCulture) + "}");
+                    }
+                    else
+                    {
+                        Post("{\"type\":\"progress\",\"phase\":\"backingUp\",\"bytes\":" + copied + "}");
+                    }
+                });
+                bool verified = failedFiles == 0 && VerifyBackupIntegrity(_upgradeBackupDir, target, _options.AppExe);
+                if (!verified)
+                {
+                    Console.Error.WriteLine("[install] upgrade backup incomplete (failedFiles=" + failedFiles + "); disabling restore");
+                    DiscardUpgradeBackup();
+                    return;
+                }
+                _upgradeBackupReady = true;
+                try
+                {
+                    File.WriteAllText(
+                        Path.Combine(_upgradeBackupDir, "pending.ini"),
+                        "target=" + target + "\r\n",
+                        new UTF8Encoding(false));
+                }
+                catch (Exception) { }
             }
             catch (Exception error)
             {
                 Console.Error.WriteLine("[install] upgrade backup skipped: "
                     + error.GetType().Name + ": " + error.Message);
                 _upgradeBackupReady = false;
+            }
+        }
+
+        /// <summary>
+        /// Ensure a rollback backup holds a runnable executable and, when the
+        /// source has resources\app.asar, an exact-size copy of it.
+        /// </summary>
+        internal static bool VerifyBackupIntegrity(string backupDir, string sourceDir, string appExe)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(backupDir) || !Directory.Exists(backupDir)) return false;
+                string backupExe = Path.Combine(backupDir, appExe);
+                if (!File.Exists(backupExe)) return false;
+                string backupAsar = Path.Combine(backupDir, "resources", "app.asar");
+                if (!string.IsNullOrEmpty(sourceDir))
+                {
+                    string sourceAsar = Path.Combine(sourceDir, "resources", "app.asar");
+                    if (File.Exists(sourceAsar))
+                    {
+                        if (!File.Exists(backupAsar)) return false;
+                        return new FileInfo(sourceAsar).Length == new FileInfo(backupAsar).Length;
+                    }
+                }
+                return File.Exists(backupAsar);
+            }
+            catch (Exception)
+            {
+                return false;
             }
         }
 
@@ -1330,7 +1683,18 @@ namespace MusePiInstallerHost
             try
             {
                 if (!Directory.Exists(_upgradeBackupDir)) return;
-                CopyDirectory(_upgradeBackupDir, _target);
+                int failedFiles = CopyDirectory(_upgradeBackupDir, _target);
+                if (failedFiles > 0)
+                {
+                    Console.Error.WriteLine("[install] upgrade restore had " + failedFiles + " failed files");
+                    return;
+                }
+                try
+                {
+                    string pendingMarker = Path.Combine(_upgradeBackupDir, "pending.ini");
+                    if (File.Exists(pendingMarker)) File.Delete(pendingMarker);
+                }
+                catch (Exception) { }
                 _upgradeBackupReady = false;
             }
             catch (Exception error)
@@ -1352,26 +1716,49 @@ namespace MusePiInstallerHost
             catch (Exception) { }
         }
 
-        /// <summary>Recursive copy that creates directories and tolerates locked files.</summary>
-        private static void CopyDirectory(string from, string to)
+        /// <summary>Recursive copy that creates directories and reports how many entries failed.</summary>
+        private static int CopyDirectory(string from, string to)
         {
+            return CopyDirectoryWithProgress(from, to, null);
+        }
+
+        private static int CopyDirectoryWithProgress(string from, string to, Action<long> onFileCopied)
+        {
+            int failed = 0;
             Directory.CreateDirectory(to);
             foreach (string file in Directory.GetFiles(from))
             {
+                string name = Path.GetFileName(file);
+                if (string.Equals(name, "pending.ini", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
-                    File.Copy(file, Path.Combine(to, Path.GetFileName(file)), true);
+                    long length = 0;
+                    if (onFileCopied != null)
+                    {
+                        try { length = new FileInfo(file).Length; }
+                        catch (Exception) { }
+                    }
+                    File.Copy(file, Path.Combine(to, name), true);
+                    if (onFileCopied != null && length > 0) onFileCopied(length);
                 }
-                catch (Exception) { }
+                catch (Exception)
+                {
+                    failed++;
+                }
             }
             foreach (string directory in Directory.GetDirectories(from))
             {
                 try
                 {
-                    CopyDirectory(directory, Path.Combine(to, Path.GetFileName(directory)));
+                    failed += CopyDirectoryWithProgress(
+                        directory, Path.Combine(to, Path.GetFileName(directory)), onFileCopied);
                 }
-                catch (Exception) { }
+                catch (Exception)
+                {
+                    failed++;
+                }
             }
+            return failed;
         }
 
         /// <summary>
@@ -1771,6 +2158,167 @@ namespace MusePiInstallerHost
         /// ensure-shortcuts.nsh's customCheckAppRunning, which also filters by
         /// executable path instead of image name.
         /// </summary>
+        internal static long ComputeRequiredFreeBytes(long expectedBytes, long backupBytes, bool withBackup)
+        {
+            if (expectedBytes <= 0) return 0L;
+            long stagingBytes = expectedBytes;
+            long headroom = 256L * 1024L * 1024L;
+            return expectedBytes + stagingBytes + (withBackup ? Math.Max(0L, backupBytes) : 0L) + headroom;
+        }
+
+        private void EnsureSufficientDiskSpace(string target, long backupBytes, bool withBackup)
+        {
+            long expected = _options.ExpectedBytes > 0
+                ? _options.ExpectedBytes
+                : InstallerStatus.ReadExpectedBytes(_options.StatusFile);
+            long required = ComputeRequiredFreeBytes(expected, backupBytes, withBackup);
+            if (required <= 0) return;
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(target));
+                if (string.IsNullOrEmpty(root)) return;
+                DriveInfo drive = new DriveInfo(root);
+                if (!drive.IsReady) return;
+                if (drive.AvailableFreeSpace < required)
+                {
+                    long needMb = (long)Math.Ceiling(required / (1024.0 * 1024.0));
+                    long availMb = Math.Max(0L, (long)Math.Floor(drive.AvailableFreeSpace / (1024.0 * 1024.0)));
+                    throw new SetupBlockedException(
+                        "diskSpace",
+                        root + " (need ~" + needMb + " MB, available " + availMb + " MB)");
+                }
+            }
+            catch (SetupBlockedException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                // Virtual or restricted filesystem where DriveInfo cannot inspect space.
+            }
+        }
+
+        private void SetShutdownBlock()
+        {
+            string reason = Localized("shutdownBlock");
+            PostTaskbarAction(delegate
+            {
+                try { ShutdownBlockReasonCreate(Handle, reason); }
+                catch (Exception) { }
+            });
+        }
+
+        private void ClearShutdownBlock()
+        {
+            PostTaskbarAction(delegate
+            {
+                try { ShutdownBlockReasonDestroy(Handle); }
+                catch (Exception) { }
+            });
+        }
+
+        private void StartStaleCleanup()
+        {
+            string activeAnswers = _options.AnswersPath;
+            Thread thread = new Thread(delegate()
+            {
+                try
+                {
+                    string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    if (string.IsNullOrEmpty(localAppData)) return;
+                    string root = Path.Combine(localAppData, "MusePi", "Installer");
+                    string activeDir = string.IsNullOrEmpty(activeAnswers)
+                        ? ""
+                        : Path.GetDirectoryName(Path.GetDirectoryName(activeAnswers));
+                    CleanupStaleStateDirectories(root, activeDir, TimeSpan.FromHours(2));
+                }
+                catch (Exception) { }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        internal static int CleanupStaleStateDirectories(string installerRoot, string activeRunDir, TimeSpan maxAge)
+        {
+            int removed = 0;
+            if (string.IsNullOrEmpty(installerRoot) || !Directory.Exists(installerRoot)) return 0;
+            string normalizedActive = string.IsNullOrEmpty(activeRunDir)
+                ? ""
+                : Path.GetFullPath(activeRunDir).TrimEnd('\\');
+            DateTime cutoff = DateTime.UtcNow - maxAge;
+            foreach (string dir in Directory.GetDirectories(installerRoot))
+            {
+                try
+                {
+                    string name = Path.GetFileName(dir);
+                    if (!IsHexGuidName(name)) continue;
+                    string normalized = Path.GetFullPath(dir).TrimEnd('\\');
+                    if (normalizedActive.Length > 0
+                        && string.Equals(normalized, normalizedActive, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Directory.GetLastWriteTimeUtc(dir) > cutoff) continue;
+                    if (IsProcessRunningUnderName("MusePiInstallerHost", dir)
+                        || IsProcessRunningUnderName("MusePiSetup", dir)) continue;
+                    Directory.Delete(dir, true);
+                    removed++;
+                }
+                catch (Exception) { }
+            }
+            return removed;
+        }
+
+        private static bool IsHexGuidName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length != 32) return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!hex) return false;
+            }
+            return true;
+        }
+
+        private static bool IsProcessRunningUnderName(string processName, string directory)
+        {
+            string prefix = directory.TrimEnd('\\') + "\\";
+            Process[] processes = Process.GetProcessesByName(processName);
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    string path = TryGetProcessImagePath(process.Id);
+                    if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
+            }
+            finally
+            {
+                foreach (Process process in processes) process.Dispose();
+            }
+        }
+
+        private static string TryGetProcessImagePath(int processId)
+        {
+            IntPtr handle = IntPtr.Zero;
+            try
+            {
+                handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+                if (handle == IntPtr.Zero) return null;
+                StringBuilder buffer = new StringBuilder(1024);
+                int size = buffer.Capacity;
+                if (QueryFullProcessImageName(handle, 0, buffer, ref size) && size > 0)
+                {
+                    return buffer.ToString(0, size);
+                }
+            }
+            catch (Exception) { }
+            finally
+            {
+                if (handle != IntPtr.Zero) CloseHandle(handle);
+            }
+            return null;
+        }
+
         internal static bool IsClientRunningUnder(string target)
         {
             if (string.IsNullOrEmpty(target)) return IsClientRunning();
@@ -1780,9 +2328,7 @@ namespace MusePiInstallerHost
             {
                 foreach (Process process in processes)
                 {
-                    string path = null;
-                    try { path = process.MainModule == null ? null : process.MainModule.FileName; }
-                    catch (Exception) { }
+                    string path = TryGetProcessImagePath(process.Id);
                     if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
                 }
                 return false;
@@ -1836,12 +2382,32 @@ namespace MusePiInstallerHost
                 File.WriteAllText(statusFile, "phase=do", new UTF8Encoding(false));
                 if (InstallerStatus.ReadPhase(statusFile) != "do")
                     throw new InvalidOperationException("partial phase was not tolerated");
+                File.WriteAllText(statusFile, "phase=installing\r\nbaseline=4096\r\nexpectedKB=2048\r\nuninstallFallback=2\r\n", new UTF8Encoding(false));
+                Require(InstallerStatus.ReadBaseline(statusFile) == 4096L, "baseline bytes were read back");
+                Require(InstallerStatus.ReadExpectedBytes(statusFile) == 2048L * 1024L, "expectedKB converted to bytes");
+                Require(InstallerStatus.ReadUninstallFallback(statusFile) == "2", "uninstallFallback read back");
+                File.WriteAllText(statusFile, "phase=installing\r\nbaselineKB=3145728\r\n", new UTF8Encoding(false));
+                Require(InstallerStatus.ReadBaseline(statusFile) == 3145728L * 1024L, "baselineKB avoids 32-bit overflow past 2 GB");
+                Require(ComputeRequiredFreeBytes(1000L, 500L, true) == 2500L + 256L * 1024L * 1024L, "required free space includes backup");
+                Require(ComputeRequiredFreeBytes(1000L, 500L, false) == 2000L + 256L * 1024L * 1024L, "required free space skips backup on clean install");
             }
             finally
             {
                 try { File.Delete(statusFile); }
                 catch (Exception) { }
             }
+
+            Require(ComputeInstallRatio("extracting", 500, 1000, true) > 0.35
+                    && ComputeInstallRatio("extracting", 500, 1000, true) < 0.37,
+                    "extracting maps linearly onto 0..72%");
+            Require(ComputeInstallRatio("installing", 500, 1000, true) > 0.84
+                    && ComputeInstallRatio("installing", 500, 1000, true) < 0.86,
+                    "installing after extract maps linearly onto 72..98%");
+            Require(ComputeInstallRatio("installing", 500, 1000, false) > 0.48
+                    && ComputeInstallRatio("installing", 500, 1000, false) < 0.50,
+                    "direct installing maps linearly onto 0..98%");
+            Require(ComputeInstallRatio("installing", 500, 0, false) < 0.0,
+                    "unknown total yields indeterminate ratio");
 
             // Rollback predicates. These are the claims the mission and the docs
             // make about a cancelled fresh install, so they are gated here.
@@ -1889,19 +2455,50 @@ namespace MusePiInstallerHost
                 File.WriteAllText(Path.Combine(source, "MusePi.exe"), "old-exe");
                 File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "old-asar");
 
-                CopyDirectory(source, backup);
+                int copiedFailures = CopyDirectory(source, backup);
+                Require(copiedFailures == 0, "backup copy reported zero failed files");
                 Require(File.Exists(Path.Combine(backup, "MusePi.exe")), "the executable was copied aside");
                 Require(File.Exists(Path.Combine(backup, "resources", "app.asar")), "nested files were copied");
+                Require(VerifyBackupIntegrity(backup, source, "MusePi.exe"), "complete backup passes integrity check");
+                Require(!IsBrokenInstallDirectory(source), "complete install is not marked broken");
+                Require(!VerifyBackupIntegrity(Path.Combine(backupRoot, "missing"), source, "MusePi.exe"), "missing backup fails integrity check");
+
+                // Simulate a truncated backup missing resources\app.asar.
+                string partialBackup = Path.Combine(backupRoot, "partial-backup");
+                Directory.CreateDirectory(partialBackup);
+                File.WriteAllText(Path.Combine(partialBackup, "MusePi.exe"), "old-exe");
+                Require(!VerifyBackupIntegrity(partialBackup, source, "MusePi.exe"), "backup missing app.asar fails integrity check");
+
+                // Simulate a torn install missing MusePi.exe but keeping resources\app.asar.
+                string tornDir = Path.Combine(backupRoot, "torn");
+                Directory.CreateDirectory(Path.Combine(tornDir, "resources"));
+                File.WriteAllText(Path.Combine(tornDir, "resources", "app.asar"), "partial");
+                Require(IsBrokenInstallDirectory(tornDir), "torn install missing exe is detected as broken");
 
                 // Simulate a failed upgrade: the folder is left half-written.
                 File.WriteAllText(Path.Combine(source, "MusePi.exe"), "half-written");
                 File.WriteAllText(Path.Combine(source, "resources", "app.asar"), "half-written");
 
-                CopyDirectory(backup, source);
+                int restoreFailures = CopyDirectory(backup, source);
+                Require(restoreFailures == 0, "restore copy reported zero failed files");
                 Require(File.ReadAllText(Path.Combine(source, "MusePi.exe")) == "old-exe",
                         "the restore put the previous executable back");
                 Require(File.ReadAllText(Path.Combine(source, "resources", "app.asar")) == "old-asar",
                         "the restore put nested files back");
+
+                // Stale run directory cleanup removes expired GUID folders while keeping recent/active ones.
+                string stateRoot = Path.Combine(backupRoot, "state-root");
+                string staleDir = Path.Combine(stateRoot, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+                string activeDir = Path.Combine(stateRoot, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+                string freshDir = Path.Combine(stateRoot, "cccccccccccccccccccccccccccccccc");
+                Directory.CreateDirectory(staleDir);
+                Directory.CreateDirectory(activeDir);
+                Directory.CreateDirectory(freshDir);
+                Directory.SetLastWriteTimeUtc(staleDir, DateTime.UtcNow.AddHours(-5));
+                Directory.SetLastWriteTimeUtc(activeDir, DateTime.UtcNow.AddHours(-5));
+                int removed = CleanupStaleStateDirectories(stateRoot, activeDir, TimeSpan.FromHours(2));
+                Require(removed == 1 && !Directory.Exists(staleDir), "stale guid dir removed");
+                Require(Directory.Exists(activeDir) && Directory.Exists(freshDir), "active and fresh dirs kept");
 
                 // One backup per target path, and it must survive a second process:
                 // a randomised hash would make the next run's restore find nothing.
@@ -1964,6 +2561,7 @@ namespace MusePiInstallerHost
         }
 
         private const int PROCESS_TERMINATE = 0x0001;
+        private const int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
         private const int SYNCHRONIZE = 0x00100000;
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -1972,11 +2570,20 @@ namespace MusePiInstallerHost
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern IntPtr OpenProcess(int access, bool inheritHandle, int processId);
 
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder exeName, ref int size);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool TerminateProcess(IntPtr process, uint exitCode);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool ShutdownBlockReasonCreate(IntPtr hwnd, string reason);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool ShutdownBlockReasonDestroy(IntPtr hwnd);
 
         /// <summary>
         /// While the wizard is still asking questions, a vanished installer means
@@ -2188,19 +2795,79 @@ namespace MusePiInstallerHost
             if (string.IsNullOrEmpty(path)) return -1;
             string text = ReadTextShared(path);
             if (text == null) return -1;
+            long legacyBytes = -1;
             foreach (string raw in text.Split('\n'))
             {
                 string line = raw.Trim();
-                if (!line.StartsWith("baseline=", StringComparison.Ordinal)) continue;
-                long parsed;
+                if (line.StartsWith("baselineKB=", StringComparison.Ordinal))
+                {
+                    long parsedKb;
+                    if (long.TryParse(
+                            line.Substring("baselineKB=".Length).Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out parsedKb)
+                        && parsedKb >= 0)
+                    {
+                        return parsedKb * 1024L;
+                    }
+                }
+                else if (line.StartsWith("baseline=", StringComparison.Ordinal))
+                {
+                    long parsed;
+                    if (long.TryParse(
+                            line.Substring("baseline=".Length).Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out parsed)
+                        && parsed >= 0)
+                    {
+                        legacyBytes = parsed;
+                    }
+                }
+            }
+            return legacyBytes;
+        }
+
+        public static string ReadUninstallFallback(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            string text = ReadTextShared(path);
+            if (text == null) return "";
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("uninstallFallback=", StringComparison.Ordinal))
+                {
+                    return line.Substring("uninstallFallback=".Length).Trim();
+                }
+            }
+            return "";
+        }
+
+        /// <summary>
+        /// Expected unpacked payload size in bytes, read from expectedKB=&lt;n&gt;
+        /// (written by electron-builder's APP_*_UNPACKED_SIZE define), or -1
+        /// when not published.
+        /// </summary>
+        public static long ReadExpectedBytes(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return -1;
+            string text = ReadTextShared(path);
+            if (text == null) return -1;
+            foreach (string raw in text.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (!line.StartsWith("expectedKB=", StringComparison.Ordinal)) continue;
+                long parsedKb;
                 if (long.TryParse(
-                        line.Substring("baseline=".Length).Trim(),
+                        line.Substring("expectedKB=".Length).Trim(),
                         NumberStyles.Integer,
                         CultureInfo.InvariantCulture,
-                        out parsed)
-                    && parsed >= 0)
+                        out parsedKb)
+                    && parsedKb > 0)
                 {
-                    return parsed;
+                    return parsedKb * 1024L;
                 }
             }
             return -1;
@@ -2414,6 +3081,101 @@ namespace MusePiInstallerHost
                 Console.Error.WriteLine("[smoke] fatal: " + ex);
                 return 1;
             }
+        }
+    }
+
+    /// <summary>
+    /// Thin Windows taskbar progress wrapper (ITaskbarList3) so the user can
+    /// read install status directly from the taskbar button. Strictly best-effort:
+    /// headless or older environments simply ignore calls.
+    /// </summary>
+    internal sealed class TaskbarProgress
+    {
+        private const int TBPF_NOPROGRESS = 0x0;
+        private const int TBPF_INDETERMINATE = 0x1;
+        private const int TBPF_NORMAL = 0x2;
+        private const int TBPF_ERROR = 0x4;
+
+        private ITaskbarList3 _taskbar;
+        private bool _initAttempted;
+
+        private ITaskbarList3 Ensure()
+        {
+            if (_initAttempted) return _taskbar;
+            _initAttempted = true;
+            try
+            {
+                ITaskbarList3 instance = (ITaskbarList3)new TaskbarList();
+                instance.HrInit();
+                _taskbar = instance;
+            }
+            catch (Exception)
+            {
+                _taskbar = null;
+            }
+            return _taskbar;
+        }
+
+        public void SetIndeterminate(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            ITaskbarList3 taskbar = Ensure();
+            if (taskbar == null) return;
+            try { taskbar.SetProgressState(hwnd, TBPF_INDETERMINATE); }
+            catch (Exception) { }
+        }
+
+        public void SetValue(IntPtr hwnd, ulong current, ulong total)
+        {
+            if (hwnd == IntPtr.Zero || total == 0) return;
+            ITaskbarList3 taskbar = Ensure();
+            if (taskbar == null) return;
+            try
+            {
+                taskbar.SetProgressState(hwnd, TBPF_NORMAL);
+                taskbar.SetProgressValue(hwnd, current, total);
+            }
+            catch (Exception) { }
+        }
+
+        public void SetError(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            ITaskbarList3 taskbar = Ensure();
+            if (taskbar == null) return;
+            try { taskbar.SetProgressState(hwnd, TBPF_ERROR); }
+            catch (Exception) { }
+        }
+
+        public void Clear(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            ITaskbarList3 taskbar = Ensure();
+            if (taskbar == null) return;
+            try { taskbar.SetProgressState(hwnd, TBPF_NOPROGRESS); }
+            catch (Exception) { }
+        }
+
+        [ComImport]
+        [Guid("EA1AFB91-9E28-4B86-90E9-9E9F8A5EEFAF")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface ITaskbarList3
+        {
+            [PreserveSig] int HrInit();
+            [PreserveSig] int AddTab(IntPtr hwnd);
+            [PreserveSig] int DeleteTab(IntPtr hwnd);
+            [PreserveSig] int ActivateTab(IntPtr hwnd);
+            [PreserveSig] int SetActiveAlt(IntPtr hwnd);
+            [PreserveSig] int MarkFullscreenWindow(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool fullscreen);
+            [PreserveSig] int SetProgressValue(IntPtr hwnd, ulong completed, ulong total);
+            [PreserveSig] int SetProgressState(IntPtr hwnd, int state);
+        }
+
+        [ComImport]
+        [Guid("56FDF344-FD6D-11D0-958A-006097C9A090")]
+        [ClassInterface(ClassInterfaceType.None)]
+        private class TaskbarList
+        {
         }
     }
 }

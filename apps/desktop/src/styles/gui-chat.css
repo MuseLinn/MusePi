@@ -578,15 +578,13 @@
 	 * border-left divider against the chat column. */
 	border-radius: var(--radius-2xl);
 	box-shadow: var(--gui-card-shadow);
-	/* Same surface colour as the chat card so the pane reads as an
-	 * independent panel instead of dissolving into the base (the user's
-	 * "no radius, no colour difference" report). !important is REQUIRED: the
-	 * EOF glass rule `.gui-pane-side, .gui-pane-right--inner,
-	 * .gui-header::before { background: transparent }` sits later in this file
-	 * at equal specificity and would otherwise win. `background:` shorthand is
-	 * unsafe here (var() in the shorthand parses as an image), so set the
-	 * colour longhand — the same reason the maximized rule does. */
-	background-color: var(--theme-sidebar-bg, var(--bg)) !important;
+	/* Same surface colour as the session chat card (`--bg`) so the right panel
+	 * matches the conversation both docked and maximized without flashing.
+	 * `!important` is required because `gui-glass.css` loads later with
+	 * `background-color: var(--glass-card-bg)` at equal specificity. Use the
+	 * colour longhand rather than `background:` shorthand so `var(--bg)` is
+	 * never parsed as an image. */
+	background-color: var(--bg) !important;
 	min-width: 0;
 	box-sizing: border-box;
 	contain: style;
@@ -2670,7 +2668,64 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overflow: hidden;
 }
 
-.gui-right-panel-head-slot > .gui-pane-head {
+.gui-pane-head-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+	min-width: 0;
+	height: 34px;
+	padding: 0 6px;
+	border-bottom: 1px solid var(--border);
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+.gui-pane-head-row > .gui-pane-head {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	border-bottom: 0;
+	box-sizing: border-box;
+}
+
+/* Align topbar `.gui-pane-head-divider` with the body `.gui-pane-split-divider`
+ * across docked, maximized, and session-split modes even though the topbar row
+ * loses right clearance to global window controls (and left clearance to the
+ * leading command cluster when the sidebar collapses). */
+.gui-pane-head-row--split > .gui-pane-head:first-child {
+	flex: 0 0
+		clamp(
+			26px,
+			calc(
+				(
+						100% + var(--gui-head-left-deficit, 0px) + var(--gui-head-right-deficit, 0px) +
+							var(--gui-head-pad-x, 12px)
+					) *
+					var(--gui-split-ratio, 0.5) - var(--gui-head-left-deficit, 0px) - var(--gui-head-pad-l, 6px) - 2.5px
+			),
+			max(26px, calc(100% - 88px))
+		);
+}
+
+.gui-pane-head-divider {
+	flex: 0 0 1px;
+	align-self: center;
+	height: 16px;
+	background: var(--border);
+}
+
+.gui-pane-head-global-tools {
+	flex: 0 0 auto;
+}
+
+.gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: 0px;
+	--gui-head-right-deficit: calc(var(--gui-global-controls-width, 0px) - 44px - var(--gui-card-gutter, 8px));
+	--gui-head-pad-l: 6px;
+	--gui-head-pad-x: 12px;
 	flex: 1 1 0;
 	min-width: 0;
 	height: var(--gui-header-h);
@@ -2682,6 +2737,11 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	overflow: hidden;
 }
 
+.gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row) .gui-pane-head-strip {
+	overflow-x: clip;
+	overflow-y: visible;
+}
+
 .gui-header:not(.gui-header--split) {
 	padding-right: calc(var(--gui-global-controls-width, 0px) + 8px);
 }
@@ -2689,6 +2749,116 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-header--split {
 	pointer-events: none;
 	padding-right: 0;
+}
+
+/* Single-session right-panel maximize: keep + / Split / Restore pinned in
+ * #gui-right-panel-head-slot at their exact topbar coordinates over the same
+ * transparent window chrome (no recolor, no border, clear of left controls).
+ * `.gui-right-panel-head-slot--morphing` keeps the slot wide during restore
+ * so `.gui-surface-tabs` glides back right without clipping or flashing tools. */
+.gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header :is(.gui-header-breadcrumb, .gui-header-session-controls) {
+	transition: opacity 160ms ease;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header .gui-header-breadcrumb,
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header .gui-header-session-controls {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.gui-workbench-topbar:not(.gui-workbench-topbar--split):has(> .gui-right-panel-head-slot--morphing) > .gui-header {
+	margin-right: calc(var(--gui-right-dock-w, 332px) + var(--gui-card-gutter, 8px));
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot,
+.gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot.gui-right-panel-head-slot--morphing {
+	position: fixed;
+	top: 0;
+	left: max(var(--gui-panel-max-left, 0px), calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px));
+	right: var(--gui-global-controls-width, 0px);
+	width: auto;
+	height: var(--gui-header-h);
+	z-index: 855;
+	background: transparent;
+	border: 0;
+	box-sizing: border-box;
+}
+
+.gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot.gui-right-panel-head-slot--morphing {
+	left: var(--head-morph-left, max(var(--gui-panel-max-left, 0px), calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px)));
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot > :is(.gui-pane-head, .gui-pane-head-row),
+.gui-workbench-topbar:not(.gui-workbench-topbar--split) > #gui-right-panel-head-slot.gui-right-panel-head-slot--morphing > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: max(
+		0px,
+		calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px - var(--gui-panel-max-left, 0px))
+	);
+	margin-right: 0;
+}
+
+:root[data-right-panel-maximized="true"] .gui-header-global-controls,
+:root[data-right-panel-maximized="true"] .gui-header-menu {
+	z-index: 870;
+}
+
+/* Hide the main chat's body-portaled reading guide (and any open outline menu)
+ * plus body-portaled image action triggers/menus while the right panel overlays
+ * the conversation; controls mounted inside `.gui-pane-right--maximized` stay
+ * untouched. */
+:root[data-right-panel-maximized="true"] body > :is(.gui-reply-guide, .tr-img-more-menu, div:has(> .tr-img-more-btn)),
+body:has(:is(.gui-pane-right--morphing, .gui-pane-right--collapsing-max)) > :is(.gui-reply-guide, .tr-img-more-menu, div:has(> .tr-img-more-btn)) {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/* Split-mode right-panel maximize: keep the outer topbar band transparent,
+ * hide underlying split-pane headers so they never bleed through, and paint
+ * the rounded card surface strictly below the topbar matching `--bg`. */
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-split-pane-header,
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-split-handle {
+	opacity: 0;
+	pointer-events: none;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized,
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing,
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max {
+	background: transparent !important;
+	background-color: transparent !important;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: max(
+		0px,
+		calc(var(--gui-header-menu-left, 84px) + var(--gui-float-controls-width, 160px) + 12px - var(--gui-panel-max-left, 0px))
+	);
+	--gui-head-right-deficit: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
+	--gui-head-pad-l: 10px;
+	--gui-head-pad-x: 16px;
+	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	min-height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	padding: 0 6px var(--gui-shell-inset-top) calc(10px + var(--gui-head-left-deficit));
+	margin-right: var(--gui-head-right-deficit);
+	background: transparent;
+	border-bottom: 0;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-body-wrap, .gui-pane-columns),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--morphing > .gui-pane-inner > :is(.gui-pane-body-wrap, .gui-pane-columns),
+:root[data-right-panel-maximized="true"] .gui-workbench-frame[data-split-active="true"] .gui-pane-right--collapsing-max > .gui-pane-inner > :is(.gui-pane-body-wrap, .gui-pane-columns) {
+	background-color: var(--bg);
+	border: 1px solid var(--border);
+	border-right: 0;
+	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
+	box-shadow: none;
+	overflow: hidden;
 }
 
 .gui-header--split .gui-header-menu,
@@ -2710,7 +2880,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 
 :root:not([data-right-panel-docked="false"]) .gui-header--dock-lifted:not(.gui-header--split) {
 	margin-right: 0;
-	padding-right: 6px;
+	padding-right: 4px;
 }
 
 :root:not([data-right-panel-docked="false"]) .gui-header--dock-lifted:not(.gui-header--split) .gui-header-cluster-sep {
@@ -2737,22 +2907,24 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
  * the chat column (x ≈ rail + sidebar), so an in-flow button landed beside the
  * sidebar instead of at the top-left corner. `fixed` also keeps it clear of the
  * macOS traffic lights. The flow spacer below reserves its width. */
+:root {
+	--gui-header-menu-left: 84px;
+}
+
+:root[data-platform="win32"],
+:root[data-platform="linux"] {
+	--gui-header-menu-left: 16px;
+}
+
 .gui-header-menu {
 	position: fixed;
-	left: 84px;
+	left: var(--gui-header-menu-left, 84px);
 	top: calc((var(--gui-header-h) - 28px) / 2);
 	z-index: 50;
 	display: flex;
 	flex-shrink: 0;
 	align-items: center;
 	gap: 4px;
-}
-
-/* Windows/Linux draw their own controls at the far right and have no traffic
- * lights, so the menu sits at the window edge with the header's own padding. */
-:root[data-platform="win32"] .gui-header-menu,
-:root[data-platform="linux"] .gui-header-menu {
-	left: 16px;
 }
 
 .gui-header-menu-btn {
@@ -4060,7 +4232,9 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	color: var(--color-text-muted);
 	font-size: 12.5px;
 	cursor: grab;
-	transition: color 130ms ease-out;
+	transition:
+		color 130ms ease-out,
+		opacity 160ms ease;
 }
 
 .gui-split-pane-header:active {
@@ -4256,6 +4430,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	user-select: none;
 	touch-action: none;
 	z-index: 4;
+	transition: opacity 160ms ease;
 }
 
 .gui-split-handle--row {
@@ -4424,10 +4599,10 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 /* ── Unified 4-Column Shell Alignment & AGY Workbench Frame ── */
-.gui-main:has(.gui-workbench-frame) > .gui-rail {
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-rail {
 	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) var(--gui-shell-rail-gap) var(--gui-shell-inset-bottom) var(--gui-card-gutter);
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) :is(
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) :is(
 	.gui-side-keeper[data-panel="home"] > .gui-pane-side:not(.gui-scheduled-slot):not(.gui-capability-slot):not(.gui-contributed-slot),
 	.gui-side-keeper[data-panel="scheduled"] > .gui-scheduled-slot,
 	.gui-side-keeper[data-panel="capability"] > .gui-capability-slot,
@@ -4436,13 +4611,13 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	height: calc(100% - var(--gui-header-h) - var(--gui-shell-inset-top) - var(--gui-shell-inset-bottom));
 	margin: calc(var(--gui-header-h) + var(--gui-shell-inset-top)) 0 var(--gui-shell-inset-bottom) 0;
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper[data-peek="true"] > .gui-pane-side {
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-side-keeper[data-peek="true"] > .gui-pane-side {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	bottom: var(--gui-shell-inset-bottom);
 	left: 0;
 }
-.gui-shell .gui-main:has(.gui-workbench-frame) > .gui-side-keeper > .gui-sidebar-toggle { left: var(--gui-side-panel-inset); }
-.gui-main:has(.gui-workbench-frame) .gui-resize-x--side {
+.gui-shell .gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-side-keeper > .gui-sidebar-toggle { left: var(--gui-side-panel-inset); }
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) .gui-resize-x--side {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	bottom: var(--gui-shell-inset-bottom);
 }
@@ -4455,14 +4630,14 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 	border-radius: var(--radius-2xl);
 	border: 1px solid var(--border);
 	background-color: var(--bg);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
+	box-shadow: var(--glass-card-shadow);
 	overflow: hidden;
 }
-.gui-main:has(.gui-workbench-frame) > .gui-rail,
-.gui-main:has(.gui-workbench-frame) .gui-side-keeper > .gui-pane-side,
-.gui-main:has(.gui-workbench-frame) [data-contributed-panel] > .gui-pane-side {
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) > .gui-rail,
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) .gui-side-keeper > .gui-pane-side,
+.gui-main:has(:is(.gui-workbench-frame, .gui-page-card)) [data-contributed-panel] > .gui-pane-side {
 	border: 1px solid var(--border);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--fg) 5%, transparent), 0 4px 12px color-mix(in oklab, var(--fg) 4%, transparent);
+	box-shadow: var(--glass-card-shadow);
 }
 .gui-shell .gui-rail,
 .gui-shell .gui-right-rail,
@@ -4471,8 +4646,8 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 .gui-shell .gui-settings-nav-col {
 	background-color: var(--theme-sidebar-bg, var(--bg));
 }
-.gui-main:has(.gui-pane-side--collapsed) .gui-workbench-frame,
-.gui-main:has(.gui-side-keeper--peek) .gui-workbench-frame { margin-left: 0; }
+.gui-main:has(.gui-pane-side--collapsed) :is(.gui-workbench-frame, .gui-page-card),
+.gui-main:has(.gui-side-keeper--peek) :is(.gui-workbench-frame, .gui-page-card) { margin-left: 0; }
 .gui-workbench-stage,
 .gui-workbench-panes { min-width: 0; min-height: 0; }
 .gui-workbench-right-dock { margin: 0; gap: 0; }
@@ -4577,29 +4752,29 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	margin-top: 0;
 	margin-right: 0;
 	margin-left: 0;
-	background-color: var(--theme-sidebar-bg, var(--bg));
+	background-color: var(--bg);
 	border: 0;
 	border-left: 1px solid var(--border);
 	box-shadow: none;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head-row {
 	height: 34px;
 	min-height: 34px;
 	margin-right: 0;
-	padding: 4px 6px 4px 10px;
+	padding: 0 6px;
 	border-bottom: 1px solid var(--border);
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
 	margin-top: 0;
 	border-left: 0;
-	background-color: var(--theme-sidebar-bg, var(--bg));
+	background-color: var(--bg);
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap,
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="false"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col-body {
 	border: 0;
 	border-radius: 0;
-	background-color: var(--theme-sidebar-bg, var(--bg));
+	background-color: var(--bg);
 	box-shadow: none;
 	overflow: hidden;
 }
@@ -4608,37 +4783,32 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	border: 0;
 	box-shadow: none;
 	overflow: visible;
+	pointer-events: auto;
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) > .gui-agent-dock {
 	top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-head {
+:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
+	--gui-head-left-deficit: 0px;
+	--gui-head-right-deficit: max(0px, calc(var(--gui-global-controls-width, 0px) - 44px));
+	--gui-head-pad-l: 6px;
+	--gui-head-pad-x: 12px;
 	height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	min-height: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
 	padding: 0 6px var(--gui-shell-inset-top) 6px;
+	margin-right: var(--gui-head-right-deficit);
 	border-bottom: 0;
 	box-sizing: border-box;
 	position: relative;
-	z-index: 2;
+	z-index: 21;
 	overflow: hidden;
 }
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-inner > .gui-pane-head {
-	margin-right: calc(max(0px, calc(var(--gui-global-controls-width, 0px) - var(--gui-card-gutter, 8px))) - 44px);
-	padding-right: 6px;
-}
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns {
-	margin-top: calc(var(--gui-header-h) + var(--gui-shell-inset-top));
+	margin-top: 0;
 	border-top: 1px solid var(--border);
 	border-bottom: 1px solid var(--border);
 	border-left: 1px solid var(--border);
-	background-color: var(--theme-sidebar-bg, var(--bg));
-}
-:root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-columns .gui-pane-head {
-	height: 34px;
-	min-height: 34px;
-	margin-right: 0;
-	padding: 4px 6px 4px 10px;
-	border-bottom: 1px solid var(--border);
+	background-color: var(--bg);
 }
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-body-wrap {
 	border-radius: 0;
@@ -4646,7 +4816,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 	border-top: 1px solid var(--border);
 	border-bottom: 1px solid var(--border);
 	border-left: 1px solid var(--border);
-	background-color: var(--theme-sidebar-bg, var(--bg));
+	background-color: var(--bg);
 	box-shadow: none;
 	overflow: hidden;
 }
@@ -4654,7 +4824,7 @@ html[data-interface-layout="knowledge"] .gui-workbench-frame .gui-right-rail:has
 :root:not([data-right-panel-docked="false"]) .gui-workbench-frame[data-split-active="true"][data-right-dock-lifted="true"] .gui-pane-right--inner:not(.gui-pane-right--inner--closed):not(.gui-pane-right--maximized) .gui-pane-col--second > .gui-pane-col-body {
 	border-radius: 0;
 	border: 0;
-	background-color: var(--theme-sidebar-bg, var(--bg));
+	background-color: var(--bg);
 	box-shadow: none;
 	overflow: hidden;
 }
@@ -8907,7 +9077,6 @@ body.gui-window-resizing .gui-theme-wallpaper-column {
  * regions against the card gaps, and the inset hairlines drew a visible
  * line between the sidebar and the header. */
 .gui-pane-side,
-.gui-pane-right--inner,
 .gui-header::before {
 	background: transparent;
 	box-shadow: none;
@@ -9159,8 +9328,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * container. The fallbacks below are the overlay geometry for the frame before
  * the first measurement. z-850 stays under the page host (900); the app's
  * dialogs/menus sit higher. */
-.gui-pane-right--maximized {
+.gui-pane-right--inner.gui-pane-right--maximized {
 	position: fixed;
+	margin: 0;
+	overflow: hidden;
 	left: var(--pane-max-left, auto);
 	top: var(--pane-max-top, 48px);
 	/* Exact column box (docs §3.3.2): the measured .gui-chat-column rect.
@@ -9175,21 +9346,14 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	 * Fallback included: an unresolvable var() would make the whole
 	 * declaration invalid and silently square the float (user: 最大化时其左侧
 	 * 圆角都没有了). */
-	border-radius: var(--radius-2xl);
+	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
 	border-left: 0;
-	/* Fully opaque floating surface: the maximized panel must never read
-	 * as semi-transparent over the chat column (user: 最大化面板后是半透明
-	 * 而非磨砂毛玻璃,背景内容重叠). !important is REQUIRED: the EOF
-	 * `.gui-pane-side, .gui-pane-right--inner, .gui-header::before {
-	 * background: transparent }` rule carries a pseudo-element that lifts
-	 * its specificity to 0,2,1 — higher than this 0,2,0 — and would
-	 * otherwise paint the maximized panel transparent. `background:` alone
-	 * is also unsafe: `var(--bg)` in the shorthand is parsed as an image,
-	 * so set background-color explicitly (the `background` line is kept for
-	 * the non-color longhands only). Painted with the surface's own colour so
-	 * the panel and the container it fills read as one card. */
-	background-color: var(--color-surface) !important;
-	background: var(--color-surface);
+	/* Match the session chat surface (`--bg`) both docked and maximized so
+	 * maximizing never shifts or flashes color. `!important` overrides
+	 * `gui-glass.css`'s `--glass-card-bg`; use the colour longhand so
+	 * `var(--bg)` is never parsed as an image in `background:`. */
+	background-color: var(--bg) !important;
+	background-image: none;
 	/* The float is painted with the surface colour so it reads as one card
 	 * with the container it fills — but that also erases the card's own
 	 * outline: over a same-coloured base the rounded left corners have no
@@ -9197,15 +9361,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	 * border restores the curve without re-introducing the transparency the
 	 * opaque paint exists to prevent. */
 	border: 1px solid var(--border);
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	border-right: 0;
+	box-shadow: none;
 	/* No transition: the box is measured from the surface, so animating it
 	 * would let the panel lag the container mid-resize. The maximize/restore
-	 * MORPH is driven by ContextPanel's FLIP (inline left/top/width/height
-	 * with its own transition), not by this class transition. The card-gutter
-	 * MARGIN override lives at the end of this file (`.gui-pane-right--
-	 * maximized { margin: 0 }`): same-specificity rules resolve by order,
-	 * and the appended gutter rule would otherwise win and push this fixed
-	 * panel 8px right/down of the measured column box. */
+	 * MORPH is driven by `panel-maximize.ts` FLIP (inline left/top/width/height
+	 * with its own transition), not by this class transition. */
 	transition: none;
 }
 
@@ -9215,13 +9376,30 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	position: fixed !important;
 	margin: 0 !important;
 	z-index: 850;
-	border-radius: var(--radius-2xl);
+	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
 	border: 1px solid var(--border);
-	background-color: var(--color-surface) !important;
-	box-shadow: 0 16px 44px oklch(0 0 0 / 42%);
+	border-right: 0;
+	background-color: var(--bg) !important;
+	box-shadow: none !important;
 	overflow: hidden !important;
 	contain: layout style paint;
-	will-change: left, top, width, height;
+}
+
+/* Keep a collapsing maximized panel pinned at its last overlay rect while
+ * clipping to the top-right anchor or sliding out (avoids snapping to top-left). */
+.gui-pane-right--collapsing-max {
+	position: fixed !important;
+	margin: 0 !important;
+	z-index: 850 !important;
+	display: flex !important;
+	visibility: visible !important;
+	overflow: hidden !important;
+	pointer-events: none !important;
+	border-radius: var(--radius-2xl) 0 0 var(--radius-2xl);
+	border: 1px solid var(--border);
+	border-right: 0;
+	background-color: var(--bg) !important;
+	box-shadow: none !important;
 }
 
 /* ── Maximized right-panel floating status capsule & expandable drawer ───
@@ -9232,7 +9410,6 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	position: fixed;
 	z-index: 860;
 	left: 0;
-	right: 0;
 	bottom: 14px;
 	display: flex;
 	justify-content: center;
@@ -9241,9 +9418,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	transform-origin: center bottom;
 	transition:
 		opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
-		transform 260ms var(--spring),
-		left 260ms var(--spring),
-		width 260ms var(--spring);
+		transform 260ms var(--spring);
 }
 
 .gui-max-capsule-host[data-state="entering"],
@@ -9284,6 +9459,12 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 		width 280ms var(--spring),
 		border-radius 240ms var(--spring),
 		box-shadow 180ms ease-out;
+}
+
+[data-platform="win32"] .gui-max-capsule,
+[data-platform="linux"] .gui-max-capsule {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 /* Integrated mode: SessionComposer's own `.gui-composer-shell` provides the
@@ -11670,9 +11851,10 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
  * gutter, same `.gui-float-card` radius/shadow tokens (REA: ChatGPT's
  * PageSurface owns a single inset + radius for every destination). */
 .gui-page-card {
-	margin: var(--gui-card-gutter);
+	margin: var(--gui-shell-inset-top) var(--gui-card-gutter) var(--gui-shell-inset-bottom) var(--gui-shell-rail-gap);
 	border-radius: var(--radius-2xl);
-	box-shadow: var(--gui-card-shadow);
+	border: 1px solid var(--border);
+	box-shadow: var(--glass-card-shadow);
 	background-color: var(--color-surface);
 	overflow: hidden;
 }
@@ -11703,13 +11885,13 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	width: calc(288px + var(--gui-card-gutter) * 2);
 }
 
-/* The maximized float IS the measured .gui-chat-column box: the card-gutter
- * margin (8px) kept applying to the fixed panel and pushed it 8px right/down
- * of the column (user 2026-09-22: 最大化后面板位置向右下偏移了一点; measured
- * left 280 vs column 272, right 1520 vs 1512). The gutter rule above carries
- * equal specificity, so this override is appended last to win. */
-.gui-pane-right--maximized {
-	margin: 0;
+.gui-pane-right--maximized > .gui-pane-inner > :is(.gui-pane-head, .gui-pane-head-row) {
+	height: var(--gui-header-h);
+	min-height: var(--gui-header-h);
+	padding: 0 calc(var(--gui-global-controls-width, 0px) + 8px) 0 10px;
+	border-bottom: 1px solid var(--border);
+	box-sizing: border-box;
+	background-color: var(--bg);
 }
 
 /* ── Session info card (collapsed right panel's stand-in) ─────────────── */

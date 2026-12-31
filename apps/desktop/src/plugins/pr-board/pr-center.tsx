@@ -17,7 +17,15 @@
  */
 
 import type { RpcClient } from "@musepi/client-core";
-import { Markdown, relTime, SearchField, t, type TranslationKey } from "@musepi/client-core";
+import {
+	getLocaleSnapshot,
+	Markdown,
+	relTime,
+	SearchField,
+	Segmented,
+	t,
+	type TranslationKey,
+} from "@musepi/client-core";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { openFileInPanel } from "@musepi/client-core/src/lib/open-file-panel";
@@ -33,20 +41,55 @@ import {
 import { useListWindow } from "@musepi/client-core/src/lib/use-list-window";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { createFileQuoteContext } from "@musepi/client-core/src/messages/display-context";
-import { Disclosure, GuiSelect, Icon, Reveal, useFloatingMenu } from "@musepi/client-ui-primitives";
+import {
+	Button,
+	Checkbox,
+	DialogFrame,
+	Disclosure,
+	FoldRegion,
+	GuiSelect,
+	HeightMorph,
+	Icon,
+	InspectorCard,
+	Reveal,
+	SplitterGrip,
+	StackedMeter,
+	useFloatingMenu,
+} from "@musepi/client-ui-primitives";
 import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
+import { dispatchSettingsChanged, onSettingsChanged } from "@musepi/client-ui-settings-form";
 import {
 	ChevronDown as ChevronDownIconData,
 	ChevronRight as ChevronRightIconData,
+	Copy as CopyIconData,
 	GitBranch as GitBranchIconData,
 	GitPullRequest as GitPullRequestIconData,
 	MessageSquarePlus as MessageSquarePlusIconData,
 	Sparkles as SparklesIconData,
 } from "lucide";
 import { MorphIcon } from "morphicons/react";
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type {
+	CSSProperties,
+	KeyboardEvent as ReactKeyboardEvent,
+	PointerEvent as ReactPointerEvent,
+	ReactNode,
+} from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FeedbackActionButton } from "../../components/FeedbackActionButton";
+import {
+	buildPrStackMap,
+	clampPrListWidth,
+	type CommentAudienceFilter,
+	computeMergeReadiness,
+	formatPrsAsMarkdown,
+	isItemUnread,
+	matchesAudience,
+	parseSavedViews,
+	parseSeenMap,
+	PR_LIST_DEFAULT_WIDTH,
+	rangeKeysBetween,
+	type SavedPrView,
+} from "./pr-board-helpers";
 
 const PR_CACHE_TTL_MS = 30 * 60_000;
 const PR_CACHE_PREFIX = "musepi-pr-swr-v1:";
@@ -141,26 +184,33 @@ function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
 }
 
 const GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+/** Real GitHub App avatar for `musepibot[bot]` (https://github.com/apps/musepibot). */
+const MUSEPI_BOT_AVATAR_URL = "https://avatars.githubusercontent.com/in/6286636?v=4";
 
-function githubAvatarUrl(login?: string): string | null {
+function githubAvatarUrl(login?: string, explicitUrl?: string | null): string | null {
+	if (explicitUrl && /^https:\/\/avatars\.githubusercontent\.com\//.test(explicitUrl)) {
+		return explicitUrl;
+	}
+	if (isMusepiBotLogin(login)) return MUSEPI_BOT_AVATAR_URL;
 	const raw = (login ?? "").trim();
 	if (!raw || raw.endsWith("[bot]") || !GITHUB_LOGIN_RE.test(raw)) return null;
 	return `https://github.com/${raw}.png?size=64`;
 }
 
-/** Real GitHub avatar with offline/error initial fallback; `musepibot[bot]` renders the MusePi brand mark. */
-function PrAvatar({ login, size = "md" }: { login?: string; size?: "sm" | "md" }): ReactNode {
+/** Real GitHub avatar (including `musepibot[bot]` GitHub App icon) with offline/error fallback. */
+function PrAvatar({
+	login,
+	avatarUrl,
+	size = "md",
+}: {
+	login?: string;
+	avatarUrl?: string | null;
+	size?: "sm" | "md";
+}): ReactNode {
 	const [failed, setFailed] = useState(false);
 	const isBot = isMusepiBotLogin(login);
-	const url = !isBot && !failed ? githubAvatarUrl(login) : null;
+	const url = !failed ? githubAvatarUrl(login, avatarUrl) : null;
 	const cls = size === "sm" ? "gui-pr-avatar gui-pr-avatar--sm" : "gui-pr-avatar";
-	if (isBot) {
-		return (
-			<span className={`${cls} gui-pr-avatar--bot`} aria-hidden="true" title="musepibot[bot]">
-				π
-			</span>
-		);
-	}
 	if (url) {
 		return (
 			<img
@@ -169,9 +219,17 @@ function PrAvatar({ login, size = "md" }: { login?: string; size?: "sm" | "md" }
 				aria-hidden="true"
 				loading="lazy"
 				referrerPolicy="no-referrer"
-				className={`${cls} gui-pr-avatar--img`}
+				title={isBot ? "musepibot[bot]" : login}
+				className={`${cls} gui-pr-avatar--img${isBot ? " gui-pr-avatar--bot-img" : ""}`}
 				onError={() => setFailed(true)}
 			/>
+		);
+	}
+	if (isBot) {
+		return (
+			<span className={`${cls} gui-pr-avatar--bot`} aria-hidden="true" title="musepibot[bot]">
+				π
+			</span>
 		);
 	}
 	return (
@@ -927,12 +985,14 @@ function PrChecksList({
 			: Array.isArray(rollup)
 				? formatElapsedDuration(rollup as Array<{ startedAt?: string; completedAt?: string }>)
 				: null;
+	const checksBodyId = useId();
 	return (
 		<div className="gui-pr-checks">
 			<button
 				type="button"
 				className="gui-pr-checks-toggle"
 				aria-expanded={open}
+				aria-controls={checksBodyId}
 				onClick={() => {
 					if (!open && checks === null) load();
 					setOpen(v => !v);
@@ -950,25 +1010,16 @@ function PrChecksList({
 						<span className="gui-pr-checks-count">
 							{t("general.prChecksSummary", { done: shownPassing + shownFailing, total: shownTotal })}
 						</span>
-						<span className="gui-pr-checks-bar" aria-hidden="true">
-							{shownPassing > 0 && (
-								<span
-									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--pass"
-									style={{ width: `${(shownPassing / shownTotal) * 100}%` }}
-								/>
-							)}
-							{shownFailing > 0 && (
-								<span
-									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--fail"
-									style={{ width: `${(shownFailing / shownTotal) * 100}%` }}
-								/>
-							)}
-							{shownPending > 0 && (
-								<span
-									className="gui-pr-checks-bar-seg gui-pr-checks-bar-seg--pending"
-									style={{ width: `${(shownPending / shownTotal) * 100}%` }}
-								/>
-							)}
+						<span className="gui-pr-checks-meter">
+							<StackedMeter
+								size="sm"
+								max={shownTotal}
+								segments={[
+									{ key: "pass", label: t("pr checks passing"), value: shownPassing, tone: "success" },
+									{ key: "fail", label: t("pr checks failing"), value: shownFailing, tone: "hot" },
+									{ key: "pending", label: t("pr checks pending"), value: shownPending, tone: "warn" },
+								]}
+							/>
 						</span>
 					</>
 				)}
@@ -979,13 +1030,34 @@ function PrChecksList({
 					<span className="gui-pr-checks-elapsed">{t("general.prChecksElapsed", { duration: elapsed })}</span>
 				)}
 			</button>
-			{open ? (
+			<FoldRegion open={open} id={checksBodyId}>
 				<div className="gui-pr-checks-body">
 					{loading && <div className="gui-pr-checks-empty">{t("pr checks loading")}</div>}
 					{!loading && error ? <div className="gui-pr-checks-empty">{error}</div> : null}
 					{!loading && !error && total === 0 ? (
 						<div className="gui-pr-checks-empty">{t("pr no checks")}</div>
 					) : null}
+					{!loading && !error && failing > 0 && (
+						<div className="gui-pr-checks-toolbar">
+							<FeedbackActionButton
+								idleLabel={t("pr checks copy failed")}
+								idleIcon={CopyIconData}
+								variant="ghost"
+								size="xs"
+								onAction={async () => {
+									const failedLines = (checks ?? [])
+										.filter(c => checkBucketClass(c.bucket) === "failure")
+										.map(c =>
+											c.link
+												? `- ${c.name ?? c.state ?? "check"}: ${c.link}`
+												: `- ${c.name ?? c.state ?? "check"}`,
+										);
+									await copyToClipboard(failedLines.join("\n"));
+									return { ok: true };
+								}}
+							/>
+						</div>
+					)}
 					{[...(checks ?? [])]
 						.sort((a, b) => bucketRank(a.bucket) - bucketRank(b.bucket))
 						.map((check, index) => {
@@ -1020,7 +1092,7 @@ function PrChecksList({
 							);
 						})}
 				</div>
-			) : null}
+			</FoldRegion>
 		</div>
 	);
 }
@@ -1111,16 +1183,19 @@ function reviewStateLabel(state: string): string {
 
 function ReviewList({
 	reviews,
+	audience = "all",
 	onAddToChat,
 }: {
 	reviews: GhReview[];
+	audience?: CommentAudienceFilter;
 	onAddToChat?: (quote: { author: string; body: string }) => void;
 }): ReactNode {
-	if (reviews.length === 0) return null;
+	const visible = reviews.filter(r => matchesAudience(r.author?.login, audience, isReviewAgentLogin));
+	if (visible.length === 0) return null;
 	return (
 		<div className="gui-pr-detail-section gui-pr-reviews">
-			<span className="gui-pr-detail-label">{t("pr reviews {count}", { count: reviews.length })}</span>
-			{reviews.map((review, index) => (
+			<span className="gui-pr-detail-label">{t("pr reviews {count}", { count: visible.length })}</span>
+			{visible.map((review, index) => (
 				<article
 					key={`${review.author?.login ?? "review"}-${review.submittedAt ?? index}`}
 					className="gui-pr-comment"
@@ -1331,16 +1406,19 @@ function ReviewCommentList({
 /** Comment list shared by the PR and issue detail panes. */
 function CommentList({
 	comments,
+	audience = "all",
 	onAddToChat,
 }: {
 	comments: GhComment[];
+	audience?: CommentAudienceFilter;
 	onAddToChat?: (quote: { author: string; body: string }) => void;
 }): ReactNode {
+	const visible = comments.filter(c => matchesAudience(c.author?.login, audience, isReviewAgentLogin));
 	return (
 		<div className="gui-pr-detail-section">
-			<span className="gui-pr-detail-label">{t("pr comments {count}", { count: comments.length })}</span>
-			{comments.length === 0 && <p className="gui-pr-comments-empty">{t("pr no comments")}</p>}
-			{comments.slice(0, 20).map((c, i) => (
+			<span className="gui-pr-detail-label">{t("pr comments {count}", { count: visible.length })}</span>
+			{visible.length === 0 && <p className="gui-pr-comments-empty">{t("pr no comments")}</p>}
+			{visible.slice(0, 20).map((c, i) => (
 				<article key={`${c.author?.login ?? "comment"}-${i}`} className="gui-pr-comment">
 					<span className="gui-pr-comment-meta">
 						<PrAvatar login={c.author?.login} size="sm" />
@@ -1491,12 +1569,87 @@ function splitCsv(raw: string): string[] {
 		.filter(s => s !== "");
 }
 
+interface SummaryModelInfo {
+	override: string;
+	roles: string[];
+	resolvedRoles: Record<string, { id: string; name?: string; provider: string } | null>;
+	models: Array<{ id: string; provider?: string; name?: string }>;
+}
+
+const SUMMARY_MODEL_SETTING_KEY = "session.summary.model";
+
+function formatShortModelRef(ref: string): string {
+	const slash = ref.indexOf("/");
+	return slash >= 0 ? ref.slice(slash + 1) : ref;
+}
+
+function resolveSummaryModelBadge(info: SummaryModelInfo | null): {
+	label: string;
+	title: string;
+	fullRef: string | null;
+} {
+	if (!info) return { label: t("pr ai summary model auto"), title: t("pr ai summary model follow"), fullRef: null };
+	const override = info.override.trim();
+	if (override.startsWith("@")) {
+		const roleId = override.slice(1);
+		const resolved = info.resolvedRoles[roleId];
+		const fullRef = resolved ? `${resolved.provider}/${resolved.id}` : null;
+		return {
+			label: resolved ? `@${roleId} · ${resolved.id}` : `@${roleId}`,
+			title: fullRef ? `${override} → ${fullRef}` : override,
+			fullRef,
+		};
+	}
+	if (override) {
+		return {
+			label: formatShortModelRef(override),
+			title: `${t("pr ai summary model custom")}: ${override}`,
+			fullRef: override,
+		};
+	}
+	const smol = info.resolvedRoles.smol;
+	if (smol) {
+		const fullRef = `${smol.provider}/${smol.id}`;
+		return {
+			label: `@smol · ${smol.id}`,
+			title: `@smol → ${fullRef} (${t("pr ai summary model follow")})`,
+			fullRef,
+		};
+	}
+	const tiny = info.resolvedRoles.tiny;
+	if (tiny) {
+		const fullRef = `${tiny.provider}/${tiny.id}`;
+		return {
+			label: `@tiny · ${tiny.id}`,
+			title: `@tiny → ${fullRef} (${t("pr ai summary model follow")})`,
+			fullRef,
+		};
+	}
+	const first = info.models[0];
+	if (first) {
+		const fullRef = first.provider ? `${first.provider}/${first.id}` : first.id;
+		return {
+			label: `${t("pr ai summary model auto")} · ${first.id}`,
+			title: `${t("pr ai summary model follow")} → ${fullRef}`,
+			fullRef,
+		};
+	}
+	return {
+		label: t("pr ai summary model unset"),
+		title: t("pr ai summary model settings"),
+		fullRef: null,
+	};
+}
+
 /**
- * Manual AI summary card (reference board's AI 摘要 slot, without its
- * spend-on-open behaviour): mounting renders only the generate button —
- * no RPC, no token. Clicking calls `github.summary` once; the result is
- * cached per repo+item stamped with the item's updatedAt, so revisiting
- * the detail is free and a stale summary never poses as current.
+ * Manual AI summary card: mounting renders the model/role pill and generate
+ * button — no summary RPC, no token. Clicking calls `github.summary` once; the
+ * result is cached per repo+item stamped with the item's updatedAt, so
+ * revisiting the detail is free and a stale summary never poses as current.
+ *
+ * The model/role pill exposes the exact `session.summary.model` → `@smol` →
+ * `@tiny` → fallback chain inline, lets users switch models/roles in place,
+ * or jump straight to the matching Settings page.
  */
 function AiSummaryCard({
 	rpc,
@@ -1524,18 +1677,134 @@ function AiSummaryCard({
 			return null;
 		}
 	});
+	const [cachedModel, setCachedModel] = useState<string | null>(() => {
+		try {
+			const raw = readStorage(storageKey);
+			if (!raw) return null;
+			const parsed = JSON.parse(raw) as { stamp?: unknown; model?: unknown };
+			return parsed.stamp === stamp && typeof parsed.model === "string" && parsed.model ? parsed.model : null;
+		} catch {
+			return null;
+		}
+	});
+	const activeLocale = getLocaleSnapshot();
+	const [cachedLocale, setCachedLocale] = useState<string | null>(() => {
+		try {
+			const raw = readStorage(storageKey);
+			if (!raw) return null;
+			const parsed = JSON.parse(raw) as { stamp?: unknown; locale?: unknown };
+			return parsed.stamp === stamp && typeof parsed.locale === "string" && parsed.locale ? parsed.locale : null;
+		} catch {
+			return null;
+		}
+	});
+	const [usedModel, setUsedModel] = useState<string | null>(null);
+	const [fallbackFrom, setFallbackFrom] = useState<string[]>([]);
+	const [triedModels, setTriedModels] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const generate = (): void => {
+	const [modelInfo, setModelInfo] = useState<SummaryModelInfo | null>(null);
+	const [pickerOpen, setPickerOpen] = useState(false);
+	const [pickerError, setPickerError] = useState<string | null>(null);
+	const [pickerAnchor, setPickerAnchor] = useState<HTMLButtonElement | null>(null);
+	const pickerMenu = useFloatingMenu(pickerOpen, setPickerOpen, {
+		className: "gui-pr-ai-model-menu",
+		align: "right",
+		anchor: pickerAnchor,
+		flipMode: "overflow",
+	});
+
+	const loadModelInfo = useCallback((): (() => void) => {
+		let alive = true;
+		void Promise.all([
+			rpc
+				.request<Record<string, unknown> | null>("settings.get", {
+					keys: [SUMMARY_MODEL_SETTING_KEY, "knownRoleIds", "resolvedRoleModels"],
+				})
+				.catch(() => null),
+			rpc.request<Array<{ id: string; provider?: string; name?: string }>>("models.listAvailable").catch(() => []),
+		]).then(([settingsRes, modelList]) => {
+			if (!alive || !settingsRes) return;
+			const rawOverride = settingsRes[SUMMARY_MODEL_SETTING_KEY];
+			const override = typeof rawOverride === "string" ? rawOverride : "";
+			const known = settingsRes.knownRoleIds;
+			const roles = Array.isArray(known) ? known.filter((r): r is string => typeof r === "string") : [];
+			const resolvedRaw = settingsRes.resolvedRoleModels;
+			const resolvedRoles =
+				resolvedRaw && typeof resolvedRaw === "object"
+					? (resolvedRaw as Record<string, { id: string; name?: string; provider: string } | null>)
+					: {};
+			setModelInfo({
+				override,
+				roles,
+				resolvedRoles,
+				models: Array.isArray(modelList) ? modelList : [],
+			});
+		});
+		return () => {
+			alive = false;
+		};
+	}, [rpc]);
+
+	useEffect(() => {
+		const cleanup = loadModelInfo();
+		const off = onSettingsChanged(({ key }) => {
+			if (key === SUMMARY_MODEL_SETTING_KEY || key === "modelRoles" || key === "cycleOrder") {
+				loadModelInfo();
+			}
+		});
+		return () => {
+			cleanup();
+			off();
+		};
+	}, [loadModelInfo]);
+
+	const selectSummaryModel = (next: string): void => {
+		setPickerError(null);
+		const prev = modelInfo;
+		if (prev) setModelInfo({ ...prev, override: next });
+		setPickerOpen(false);
+		void rpc
+			.request("settings.set", { key: SUMMARY_MODEL_SETTING_KEY, value: next })
+			.then(() => {
+				dispatchSettingsChanged(SUMMARY_MODEL_SETTING_KEY);
+				loadModelInfo();
+			})
+			.catch(err => {
+				if (prev) setModelInfo(prev);
+				setPickerError(err instanceof Error ? err.message : String(err));
+			});
+	};
+
+	const generate = (localeOverride?: string): void => {
 		if (loading) return;
+		const reqLocale = (localeOverride ?? activeLocale).trim();
 		setLoading(true);
 		setError(null);
+		setFallbackFrom([]);
+		setTriedModels([]);
 		void rpc
-			.request<{ summary?: string; error?: string }>("github.summary", ghParams(cwd, repoSlug, { kind, number }))
+			.request<{
+				summary?: string;
+				error?: string;
+				model?: string;
+				locale?: string;
+				fallbackFrom?: string[];
+				triedModels?: string[];
+			}>("github.summary", ghParams(cwd, repoSlug, { kind, number, ...(reqLocale ? { locale: reqLocale } : {}) }))
 			.then(res => {
+				if (res?.model) setUsedModel(res.model);
+				if (Array.isArray(res?.fallbackFrom)) setFallbackFrom(res.fallbackFrom);
+				if (Array.isArray(res?.triedModels)) setTriedModels(res.triedModels);
 				if (res?.summary) {
+					const storedLocale = res.locale ?? (reqLocale || null);
 					setText(res.summary);
-					writeStorage(storageKey, JSON.stringify({ stamp, text: res.summary }));
+					if (res.model) setCachedModel(res.model);
+					setCachedLocale(storedLocale);
+					writeStorage(
+						storageKey,
+						JSON.stringify({ stamp, text: res.summary, model: res.model ?? null, locale: storedLocale }),
+					);
 				} else {
 					setError(res?.error ?? t("general.requestFailed"));
 				}
@@ -1543,39 +1812,233 @@ function AiSummaryCard({
 			.catch(() => setError(t("general.requestFailed")))
 			.finally(() => setLoading(false));
 	};
-	return (
-		<section className="gui-pr-ai-summary gui-edge-glow">
-			<div className="gui-pr-ai-summary-head">
-				<Icon name="ai-generate-2" className="h-3.5 w-3.5 flex-none" />
-				<span>{t("pr ai summary")}</span>
-				{text !== null && !loading && (
-					<button
-						type="button"
-						className="gui-pr-ai-regenerate"
-						aria-label={t("pr ai summary generate")}
-						title={t("pr ai summary generate")}
-						onClick={generate}
-					>
-						<Icon name="refresh" className="h-3.5 w-3.5" />
-					</button>
-				)}
-			</div>
-			{text !== null ? (
-				<div className="gui-pr-ai-summary-body">
-					<Markdown text={text} />
-				</div>
-			) : (
-				<button type="button" className="gui-pane-action !w-auto px-2" disabled={loading} onClick={generate}>
-					{loading ? (
-						<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
-					) : (
-						<Icon name="ai-generate-2" className="h-3.5 w-3.5" />
-					)}
-					<span>{t("pr ai summary generate")}</span>
-				</button>
+
+	const badge = resolveSummaryModelBadge(modelInfo);
+	const currentOverride = modelInfo?.override.trim() ?? "";
+	const bodyState = text !== null ? "summary" : error ? "error" : loading ? "loading" : "idle";
+	const errorModelRef = usedModel ?? badge.fullRef;
+
+	const modelMenu = pickerMenu.renderMenu(
+		<div className="gui-pr-ai-model-list" role="menu" aria-label={t("pr ai summary model switch")}>
+			<button
+				type="button"
+				role="menuitemradio"
+				aria-checked={currentOverride === ""}
+				className={`gui-pr-repo-picker-item${currentOverride === "" ? " gui-pr-repo-picker-item--active" : ""}`}
+				onClick={() => selectSummaryModel("")}
+			>
+				<span className="gui-pr-repo-picker-icon" aria-hidden="true">
+					<Icon name="sparkling" className="h-3.5 w-3.5" />
+				</span>
+				<span className="gui-pr-repo-picker-label">{t("pr ai summary model follow")}</span>
+				<span className="gui-pr-repo-picker-check" aria-hidden="true">
+					{currentOverride === "" ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
+				</span>
+			</button>
+			{modelInfo && modelInfo.roles.length > 0 && (
+				<>
+					<div className="gui-pr-repo-picker-sep" role="separator" />
+					<div className="gui-pr-repo-picker-group" role="presentation">
+						{t("pr ai summary role group")}
+					</div>
+					{modelInfo.roles.map(roleId => {
+						const ref = `@${roleId}`;
+						const resolved = modelInfo.resolvedRoles[roleId];
+						const active = currentOverride === ref;
+						return (
+							<button
+								key={ref}
+								type="button"
+								role="menuitemradio"
+								aria-checked={active}
+								className={`gui-pr-repo-picker-item${active ? " gui-pr-repo-picker-item--active" : ""}`}
+								title={resolved ? `${ref} → ${resolved.provider}/${resolved.id}` : ref}
+								onClick={() => selectSummaryModel(ref)}
+							>
+								<span className="gui-pr-repo-picker-label">{ref}</span>
+								{resolved && <span className="gui-pr-ai-model-sub truncate">{resolved.id}</span>}
+								<span className="gui-pr-repo-picker-check" aria-hidden="true">
+									{active ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
+								</span>
+							</button>
+						);
+					})}
+				</>
 			)}
-			{error && <div className="gui-pr-error">{error}</div>}
-		</section>
+			{modelInfo && modelInfo.models.length > 0 && (
+				<>
+					<div className="gui-pr-repo-picker-sep" role="separator" />
+					<div className="gui-pr-repo-picker-group" role="presentation">
+						{t("pr ai summary models group")}
+					</div>
+					{modelInfo.models.map(m => {
+						const ref = m.provider ? `${m.provider}/${m.id}` : m.id;
+						const active = currentOverride === ref;
+						return (
+							<button
+								key={ref}
+								type="button"
+								role="menuitemradio"
+								aria-checked={active}
+								className={`gui-pr-repo-picker-item${active ? " gui-pr-repo-picker-item--active" : ""}`}
+								title={ref}
+								onClick={() => selectSummaryModel(ref)}
+							>
+								<span className="gui-pr-repo-picker-label">{ref}</span>
+								<span className="gui-pr-repo-picker-check" aria-hidden="true">
+									{active ? <Icon name="check" className="h-3.5 w-3.5" /> : null}
+								</span>
+							</button>
+						);
+					})}
+				</>
+			)}
+			<div className="gui-pr-repo-picker-sep" role="separator" />
+			<button
+				type="button"
+				role="menuitem"
+				className="gui-pr-repo-picker-item"
+				onClick={() => {
+					setPickerOpen(false);
+					dispatchDeepLink("app://settings/subagents");
+				}}
+			>
+				<span className="gui-pr-repo-picker-icon" aria-hidden="true">
+					<Icon name="settings-3" className="h-3.5 w-3.5" />
+				</span>
+				<span className="gui-pr-repo-picker-label">{t("pr ai summary model settings")}</span>
+				<Icon name="external-link" className="h-3 w-3 flex-none opacity-60" />
+			</button>
+			<button
+				type="button"
+				role="menuitem"
+				className="gui-pr-repo-picker-item"
+				onClick={() => {
+					setPickerOpen(false);
+					dispatchDeepLink("app://settings/model");
+				}}
+			>
+				<span className="gui-pr-repo-picker-icon" aria-hidden="true">
+					<Icon name="ai-agent" className="h-3.5 w-3.5" />
+				</span>
+				<span className="gui-pr-repo-picker-label">{t("pr ai summary role settings")}</span>
+				<Icon name="external-link" className="h-3 w-3 flex-none opacity-60" />
+			</button>
+		</div>,
+	);
+
+	return (
+		<InspectorCard
+			className="gui-pr-ai-summary"
+			icon={<Icon name="ai-generate-2" className="h-3.5 w-3.5 flex-none text-[var(--color-accent)]" />}
+			title={<span className="gui-pr-ai-summary-title">{t("pr ai summary")}</span>}
+			meta={
+				<div className="gui-pr-ai-summary-meta">
+					<button
+						ref={setPickerAnchor}
+						type="button"
+						className="gui-pr-ai-model-chip"
+						aria-label={t("pr ai summary model switch")}
+						aria-haspopup="menu"
+						aria-expanded={pickerOpen}
+						title={`${badge.title} — ${t("pr ai summary model switch")}`}
+						onClick={() => setPickerOpen(v => !v)}
+					>
+						<span className="truncate">{badge.label}</span>
+						<Icon name="arrow-down-s" className="h-3 w-3 flex-none opacity-70" />
+					</button>
+					{text !== null && !loading && (
+						<Button
+							variant="ghost"
+							size="icon"
+							className="gui-pr-ai-regenerate"
+							aria-label={t("pr ai summary regenerate")}
+							title={t("pr ai summary regenerate")}
+							onClick={() => generate()}
+						>
+							<Icon name="refresh" className="h-3.5 w-3.5" />
+						</Button>
+					)}
+				</div>
+			}
+		>
+			<HeightMorph morphKey={`${bodyState}:${error ?? ""}:${text?.length ?? 0}`}>
+				{text !== null ? (
+					<div className="gui-pr-ai-summary-body">
+						<Markdown text={text} />
+						{fallbackFrom.length > 0 && usedModel && (
+							<div className="gui-pr-ai-cached-model">
+								<span>
+									{t("pr ai summary fallback used", {
+										model: formatShortModelRef(usedModel),
+										from: fallbackFrom.map(formatShortModelRef).join(" → "),
+									})}
+								</span>
+							</div>
+						)}
+						{fallbackFrom.length === 0 && cachedModel && badge.fullRef && cachedModel !== badge.fullRef && (
+							<div className="gui-pr-ai-cached-model">
+								<span>{t("pr ai summary model changed", { model: formatShortModelRef(cachedModel) })}</span>
+							</div>
+						)}
+						{cachedLocale !== null &&
+							activeLocale &&
+							cachedLocale.toLowerCase() !== activeLocale.toLowerCase() &&
+							!loading && (
+								<div className="gui-pr-ai-cached-model">
+									<Button variant="ghost" size="xs" onClick={() => generate(activeLocale)}>
+										{t("pr ai summary translate")}
+									</Button>
+								</div>
+							)}
+					</div>
+				) : (
+					<div className="gui-pr-ai-summary-idle">
+						<Button
+							variant="secondary"
+							size="sm"
+							disabled={loading}
+							aria-label={t("pr ai summary generate")}
+							leadingIcon={
+								loading ? (
+									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+								) : (
+									<Icon name="ai-generate-2" className="h-3.5 w-3.5" />
+								)
+							}
+							onClick={() => generate()}
+						>
+							{loading ? t("settings.loading") : t("pr ai summary action")}
+						</Button>
+						{error && (
+							<Button variant="ghost" size="xs" onClick={() => setPickerOpen(true)}>
+								{t("pr ai summary model switch")}
+							</Button>
+						)}
+					</div>
+				)}
+				{error && (
+					<div className="gui-pr-error gui-pr-ai-error">
+						{triedModels.length > 1 ? (
+							<div className="gui-pr-ai-error-model">
+								{t("pr ai summary tried models", {
+									models: triedModels.map(formatShortModelRef).join(" → "),
+								})}
+							</div>
+						) : (
+							errorModelRef && (
+								<div className="gui-pr-ai-error-model">
+									{t("pr ai summary failed with model", { model: errorModelRef })}
+								</div>
+							)
+						)}
+						<div>{error}</div>
+					</div>
+				)}
+				{pickerError && <div className="gui-pr-error">{pickerError}</div>}
+			</HeightMorph>
+			{modelMenu}
+		</InspectorCard>
 	);
 }
 
@@ -1692,6 +2155,44 @@ function ReviewChatDock({
 	);
 }
 
+/** Reusable liquid-glass confirmation modal for irreversible/state-changing PR/Issue actions. */
+function PrActionConfirmDialog({
+	open,
+	title,
+	description,
+	confirmLabel,
+	destructive = false,
+	busy = false,
+	onConfirm,
+	onClose,
+}: {
+	open: boolean;
+	title: string;
+	description: string;
+	confirmLabel: string;
+	destructive?: boolean;
+	busy?: boolean;
+	onConfirm(): void;
+	onClose(): void;
+}): ReactNode {
+	return (
+		<DialogFrame open={open} label={title} onClose={onClose} className="gui-pr-confirm-dialog">
+			<div className="gui-pr-confirm-body">
+				<h3 className="gui-pr-confirm-title">{title}</h3>
+				<p className="gui-pr-confirm-desc">{description}</p>
+				<div className="gui-pr-confirm-actions">
+					<Button variant="ghost" size="sm" disabled={busy} onClick={onClose}>
+						{t("pr save view cancel")}
+					</Button>
+					<Button variant={destructive ? "danger" : "primary"} size="sm" disabled={busy} onClick={onConfirm}>
+						{confirmLabel}
+					</Button>
+				</div>
+			</div>
+		</DialogFrame>
+	);
+}
+
 /** PR detail preview: fetched per selected list row; hosts the actions the
  *  list doesn't have — merge (method picker + two-step confirm), close/reopen,
  *  label/reviewer adds. `onChanged` refreshes the parent list after a mutation. */
@@ -1715,7 +2216,7 @@ function PrDetail({
 	});
 	const [error, setError] = useState<string | null>(null);
 	const [method, setMethod] = useState<"merge" | "squash" | "rebase">("squash");
-	const [confirming, setConfirming] = useState(false);
+	const [confirmAction, setConfirmAction] = useState<"merge" | "close" | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [labelInput, setLabelInput] = useState("");
@@ -1723,6 +2224,7 @@ function PrDetail({
 	const [collapseTestFiles, setCollapseTestFiles] = useState(true);
 	const [dockOpen, setDockOpen] = useState(false);
 	const [dockQuotes, setDockQuotes] = useState<Array<{ author: string; body: string; path?: string }>>([]);
+	const [audience, setAudience] = useState<CommentAudienceFilter>("all");
 	const requestSeq = useRef(0);
 	const mounted = useRef(true);
 	useEffect(() => {
@@ -1787,7 +2289,7 @@ function PrDetail({
 				}
 			} finally {
 				setBusy(false);
-				setConfirming(false);
+				setConfirmAction(null);
 			}
 		},
 		[busy, onChanged, load],
@@ -1899,6 +2401,14 @@ function PrDetail({
 			: detail.state === "CLOSED"
 				? t("state closed")
 				: t("state open");
+	const readiness = computeMergeReadiness(detail);
+	const hasBotActivity =
+		(detail.reviews ?? []).some(r => isReviewAgentLogin(r.author?.login)) ||
+		detail.comments.some(c => isReviewAgentLogin(c.author?.login));
+	const hasHumanActivity =
+		(detail.reviews ?? []).some(r => !isReviewAgentLogin(r.author?.login)) ||
+		detail.comments.some(c => !isReviewAgentLogin(c.author?.login));
+	const showAudienceFilter = hasBotActivity && hasHumanActivity;
 	const createdMs = detail.createdAt ? Date.parse(detail.createdAt) : Number.NaN;
 	return (
 		<div className="gui-pr-detail">
@@ -1908,6 +2418,12 @@ function PrDetail({
 				</div>
 				<div className="gui-pr-detail-byline">
 					<span className={`gui-changes-badge gui-pr-badge--${prVisualState(detail)}`}>{statusText}</span>
+					{detail.state === "OPEN" && !detail.isDraft && (
+						<span className={`gui-pr-readiness gui-pr-readiness--${readiness.tone}`}>
+							{t(readiness.labelKey)}
+						</span>
+					)}
+					<PrAvatar login={detail.author?.login} size="sm" />
 					<strong>{detail.author?.login}</strong>
 					{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 				</div>
@@ -1968,27 +2484,14 @@ function PrDetail({
 								type="button"
 								className="gui-pane-action !w-auto px-2"
 								disabled={busy}
-								onClick={() => {
-									if (!confirming) {
-										setConfirming(true);
-										return;
-									}
-									void act(() =>
-										rpc
-											.request<{ ok?: boolean; error?: string }>(
-												"github.prMerge",
-												ghParams(cwd, repoSlug, { number, method }),
-											)
-											.catch(() => null),
-									);
-								}}
+								onClick={() => setConfirmAction("merge")}
 							>
 								{busy ? (
 									<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
 								) : (
 									<Icon name="git-pull-request" className="h-3.5 w-3.5" />
 								)}
-								<span>{confirming ? t("pr merge confirm", { number: detail.number }) : t("pr merge")}</span>
+								<span>{t("pr merge")}</span>
 							</button>
 						</span>
 					)}
@@ -2000,16 +2503,20 @@ function PrDetail({
 							type="button"
 							className="gui-pane-action !w-auto px-2"
 							disabled={busy}
-							onClick={() =>
+							onClick={() => {
+								if (open) {
+									setConfirmAction("close");
+									return;
+								}
 								void act(() =>
 									rpc
 										.request<{ ok?: boolean; error?: string }>(
 											"github.prState",
-											ghParams(cwd, repoSlug, { number, state: open ? "closed" : "open" }),
+											ghParams(cwd, repoSlug, { number, state: "open" }),
 										)
 										.catch(() => null),
-								)
-							}
+								);
+							}}
 						>
 							<span>{open ? t("pr close") : t("pr reopen")}</span>
 						</button>
@@ -2022,17 +2529,60 @@ function PrDetail({
 						<Icon name="external-link" className="h-3.5 w-3.5" />
 						<span>{t("open in browser")}</span>
 					</button>
-					<button
-						type="button"
-						className="gui-pane-action !w-auto px-2"
-						onClick={() => void copyToClipboard(detail.url)}
-					>
-						<Icon name="clipboard" className="h-3.5 w-3.5" />
-						<span>{t("copy link")}</span>
-					</button>
+					<FeedbackActionButton
+						idleLabel={t("copy link")}
+						idleIcon={CopyIconData}
+						variant="secondary"
+						size="sm"
+						onAction={async () => {
+							await copyToClipboard(detail.url);
+							return { ok: true };
+						}}
+					/>
 				</div>
 				{actionError && <div className="gui-pr-error">{actionError}</div>}
 			</div>
+			<PrActionConfirmDialog
+				open={confirmAction !== null}
+				title={
+					confirmAction === "merge"
+						? t("pr confirm merge title", { number: detail.number })
+						: t("pr confirm close title", { number: detail.number })
+				}
+				description={
+					confirmAction === "merge"
+						? t("pr confirm merge desc", {
+								title: detail.title,
+								method: methodOptions.find(o => o.value === method)?.label ?? method,
+							})
+						: t("pr confirm close desc", { title: detail.title })
+				}
+				confirmLabel={confirmAction === "merge" ? t("pr confirm merge action") : t("pr confirm close action")}
+				destructive={confirmAction === "close"}
+				busy={busy}
+				onClose={() => setConfirmAction(null)}
+				onConfirm={() => {
+					if (confirmAction === "merge") {
+						void act(() =>
+							rpc
+								.request<{ ok?: boolean; error?: string }>(
+									"github.prMerge",
+									ghParams(cwd, repoSlug, { number, method }),
+								)
+								.catch(() => null),
+						);
+					} else {
+						void act(() =>
+							rpc
+								.request<{ ok?: boolean; error?: string }>(
+									"github.prState",
+									ghParams(cwd, repoSlug, { number, state: "closed" }),
+								)
+								.catch(() => null),
+						);
+					}
+				}}
+			/>
 			<div className="gui-pr-detail-grid">
 				<div className="gui-pr-detail-main">
 					<AiSummaryCard
@@ -2060,7 +2610,21 @@ function PrDetail({
 							<Markdown text={stripHtmlComments(detail.body?.trim() || t("pr no description"))} allowHtml />
 						</div>
 					</section>
-					<ReviewList reviews={detail.reviews ?? []} onAddToChat={addToChat} />
+					{showAudienceFilter && (
+						<div className="gui-pr-audience-bar">
+							<Segmented
+								ariaLabel={t("pr comments filter all")}
+								value={audience}
+								onChange={next => setAudience(next as CommentAudienceFilter)}
+								options={[
+									{ value: "all", label: t("pr comments filter all") },
+									{ value: "human", label: t("pr comments filter human") },
+									{ value: "bot", label: t("pr comments filter bot") },
+								]}
+							/>
+						</div>
+					)}
+					<ReviewList reviews={detail.reviews ?? []} audience={audience} onAddToChat={addToChat} />
 					<ReviewCommentList
 						number={detail.number}
 						comments={detail.reviewComments ?? []}
@@ -2068,7 +2632,7 @@ function PrDetail({
 						collapseTestFiles={collapseTestFiles}
 						onAddToChat={addToChat}
 					/>
-					<CommentList comments={detail.comments} onAddToChat={addToChat} />
+					<CommentList comments={detail.comments} audience={audience} onAddToChat={addToChat} />
 					{open && !detail.isDraft && (
 						<ReviewComposer busy={busy} onSubmit={postReview} storageKey={repoKey(cwd, `pr-review-${number}`)} />
 					)}
@@ -2124,6 +2688,7 @@ function PrDetail({
 								idleLabel={t("general.prReviewAssignBot")}
 								successLabel={t("general.prReviewAssigned")}
 								idleIcon={SparklesIconData}
+								idleNode={<PrAvatar login="musepibot[bot]" size="sm" />}
 								className="gui-btn gui-edge-glow flex w-full items-center justify-start gap-1.5 px-2.5 text-[12px]"
 								onAction={async () => {
 									const hasLocalCheckout = Boolean(cwd && cwd !== ALL_REPOS_SELECTION && cwd !== repoSlug);
@@ -2469,21 +3034,19 @@ function PrCreateForm({
 					ariaLabel={t("pr base branch")}
 					options={branches.map(b => ({ value: b, label: b }))}
 				/>
-				<label className="gui-pr-draft">
-					<input
-						type="checkbox"
-						checked={draft}
-						onChange={e => {
-							setDraft(e.target.checked);
-							try {
-								localStorage.setItem(CREATE_AS_DRAFT_KEY, e.target.checked ? "1" : "0");
-							} catch {
-								// convenience only
-							}
-						}}
-					/>
-					{t("create as draft")}
-				</label>
+				<Checkbox
+					className="gui-pr-draft"
+					checked={draft}
+					label={t("create as draft")}
+					onChange={next => {
+						setDraft(next);
+						try {
+							localStorage.setItem(CREATE_AS_DRAFT_KEY, next ? "1" : "0");
+						} catch {
+							// convenience only
+						}
+					}}
+				/>
 			</div>
 			<textarea
 				className="gui-input gui-pr-body w-full"
@@ -2494,19 +3057,21 @@ function PrCreateForm({
 				rows={4}
 			/>
 			{error && <div className="gui-pr-error">{error}</div>}
-			<button
-				type="button"
-				className="gui-pane-action !w-auto px-3"
+			<Button
+				variant="primary"
+				size="sm"
 				disabled={busy || !title.trim()}
+				leadingIcon={
+					busy ? (
+						<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
+					) : (
+						<Icon name="git-pull-request" className="h-3.5 w-3.5" />
+					)
+				}
 				onClick={() => void create()}
 			>
-				{busy ? (
-					<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
-				) : (
-					<Icon name="git-pull-request" className="h-3.5 w-3.5" />
-				)}
-				<span>{t("push and create")}</span>
-			</button>
+				{t("push and create")}
+			</Button>
 		</div>
 	);
 }
@@ -2643,7 +3208,10 @@ function PrWorkspace({
 	scopeTree,
 	notice,
 	list,
+	listOverlay,
 	detail,
+	listWidth,
+	onListWidthChange,
 }: {
 	narrow: boolean;
 	itemLabel: string;
@@ -2653,11 +3221,42 @@ function PrWorkspace({
 	scopeTree?: ReactNode;
 	notice?: ReactNode;
 	list: ReactNode;
+	/** Floating overlay anchored to the list column without shifting rows. */
+	listOverlay?: ReactNode;
 	detail: ReactNode;
+	/** Persisted list column width on wide layouts (px). */
+	listWidth?: number;
+	onListWidthChange?: (next: number) => void;
 }): ReactNode {
 	const [listOpen, setListOpen] = useState(false);
 	const listButtonRef = useRef<HTMLButtonElement | null>(null);
+	const [resizing, setResizing] = useState(false);
 	useEffect(() => setListOpen(false), [narrow]);
+	const startResize = (event: ReactPointerEvent<HTMLDivElement>): void => {
+		if (!onListWidthChange || listWidth === undefined) return;
+		event.preventDefault();
+		const startX = event.clientX;
+		const startWidth = listWidth;
+		setResizing(true);
+		const onMove = (moveEvent: PointerEvent): void => {
+			onListWidthChange(clampPrListWidth(startWidth + (moveEvent.clientX - startX)));
+		};
+		const onUp = (): void => {
+			setResizing(false);
+			window.removeEventListener("pointermove", onMove);
+			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onUp);
+		};
+		window.addEventListener("pointermove", onMove);
+		window.addEventListener("pointerup", onUp);
+		window.addEventListener("pointercancel", onUp);
+	};
+	const workspaceStyle =
+		!narrow && listWidth !== undefined && scopeTree
+			? ({
+					gridTemplateColumns: `208px ${listWidth}px 10px minmax(0, 1fr)`,
+				} as CSSProperties)
+			: undefined;
 	return (
 		<>
 			{/* The filter row exists only for the narrow list toggle now —
@@ -2681,10 +3280,29 @@ function PrWorkspace({
 			)}
 			{notice}
 			<div
-				className={`gui-pr-workspace${narrow ? " gui-pr-workspace--narrow" : ""}${scopeTree ? " gui-pr-workspace--scope" : ""}`}
+				className={`gui-pr-workspace${narrow ? " gui-pr-workspace--narrow" : ""}${scopeTree ? " gui-pr-workspace--scope" : ""}${!narrow && listWidth !== undefined && scopeTree ? " gui-pr-workspace--resizable" : ""}`}
+				style={workspaceStyle}
 			>
 				{!narrow && scopeTree ? <FadeScroll className="gui-pr-scope-tree">{scopeTree}</FadeScroll> : null}
-				{!narrow && <FadeScroll className="gui-pr-list">{list}</FadeScroll>}
+				{!narrow && (
+					<div className="gui-pr-list-shell">
+						<FadeScroll className="gui-pr-list">{list}</FadeScroll>
+						{listOverlay}
+					</div>
+				)}
+				{!narrow && scopeTree && onListWidthChange ? (
+					<div
+						className="gui-pr-resize-band"
+						role="separator"
+						aria-orientation="vertical"
+						aria-label={t("pr resize list")}
+						data-resizing={resizing ? "true" : undefined}
+						onPointerDown={startResize}
+						onDoubleClick={() => onListWidthChange(PR_LIST_DEFAULT_WIDTH)}
+					>
+						<SplitterGrip orientation="vertical" />
+					</div>
+				) : null}
 				<FadeScroll className="gui-pr-detail-pane">{detail}</FadeScroll>
 				{narrow && (
 					<MenuPopup
@@ -3005,6 +3623,45 @@ function PrPane({
 	 *  saw. */
 	const [selected, setSelected] = useState<Set<string>>(() => new Set());
 	const [bulkBusy, setBulkBusy] = useState(false);
+	const [bulkConfirm, setBulkConfirm] = useState<"closed" | "open" | null>(null);
+	const [bulkLabelOpen, setBulkLabelOpen] = useState(false);
+	const [bulkLabelAnchor, setBulkLabelAnchor] = useState<HTMLButtonElement | null>(null);
+	const [bulkAddLabels, setBulkAddLabels] = useState("");
+	const [bulkRemoveLabels, setBulkRemoveLabels] = useState("");
+	const [bulkReviewerOpen, setBulkReviewerOpen] = useState(false);
+	const [bulkReviewerAnchor, setBulkReviewerAnchor] = useState<HTMLButtonElement | null>(null);
+	const [bulkAddReviewers, setBulkAddReviewers] = useState("");
+	const lastCheckedKeyRef = useRef<string | null>(null);
+	const [seenMap, setSeenMap] = useState<Record<string, string>>(() =>
+		parseSeenMap(readStorage(repoKey(cwd, "pr-seen"))),
+	);
+	const [savedViews, setSavedViews] = useState<SavedPrView[]>(() =>
+		parseSavedViews(readStorage(repoKey(cwd, "pr-views"))),
+	);
+	const [saveViewOpen, setSaveViewOpen] = useState(false);
+	const [saveViewName, setSaveViewName] = useState("");
+	const [listWidth, setListWidth] = useState<number>(() =>
+		clampPrListWidth(Number(readStorage("musepi-gui-prcenter-list-w") ?? PR_LIST_DEFAULT_WIDTH)),
+	);
+	const handleListWidthChange = useCallback((next: number): void => {
+		const clamped = clampPrListWidth(next);
+		setListWidth(clamped);
+		writeStorage("musepi-gui-prcenter-list-w", String(clamped));
+	}, []);
+	const bulkLabelMenu = useFloatingMenu(bulkLabelOpen, setBulkLabelOpen, {
+		className: "gui-pr-bulk-popover",
+		align: "left",
+		side: "top",
+		anchor: bulkLabelAnchor,
+		flipMode: "overflow",
+	});
+	const bulkReviewerMenu = useFloatingMenu(bulkReviewerOpen, setBulkReviewerOpen, {
+		className: "gui-pr-bulk-popover",
+		align: "left",
+		side: "top",
+		anchor: bulkReviewerAnchor,
+		flipMode: "overflow",
+	});
 	// 搜索词过滤（编号/标题）；链接形态不改列表，交给「打开链接」行。
 	// The label chip narrows on top of the scope, then the reader's sort
 	// orders what remains — filter first, order last, so "selected" and
@@ -3020,6 +3677,7 @@ function PrPane({
 	// repos in the aggregate, so neither the detail pick nor the bulk set can
 	// key on the bare number there.
 	const keyOf = (item: GhPr): string => `${item.repoSlug ?? repoSlug ?? cwd}#${item.number}`;
+	const stackMap = buildPrStackMap(data?.prs ?? [], keyOf);
 	// Selection memory, derived (not an effect): current pick wins, then
 	// this repo's persisted pick, then the current branch's PR, then the
 	// first visible row. The pool is the FILTERED list — the old effect
@@ -3035,47 +3693,405 @@ function PrPane({
 		null;
 	const activeKey = activeItem ? keyOf(activeItem) : null;
 	const activePr = activeItem?.number ?? null;
+	const markSeen = useCallback(
+		(item: GhPr): void => {
+			const stamp = item.updatedAt ?? item.createdAt;
+			if (!stamp) return;
+			const key = `${item.repoSlug ?? repoSlug ?? cwd}#${item.number}`;
+			setSeenMap(prev => {
+				if (prev[key] === stamp) return prev;
+				const next = { ...prev, [key]: stamp };
+				writeStorage(repoKey(cwd, "pr-seen"), JSON.stringify(next));
+				return next;
+			});
+		},
+		[cwd, repoSlug],
+	);
 	const pickPr = (item: GhPr): void => {
 		const key = keyOf(item);
 		setSelectedKey(key);
 		writeStorage(repoKey(cwd, "pr-selected"), key);
+		markSeen(item);
+	};
+	const jumpToPrKey = (targetKey: string): void => {
+		const target = (data?.prs ?? []).find(item => keyOf(item) === targetKey);
+		if (!target) return;
+		if (!filteredPrs.some(item => keyOf(item) === targetKey)) {
+			setScope("all");
+			pickLabel(null);
+			onQueryChange("");
+		}
+		pickPr(target);
 	};
 	const linkQuery = isLinkQuery(query);
 	const allPrs = data?.prs ?? [];
+	const unreadCount = filteredPrs.filter(item =>
+		isItemUnread(seenMap, keyOf(item), item.updatedAt ?? item.createdAt),
+	).length;
+	const markAllRead = (): void => {
+		const next = { ...seenMap };
+		for (const item of filteredPrs) {
+			const stamp = item.updatedAt ?? item.createdAt;
+			if (stamp) next[keyOf(item)] = stamp;
+		}
+		setSeenMap(next);
+		writeStorage(repoKey(cwd, "pr-seen"), JSON.stringify(next));
+	};
+	const saveCurrentView = (): void => {
+		const name = saveViewName.trim();
+		if (!name) return;
+		const nextView: SavedPrView = {
+			id: `v-${Date.now()}`,
+			name,
+			scope,
+			sort,
+			labelFilter,
+			query,
+		};
+		const next = [...savedViews, nextView];
+		setSavedViews(next);
+		writeStorage(repoKey(cwd, "pr-views"), JSON.stringify(next));
+		setSaveViewName("");
+		setSaveViewOpen(false);
+	};
+	const applySavedView = (view: SavedPrView): void => {
+		setScope(view.scope as PrScope);
+		setSort(view.sort);
+		pickLabel(view.labelFilter);
+		onQueryChange(view.query);
+	};
+	const deleteSavedView = (id: string): void => {
+		const next = savedViews.filter(v => v.id !== id);
+		setSavedViews(next);
+		writeStorage(repoKey(cwd, "pr-views"), JSON.stringify(next));
+	};
 	const selectedVisible = filteredPrs.filter(p2 => selected.has(keyOf(p2)));
-	const toggleSelected = (key: string): void => {
+	const toggleSelected = (key: string, shiftKey = false): void => {
 		setSelected(current => {
 			const next = new Set(current);
-			if (next.has(key)) next.delete(key);
-			else next.add(key);
+			if (shiftKey && lastCheckedKeyRef.current) {
+				const keys = rangeKeysBetween(filteredPrs, keyOf, lastCheckedKeyRef.current, key);
+				for (const k of keys) next.add(k);
+			} else if (next.has(key)) {
+				next.delete(key);
+			} else {
+				next.add(key);
+			}
+			return next;
+		});
+		lastCheckedKeyRef.current = key;
+	};
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent): void => {
+			if (event.metaKey || event.ctrlKey || event.altKey) return;
+			const target = event.target as HTMLElement | null;
+			const tag = target?.tagName?.toLowerCase();
+			if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+			if (event.key === "Escape" && selected.size > 0 && !bulkLabelOpen && !bulkReviewerOpen) {
+				setSelected(new Set());
+				return;
+			}
+			if (event.key === "r") {
+				refresh();
+				return;
+			}
+			if (event.key === "x" && activeKey) {
+				event.preventDefault();
+				toggleSelected(activeKey, event.shiftKey);
+				return;
+			}
+			if (event.key === "j" || event.key === "ArrowDown" || event.key === "k" || event.key === "ArrowUp") {
+				if (filteredPrs.length === 0) return;
+				const idx = activeKey ? filteredPrs.findIndex(item => keyOf(item) === activeKey) : -1;
+				const delta = event.key === "j" || event.key === "ArrowDown" ? 1 : -1;
+				const nextIdx = Math.max(0, Math.min(filteredPrs.length - 1, idx < 0 ? 0 : idx + delta));
+				const nextItem = filteredPrs[nextIdx];
+				if (nextItem) {
+					event.preventDefault();
+					pickPr(nextItem);
+				}
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	});
+	/** Bulk state updates apply optimistically so the UI responds instantly;
+	 *  only failed rows roll back to their prior state while successful rows
+	 *  stay updated. */
+	const closeableSelected = selectedVisible.filter(p2 => p2.state === "OPEN");
+	const reopenableSelected = selectedVisible.filter(p2 => p2.state === "CLOSED");
+	const mergedSelectedCount = selectedVisible.filter(p2 => p2.state === "MERGED").length;
+	const isMixedSelection = selectedVisible.length > 0 && closeableSelected.length !== selectedVisible.length;
+	const breakdownParts: string[] = [];
+	if (isMixedSelection) {
+		if (closeableSelected.length > 0) {
+			breakdownParts.push(t("pr bulk open count", { count: closeableSelected.length }));
+		}
+		if (reopenableSelected.length > 0) {
+			breakdownParts.push(t("pr bulk closed count", { count: reopenableSelected.length }));
+		}
+		if (mergedSelectedCount > 0) {
+			breakdownParts.push(t("pr bulk merged count", { count: mergedSelectedCount }));
+		}
+	}
+	const allVisibleSelected = filteredPrs.length > 0 && filteredPrs.every(p2 => selected.has(keyOf(p2)));
+	const selectAllVisible = (): void => {
+		setSelected(current => {
+			const next = new Set(current);
+			for (const p2 of filteredPrs) next.add(keyOf(p2));
 			return next;
 		});
 	};
-	/** Bulk close runs one `pr close` per PR: gh has no batch verb, and a partial
-	 *  failure must leave the successful ones closed rather than reporting the
-	 *  whole move as failed. Only OPEN rows are targeted — closing an already
-	 *  merged/closed PR can only fail, and in a mixed selection the action
-	 *  must not report the untouched rows as failures. */
-	const closeableSelected = selectedVisible.filter(p2 => p2.state === "OPEN");
-	const closeSelected = async (): Promise<void> => {
-		if (bulkBusy || closeableSelected.length === 0) return;
+	const runBulkState = async (items: GhPr[], state: "closed" | "open"): Promise<void> => {
+		if (bulkBusy || items.length === 0) return;
 		setBulkBusy(true);
+		const targetState = state === "open" ? "OPEN" : "CLOSED";
+		const prevStateByKey = new Map(items.map(item => [keyOf(item), item.state]));
+		setData(prev =>
+			prev
+				? {
+						...prev,
+						prs: prev.prs.map(row => (prevStateByKey.has(keyOf(row)) ? { ...row, state: targetState } : row)),
+					}
+				: prev,
+		);
 		const results = await Promise.all(
-			closeableSelected.map(item =>
-				rpc
+			items.map(async item => {
+				const res = await rpc
 					.request<{ ok?: boolean; error?: string }>(
 						"github.prState",
-						ghParams(cwd, item.repoSlug ?? repoSlug, { number: item.number, state: "closed" }),
+						ghParams(cwd, item.repoSlug ?? repoSlug, { number: item.number, state }),
+					)
+					.catch(() => ({ error: "request failed" }));
+				return { key: keyOf(item), error: res.error };
+			}),
+		);
+		const failedKeys = new Set(results.filter(r => r.error !== undefined).map(r => r.key));
+		if (failedKeys.size > 0) {
+			setData(prev =>
+				prev
+					? {
+							...prev,
+							prs: prev.prs.map(row =>
+								failedKeys.has(keyOf(row))
+									? { ...row, state: prevStateByKey.get(keyOf(row)) ?? row.state }
+									: row,
+							),
+						}
+					: prev,
+			);
+			setError(t("pr bulk partial failure", { failed: failedKeys.size, total: results.length }));
+		}
+		setBulkBusy(false);
+		setSelected(new Set());
+		refresh();
+	};
+	const runBulkEdit = async (patch: {
+		addLabels?: string[];
+		removeLabels?: string[];
+		addReviewers?: string[];
+	}): Promise<void> => {
+		const target = selectedVisible.filter(item => item.state === "OPEN");
+		if (bulkBusy || target.length === 0) return;
+		setBulkBusy(true);
+		const results = await Promise.all(
+			target.map(item =>
+				rpc
+					.request<{ ok?: boolean; error?: string }>(
+						"github.prEdit",
+						ghParams(cwd, item.repoSlug ?? repoSlug, { number: item.number, ...patch }),
 					)
 					.catch(() => ({ error: "request failed" })),
 			),
 		);
-		const failed = results.filter(result => result.error !== undefined).length;
+		const failed = results.filter(r => r.error !== undefined).length;
 		setBulkBusy(false);
-		setSelected(new Set());
+		setBulkLabelOpen(false);
+		setBulkReviewerOpen(false);
+		setBulkAddLabels("");
+		setBulkRemoveLabels("");
+		setBulkAddReviewers("");
 		refresh();
 		if (failed > 0) setError(t("pr bulk partial failure", { failed, total: results.length }));
 	};
+	const bulkLabelPopover = bulkLabelMenu.renderMenu(
+		<form
+			className="gui-pr-bulk-form"
+			onSubmit={e => {
+				e.preventDefault();
+				const addLabels = splitCsv(bulkAddLabels);
+				const removeLabels = splitCsv(bulkRemoveLabels);
+				if (addLabels.length + removeLabels.length === 0) return;
+				void runBulkEdit({ addLabels, removeLabels });
+			}}
+		>
+			<input
+				className="gui-pr-add-input"
+				value={bulkAddLabels}
+				onChange={e => setBulkAddLabels(e.target.value)}
+				placeholder={t("pr bulk add labels placeholder")}
+				aria-label={t("pr bulk add labels placeholder")}
+			/>
+			<input
+				className="gui-pr-add-input"
+				value={bulkRemoveLabels}
+				onChange={e => setBulkRemoveLabels(e.target.value)}
+				placeholder={t("pr bulk remove labels placeholder")}
+				aria-label={t("pr bulk remove labels placeholder")}
+			/>
+			<Button type="submit" variant="primary" size="xs" disabled={bulkBusy}>
+				{t("pr bulk apply")}
+			</Button>
+		</form>,
+	);
+	const bulkReviewerPopover = bulkReviewerMenu.renderMenu(
+		<form
+			className="gui-pr-bulk-form"
+			onSubmit={e => {
+				e.preventDefault();
+				const addReviewers = splitCsv(bulkAddReviewers);
+				if (addReviewers.length === 0) return;
+				void runBulkEdit({ addReviewers });
+			}}
+		>
+			<input
+				className="gui-pr-add-input"
+				value={bulkAddReviewers}
+				onChange={e => setBulkAddReviewers(e.target.value)}
+				placeholder={t("pr bulk add reviewers placeholder")}
+				aria-label={t("pr bulk add reviewers placeholder")}
+			/>
+			<Button type="submit" variant="primary" size="xs" disabled={bulkBusy}>
+				{t("pr bulk apply")}
+			</Button>
+		</form>,
+	);
+	const bulkDock = (
+		<div
+			className={`gui-pr-bulk-wrap${selectedVisible.length > 0 ? " gui-pr-bulk-wrap--open" : ""}`}
+			aria-hidden={selectedVisible.length === 0}
+			inert={selectedVisible.length === 0}
+		>
+			<div className="gui-pr-bulk gui-liquid-glass gui-pane-thick" role="group" aria-label={t("pr bulk actions")}>
+				<div className="gui-pr-bulk-head">
+					<span className="gui-pr-bulk-count">
+						<span>{t("pr bulk selected", { count: selectedVisible.length })}</span>
+						{breakdownParts.length > 0 && (
+							<span className="gui-pr-bulk-breakdown"> · {breakdownParts.join(" · ")}</span>
+						)}
+					</span>
+					<div className="gui-pr-bulk-head-actions">
+						{!allVisibleSelected && filteredPrs.length > 1 && (
+							<Button variant="ghost" size="xs" onClick={selectAllVisible}>
+								{t("pr bulk select all")}
+							</Button>
+						)}
+						<Button variant="ghost" size="xs" onClick={() => setSelected(new Set())}>
+							{t("pr bulk clear")}
+						</Button>
+					</div>
+				</div>
+				<div className="gui-pr-bulk-actions">
+					{closeableSelected.length > 0 && (
+						<>
+							<Button
+								ref={setBulkLabelAnchor}
+								variant="ghost"
+								size="xs"
+								disabled={bulkBusy}
+								aria-expanded={bulkLabelOpen}
+								onClick={() => setBulkLabelOpen(v => !v)}
+							>
+								{t("pr bulk labels")}
+							</Button>
+							<Button
+								ref={setBulkReviewerAnchor}
+								variant="ghost"
+								size="xs"
+								disabled={bulkBusy}
+								aria-expanded={bulkReviewerOpen}
+								onClick={() => setBulkReviewerOpen(v => !v)}
+							>
+								{t("pr bulk reviewers")}
+							</Button>
+							<Button
+								variant="danger"
+								size="xs"
+								disabled={bulkBusy}
+								leadingIcon={<Icon name="close" className="h-3 w-3" />}
+								onClick={() => setBulkConfirm("closed")}
+							>
+								{t("pr bulk close count", { count: closeableSelected.length })}
+							</Button>
+						</>
+					)}
+					{reopenableSelected.length > 0 && (
+						<Button
+							variant="secondary"
+							size="xs"
+							disabled={bulkBusy}
+							leadingIcon={<Icon name="refresh" className="h-3 w-3" />}
+							onClick={() => setBulkConfirm("open")}
+						>
+							{t("pr bulk reopen count", { count: reopenableSelected.length })}
+						</Button>
+					)}
+					{closeableSelected.length === 0 && reopenableSelected.length === 0 && (
+						<span className="gui-pr-bulk-hint">{t("pr bulk merged hint")}</span>
+					)}
+					<FeedbackActionButton
+						idleLabel={t("pr bulk copy links short")}
+						title={t("pr bulk copy links")}
+						idleIcon={CopyIconData}
+						variant="ghost"
+						size="xs"
+						onAction={async () => {
+							await copyToClipboard(selectedVisible.map(item => item.url).join("\n"));
+							return { ok: true };
+						}}
+					/>
+					<FeedbackActionButton
+						idleLabel={t("pr bulk copy md short")}
+						title={t("pr bulk copy md")}
+						idleIcon={CopyIconData}
+						variant="ghost"
+						size="xs"
+						onAction={async () => {
+							await copyToClipboard(formatPrsAsMarkdown(selectedVisible));
+							return { ok: true };
+						}}
+					/>
+				</div>
+			</div>
+			{bulkLabelPopover}
+			{bulkReviewerPopover}
+			<PrActionConfirmDialog
+				open={bulkConfirm !== null}
+				title={
+					bulkConfirm === "closed"
+						? t("pr confirm bulk close title", { count: closeableSelected.length })
+						: t("pr confirm bulk reopen title", { count: reopenableSelected.length })
+				}
+				description={t("pr confirm bulk list desc", {
+					items: (() => {
+						const list = bulkConfirm === "closed" ? closeableSelected : reopenableSelected;
+						const shown = list.slice(0, 6).map(item => `#${item.number}`);
+						return list.length > 6 ? `${shown.join("、")} +${list.length - 6}` : shown.join("、");
+					})(),
+				})}
+				confirmLabel={bulkConfirm === "closed" ? t("pr confirm close action") : t("pr confirm reopen action")}
+				destructive={bulkConfirm === "closed"}
+				busy={bulkBusy}
+				onClose={() => setBulkConfirm(null)}
+				onConfirm={() => {
+					const action = bulkConfirm;
+					setBulkConfirm(null);
+					if (action === "closed") void runBulkState(closeableSelected, "closed");
+					else if (action === "open") void runBulkState(reopenableSelected, "open");
+				}}
+			/>
+		</div>
+	);
 	// Counts come from the SAME predicates the rows use, so a number and the
 	// list behind it can never disagree.
 	const scopeCount = (target: PrScope): number => allPrs.filter(p2 => inScope(p2, target, viewer)).length;
@@ -3083,6 +4099,90 @@ function PrPane({
 	const scopeTree = (
 		<div className="gui-pr-scope" role="group" aria-label={t("pr scope filter")}>
 			<PrRepoPicker picker={picker} />
+			<div className="gui-pr-saved-views">
+				<div className="gui-pr-saved-views-head">
+					<span className="gui-pr-scope-heading">{t("pr saved views")}</span>
+					<button
+						type="button"
+						className="gui-pr-save-view-btn"
+						title={t("pr save view")}
+						aria-label={t("pr save view")}
+						onClick={() => setSaveViewOpen(v => !v)}
+					>
+						<Icon name="add" className="h-3 w-3" />
+					</button>
+				</div>
+				<Reveal open={saveViewOpen}>
+					<form
+						className="gui-pr-save-view-form"
+						onSubmit={e => {
+							e.preventDefault();
+							saveCurrentView();
+						}}
+					>
+						<input
+							className="gui-pr-add-input gui-pr-save-view-input"
+							value={saveViewName}
+							onChange={e => setSaveViewName(e.target.value)}
+							onKeyDown={e => {
+								if (e.key === "Escape") {
+									e.stopPropagation();
+									setSaveViewName("");
+									setSaveViewOpen(false);
+								}
+							}}
+							placeholder={t("pr save view placeholder")}
+							aria-label={t("pr save view placeholder")}
+						/>
+						<Button
+							type="submit"
+							variant="primary"
+							size="icon"
+							className="gui-pr-save-view-icon-btn"
+							disabled={!saveViewName.trim()}
+							aria-label={t("pr save view action")}
+							title={t("pr save view action")}
+						>
+							<Icon name="check" className="h-3.5 w-3.5" />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="gui-pr-save-view-icon-btn"
+							aria-label={t("pr save view cancel")}
+							title={t("pr save view cancel")}
+							onClick={() => {
+								setSaveViewName("");
+								setSaveViewOpen(false);
+							}}
+						>
+							<Icon name="close" className="h-3.5 w-3.5" />
+						</Button>
+					</form>
+				</Reveal>
+				{savedViews.map(view => (
+					<div key={view.id} className="gui-pr-saved-view-row">
+						<button
+							type="button"
+							className="gui-side-panel-row gui-pr-saved-view-btn"
+							onClick={() => applySavedView(view)}
+							title={`${view.name} (${view.scope}, ${view.sort})`}
+						>
+							<span className="gui-pr-scope-label">{view.name}</span>
+						</button>
+						<button
+							type="button"
+							className="gui-pr-saved-view-del"
+							aria-label={`${t("pr delete view")} ${view.name}`}
+							title={t("pr delete view")}
+							onClick={() => deleteSavedView(view.id)}
+						>
+							<Icon name="close" className="h-3 w-3" />
+						</button>
+					</div>
+				))}
+			</div>
 			<div className="gui-pr-scope-heading">{t("pr sort")}</div>
 			<ThumbGroup activeKey={sort} label={t("pr sort")}>
 				{(
@@ -3168,6 +4268,9 @@ function PrPane({
 				scopeTree={scopeTree}
 				notice={error ? <div className="gui-pr-load-state gui-pr-error">{error}</div> : undefined}
 				itemLabel={activePr === null ? t("pr select detail") : `#${activePr}`}
+				listOverlay={bulkDock}
+				listWidth={listWidth}
+				onListWidthChange={handleListWidthChange}
 				list={
 					data ? (
 						<>
@@ -3193,29 +4296,6 @@ function PrPane({
 											{t("pr aggregate truncated", { count: AGGREGATE_ITEM_CAP })}
 										</div>
 									)}
-								</div>
-							)}
-							{selectedVisible.length > 0 && (
-								<div className="gui-pr-bulk" role="group" aria-label={t("pr bulk actions")}>
-									<span className="gui-pr-bulk-count">
-										{t("pr bulk selected", { count: selectedVisible.length })}
-									</span>
-									<button
-										type="button"
-										className="gui-pane-action !w-auto px-2"
-										disabled={bulkBusy || closeableSelected.length === 0}
-										onClick={() => void closeSelected()}
-									>
-										<Icon name="close" className="h-3.5 w-3.5" />
-										<span>{t("state closed")}</span>
-									</button>
-									<button
-										type="button"
-										className="gui-pane-action !w-auto px-2"
-										onClick={() => setSelected(new Set())}
-									>
-										<span>{t("pr bulk clear")}</span>
-									</button>
 								</div>
 							)}
 							{!pr && !repoSlug && !aggregateRepos && (
@@ -3276,34 +4356,41 @@ function PrPane({
 							)}
 							<WindowedRows items={filteredPrs} rowH={78}>
 								{pr => (
-									<button
+									<div
 										key={keyOf(pr)}
-										type="button"
 										className={`gui-changes-row gui-pr-list-row${activeKey === keyOf(pr) ? " gui-changes-row--active" : ""}${selected.has(keyOf(pr)) ? " gui-pr-list-row--checked" : ""}`}
-										onClick={() => pickPr(pr)}
 										onPointerMove={trackPrRowPointer}
 									>
 										<span
-											role="checkbox"
-											aria-checked={selected.has(keyOf(pr))}
-											aria-label={t("pr bulk select row", { number: pr.number })}
-											tabIndex={0}
-											className={`gui-pr-row-check${selected.has(keyOf(pr)) ? " gui-pr-row-check--on" : ""}`}
+											className="gui-pr-row-check-host"
 											onClick={event => {
 												event.stopPropagation();
-												toggleSelected(keyOf(pr));
-											}}
-											onKeyDown={event => {
-												if (event.key !== "Enter" && event.key !== " ") return;
-												event.preventDefault();
-												event.stopPropagation();
-												toggleSelected(keyOf(pr));
+												toggleSelected(keyOf(pr), event.shiftKey);
 											}}
 										>
-											{selected.has(keyOf(pr)) ? <Icon name="check" className="h-3 w-3" /> : null}
+											<Checkbox
+												checked={selected.has(keyOf(pr))}
+												onChange={() => {
+													// Handled by host wrapper so Shift+Click range selection works cleanly.
+												}}
+												ariaLabel={t("pr bulk select row", { number: pr.number })}
+												className="gui-pr-row-check"
+												stopPropagation={false}
+											/>
 										</span>
-										<span className="gui-pr-list-copy">
+										<button
+											type="button"
+											className="gui-pr-list-copy gui-pr-list-copy-btn"
+											onClick={() => pickPr(pr)}
+										>
 											<span className="gui-pr-row-head">
+												{isItemUnread(seenMap, keyOf(pr), pr.updatedAt ?? pr.createdAt) && (
+													<span
+														className="gui-pr-unread-dot"
+														aria-label={t("pr unread")}
+														title={t("pr unread")}
+													/>
+												)}
 												<span className={`gui-changes-badge gui-pr-badge--${prVisualState(pr)}`}>
 													{pr.isDraft
 														? "D"
@@ -3351,6 +4438,22 @@ function PrPane({
 														{pr.repoSlug}
 													</span>
 												)}
+												{(() => {
+													const stackParent = stackMap.get(keyOf(pr));
+													if (!stackParent) return null;
+													return (
+														<span
+															className="gui-pr-stack-chip"
+															title={stackParent.title}
+															onClick={event => {
+																event.stopPropagation();
+																jumpToPrKey(stackParent.key);
+															}}
+														>
+															{t("pr stack parent", { number: stackParent.number })}
+														</span>
+													);
+												})()}
 												<PrDiffStat pr={pr} showFiles />
 												<PrRowChecks rollup={pr.statusCheckRollup} />
 												{(pr.comments?.length ?? 0) > 0 && (
@@ -3383,8 +4486,8 @@ function PrPane({
 													{pr.headRefName} → {pr.baseRefName}
 												</span>
 											</span>
-										</span>
-									</button>
+										</button>
+									</div>
 								)}
 							</WindowedRows>
 						</>
@@ -3420,8 +4523,16 @@ function PrPane({
 				}
 			/>
 			<div className="gui-pr-footbar">
-				<span>
-					{filteredPrs.length} {t("pull requests")}
+				<span className="gui-pr-footbar-left">
+					<span>
+						{filteredPrs.length} {t("pull requests")}
+					</span>
+					{unreadCount > 0 && (
+						<button type="button" className="gui-pr-mark-read-btn" onClick={markAllRead}>
+							{t("pr mark all read")} ({unreadCount})
+						</button>
+					)}
+					<span className="gui-pr-kbd-hint">{t("pr keyboard hint")}</span>
 				</span>
 				<span className="gui-pr-footbar-right">
 					<span>
@@ -3484,6 +4595,7 @@ function IssueDetail({
 	const [detail, setDetail] = useState<GhIssueDetail | null | undefined>(undefined);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [confirmClose, setConfirmClose] = useState(false);
 	const [actionError, setActionError] = useState<string | null>(null);
 	const requestSeq = useRef(0);
 	const mounted = useRef(true);
@@ -3575,6 +4687,7 @@ function IssueDetail({
 					<span className={`gui-changes-badge ${open ? "gui-pr-badge--open" : "gui-pr-badge--closed"}`}>
 						{open ? t("state open") : t("state closed")}
 					</span>
+					<PrAvatar login={detail.author?.login} size="sm" />
 					<strong>{detail.author?.login}</strong>
 					{Number.isFinite(createdMs) && <span>{relTime(createdMs)}</span>}
 				</div>
@@ -3583,7 +4696,13 @@ function IssueDetail({
 						type="button"
 						className="gui-pane-action !w-auto px-2"
 						disabled={busy}
-						onClick={() => void toggleState()}
+						onClick={() => {
+							if (open) {
+								setConfirmClose(true);
+								return;
+							}
+							void toggleState();
+						}}
 					>
 						<span>{open ? t("pr close") : t("pr reopen")}</span>
 					</button>
@@ -3595,17 +4714,32 @@ function IssueDetail({
 						<Icon name="external-link" className="h-3.5 w-3.5" />
 						<span>{t("open in browser")}</span>
 					</button>
-					<button
-						type="button"
-						className="gui-pane-action !w-auto px-2"
-						onClick={() => void copyToClipboard(detail.url)}
-					>
-						<Icon name="clipboard" className="h-3.5 w-3.5" />
-						<span>{t("copy link")}</span>
-					</button>
+					<FeedbackActionButton
+						idleLabel={t("copy link")}
+						idleIcon={CopyIconData}
+						variant="secondary"
+						size="sm"
+						onAction={async () => {
+							await copyToClipboard(detail.url);
+							return { ok: true };
+						}}
+					/>
 				</div>
 				{actionError && <div className="gui-pr-error">{actionError}</div>}
 			</div>
+			<PrActionConfirmDialog
+				open={confirmClose}
+				title={t("pr confirm issue close title", { number: detail.number })}
+				description={t("pr confirm issue close desc", { title: detail.title })}
+				confirmLabel={t("pr confirm close action")}
+				destructive
+				busy={busy}
+				onClose={() => setConfirmClose(false)}
+				onConfirm={() => {
+					setConfirmClose(false);
+					void toggleState();
+				}}
+			/>
 			<div className="gui-pr-detail-grid">
 				<div className="gui-pr-detail-main">
 					<AiSummaryCard
@@ -3971,6 +5105,7 @@ function IssuesPane({
 													{isOpenState(issue.state) ? "O" : "C"}
 												</span>
 												<span className="gui-pr-row-number">#{issue.number}</span>
+												<PrAvatar login={issue.author?.login} size="sm" />
 												<span className="gui-pr-row-author">{issue.author?.login}</span>
 												<span className="gui-pr-row-time">{relTime(Date.parse(issue.updatedAt))}</span>
 											</span>

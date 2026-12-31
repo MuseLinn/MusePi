@@ -787,11 +787,32 @@ export function buildRichRulesGroups(
 	return groups;
 }
 
-/** Strip YAML frontmatter so SKILL.md bodies render cleanly inside `<Markdown>`. */
-export function stripMarkdownFrontmatter(markdown: string): string {
+export interface ParsedMarkdownFrontmatter {
+	readonly meta: Record<string, string>;
+	readonly body: string;
+}
+
+/** Parse leading YAML frontmatter into flat string key/value metadata + body.
+ *  Prevents `---` blocks (e.g. `trigger: always_on`) from rendering as Setext headings. */
+export function parseMarkdownFrontmatter(markdown: string): ParsedMarkdownFrontmatter {
 	const normalized = markdown.replace(/^\uFEFF/, "");
-	const match = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(normalized);
-	return match ? normalized.slice(match[0].length).trimStart() : normalized;
+	const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalized);
+	if (!match) return { meta: {}, body: normalized };
+	const meta: Record<string, string> = {};
+	for (const rawLine of (match[1] ?? "").split(/\r?\n/)) {
+		const hit = /^([A-Za-z0-9_-]+):\s*(.+)$/.exec(rawLine.trim());
+		if (!hit?.[1] || !hit[2]) continue;
+		const value = hit[2].trim().replace(/^["']|["']$/g, "");
+		if (value && value !== "|" && value !== ">" && value !== "|-" && value !== ">-") {
+			meta[hit[1]] = value;
+		}
+	}
+	return { meta, body: normalized.slice(match[0].length).trimStart() };
+}
+
+/** Strip YAML frontmatter so SKILL.md / rule / agent bodies render cleanly inside `<Markdown>`. */
+export function stripMarkdownFrontmatter(markdown: string): string {
+	return parseMarkdownFrontmatter(markdown).body;
 }
 
 /** Detect lightweight Markdown structure so plain marketplace prose keeps pre-wrap typography. */

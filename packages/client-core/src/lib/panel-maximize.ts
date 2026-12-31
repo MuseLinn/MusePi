@@ -1,4 +1,4 @@
-import { motionDisabled } from "@musepi/client-core/src/lib/view-transition";
+import { motionDisabled, oneTakeMotion } from "@musepi/client-core/src/lib/view-transition";
 import { flushSync } from "react-dom";
 
 /**
@@ -20,6 +20,9 @@ import { flushSync } from "react-dom";
 
 const MAXIMIZED_CLASS = "gui-pane-right--maximized";
 const MORPHING_CLASS = "gui-pane-right--morphing";
+const COLLAPSING_MAX_CLASS = "gui-pane-right--collapsing-max";
+const HEAD_SLOT_MORPHING_CLASS = "gui-right-panel-head-slot--morphing";
+const HEAD_STRIP_TRANSITION = "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
 const MAXIMIZE_GLYPH = 'use[href="#oc-fullscreen"], use[href="#oc-fullscreen-exit"]';
 const GEOMETRY = ["left", "top", "width", "height"] as const;
 const MAXIMIZE_VARS = ["--pane-max-left", "--pane-max-top", "--pane-max-width", "--pane-max-height"] as const;
@@ -37,13 +40,54 @@ interface BoxRect {
 
 function splitPanesBox(target: HTMLElement): BoxRect {
 	const rect = target.getBoundingClientRect();
-	const card = [...target.querySelectorAll<HTMLElement>(".gui-split-pane-card")].find(el => {
-		const r = el.getBoundingClientRect();
-		return r.width > 0 && r.height > 0;
-	});
-	const top = card ? Math.max(rect.top, card.getBoundingClientRect().top) : rect.top;
-	const height = Math.max(0, rect.bottom - top);
-	return { left: rect.left, top, width: rect.width, height, right: rect.right, bottom: rect.bottom };
+	return {
+		left: rect.left,
+		top: rect.top,
+		width: rect.width,
+		height: rect.height,
+		right: rect.right,
+		bottom: rect.bottom,
+	};
+}
+
+function overlayBoxFor(panel: HTMLElement, target: HTMLElement): BoxRect {
+	const base = target.classList.contains("gui-workbench-panes")
+		? splitPanesBox(target)
+		: target.getBoundingClientRect();
+	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
+	const topbar = frame?.querySelector<HTMLElement>(":scope > .gui-workbench-topbar");
+	const topbarRect = topbar?.getBoundingClientRect();
+	const headSlot = frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot");
+	const keepsPortaledHead = Boolean(headSlot && headSlot.querySelector(".gui-pane-head"));
+	// Single-column lifted mode keeps <PanelHead> (+ / Split / Restore) inside
+	// #gui-right-panel-head-slot at its exact topbar coordinates, expanded left
+	// over the breadcrumb, so the maximized body starts flush below the topbar.
+	// Split mode has no portaled slot, so the panel covers the split headers.
+	const top =
+		keepsPortaledHead && topbarRect && topbarRect.height > 0
+			? Math.max(base.top, topbarRect.bottom)
+			: topbarRect && topbarRect.height > 0
+				? Math.min(base.top, topbarRect.top)
+				: base.top;
+	const spacer = activeSpacers.get(panel);
+	const rail = frame?.querySelector<HTMLElement>(".gui-right-rail");
+	const railRect = rail?.getBoundingClientRect();
+	const spacerRect = spacer?.isConnected ? spacer.getBoundingClientRect() : null;
+	const right =
+		spacerRect && spacerRect.width > 0
+			? Math.max(base.right, spacerRect.right)
+			: railRect && railRect.width > 0 && railRect.left > base.left
+				? railRect.left
+				: base.right;
+	const bottom = base.bottom;
+	return {
+		left: base.left,
+		top,
+		right,
+		bottom,
+		width: Math.max(0, right - base.left),
+		height: Math.max(0, bottom - top),
+	};
 }
 
 function dockedBodyRect(panel: HTMLElement, base: DOMRect): BoxRect {
@@ -100,6 +144,10 @@ export function subscribePanelMaximize(listener: () => void): () => void {
 }
 
 export function setPanelMaximized(next: boolean): void {
+	if (typeof document !== "undefined") {
+		if (next) document.documentElement.dataset.rightPanelMaximized = "true";
+		else delete document.documentElement.dataset.rightPanelMaximized;
+	}
 	if (next === maximized) return;
 	maximized = next;
 	for (const listener of listeners) listener();
@@ -210,18 +258,84 @@ export function panelSeamAnchorRect(panel: HTMLElement | null): Pick<DOMRect, "r
 	return seamAnchorRight(cardRect, seat.getBoundingClientRect(), dockCard?.getBoundingClientRect() ?? null);
 }
 
-/** Write the scene card's box onto --pane-max-*; the panel's CSS paints it. */
+const activeSpacers = new WeakMap<HTMLElement, HTMLDivElement>();
+const activeSpacerAnims = new WeakMap<HTMLElement, Animation>();
+const lastMaxBoxes = new WeakMap<HTMLElement, BoxRect>();
+const activeCollapses = new WeakMap<HTMLElement, { cancel(): void }>();
+const activeHeadMorphs = new WeakMap<HTMLElement, { cancel(): void }>();
+
+/** Normalized timeline offset where the retreating maximized panel edge passes
+ *  the docked seam and the placeholder spacer starts shrinking to zero. */
+export function computeCollapseSpacerDelayFrac(maxWidth: number, dockedWidth: number): number {
+	if (!(maxWidth > 0) || !(dockedWidth > 0) || dockedWidth >= maxWidth) return 0.25;
+	return Math.min(0.65, Math.max(0.25, (maxWidth - dockedWidth) / maxWidth));
+}
+
+function cancelSpacerAnimation(panel: HTMLElement): void {
+	const anim = activeSpacerAnims.get(panel);
+	if (!anim) return;
+	activeSpacerAnims.delete(panel);
+	anim.cancel();
+}
+
+function clearHeadSlotMorph(panel: HTMLElement): void {
+	activeHeadMorphs.get(panel)?.cancel();
+	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
+	const headSlot = frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null;
+	if (!headSlot) return;
+	headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+	headSlot.style.removeProperty("--head-morph-left");
+	for (const strip of headSlot.querySelectorAll<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs")) {
+		strip.style.removeProperty("transition");
+		strip.style.removeProperty("transform");
+	}
+}
+
+function setGlobalPanelMaxVars(rect: BoxRect | null): void {
+	if (typeof document === "undefined") return;
+	const root = document.documentElement.style;
+	if (!rect) {
+		if (root.getPropertyValue("--gui-panel-max-left")) root.removeProperty("--gui-panel-max-left");
+		if (root.getPropertyValue("--gui-panel-max-width")) root.removeProperty("--gui-panel-max-width");
+		return;
+	}
+	const nextLeft = `${rect.left}px`;
+	const nextWidth = `${rect.width}px`;
+	if (root.getPropertyValue("--gui-panel-max-left") !== nextLeft) root.setProperty("--gui-panel-max-left", nextLeft);
+	if (root.getPropertyValue("--gui-panel-max-width") !== nextWidth) root.setProperty("--gui-panel-max-width", nextWidth);
+}
+
+function ensurePersistentSpacer(panel: HTMLElement, widthPx: string): HTMLDivElement | null {
+	const existing = activeSpacers.get(panel);
+	if (existing?.isConnected) {
+		existing.style.flex = `0 0 ${widthPx}`;
+		existing.style.width = widthPx;
+		return existing;
+	}
+	const spacer = createRestoreSpacer(panel, widthPx);
+	if (spacer) activeSpacers.set(panel, spacer);
+	return spacer;
+}
+
+function removePersistentSpacer(panel: HTMLElement): void {
+	cancelSpacerAnimation(panel);
+	const existing = activeSpacers.get(panel);
+	if (existing) {
+		existing.remove();
+		activeSpacers.delete(panel);
+	}
+}
+
+/** Write the overlay box onto --pane-max-*; the panel's CSS paints it. */
 export function measurePanelMaximizedGeometry(panel: HTMLElement): void {
 	const target = panelMaximizeColumn(panel);
-	// No card to anchor to: drop the vars so the CSS cannot keep painting a
-	// stale box from the scene that just went away.
 	if (!target) {
 		clearPanelMaximizedGeometry(panel);
 		return;
 	}
-	const rect = target.classList.contains("gui-workbench-panes")
-		? splitPanesBox(target)
-		: target.getBoundingClientRect();
+	const rect = overlayBoxFor(panel, target);
+	lastMaxBoxes.set(panel, rect);
+	setGlobalPanelMaxVars(rect);
 	panel.style.setProperty("--pane-max-left", `${rect.left}px`);
 	panel.style.setProperty("--pane-max-top", `${rect.top}px`);
 	panel.style.setProperty("--pane-max-width", `${rect.width}px`);
@@ -230,6 +344,7 @@ export function measurePanelMaximizedGeometry(panel: HTMLElement): void {
 
 export function clearPanelMaximizedGeometry(panel: HTMLElement): void {
 	for (const property of MAXIMIZE_VARS) panel.style.removeProperty(property);
+	if (!panel.classList.contains(COLLAPSING_MAX_CLASS)) setGlobalPanelMaxVars(null);
 }
 
 function clearGeometry(panel: HTMLElement): void {
@@ -257,14 +372,27 @@ const dockedWidths = new WeakMap<HTMLElement, string>();
  * clear the new one's geometry.
  */
 export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
-	// Freeze whatever is on screen now: a maximize must start at the docked
-	// card box (excluding the lifted transparent header band), and a reversal
-	// must start at the interpolated box, not the layout box.
+	const isSplitPanel = panel.closest('.gui-workbench-frame[data-split-active="true"]') !== null;
+	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
+	const headSlot = isSplitPanel ? null : (frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null);
+	const headStrips = headSlot
+		? [...headSlot.querySelectorAll<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs")]
+		: [];
+	const headStrip = headStrips.length === 1 ? headStrips[0]! : null;
+	const firstStripLeft = headStrip ? headStrip.getBoundingClientRect().left : null;
+	const firstHeadSlotLeft = headSlot ? headSlot.getBoundingClientRect().left : null;
+	// Freeze whatever is on screen now: single-column starts at the docked
+	// card box below the topbar; split mode keeps the outer shell at top:0
+	// so its transparent header stays in place (same vertical geometry at both
+	// ends, zero vertical jump or flash).
 	panel.style.transition = "none";
 	const inFlight = morphs.get(panel);
+	activeCollapses.get(panel)?.cancel();
+	activeHeadMorphs.get(panel)?.cancel();
+	cancelSpacerAnimation(panel);
 	const rawFirst = panel.getBoundingClientRect();
 	const wasMaximized = panel.classList.contains(MAXIMIZED_CLASS);
-	const first: BoxRect = wasMaximized || inFlight ? rawFirst : dockedBodyRect(panel, rawFirst);
+	const first: BoxRect = wasMaximized || inFlight || isSplitPanel ? rawFirst : dockedBodyRect(panel, rawFirst);
 	// React clears the inline docked width while maximized, so the value has to
 	// outlive the maximize morph or restore falls back to the CSS minimum.
 	const dockedBefore = panel.style.width;
@@ -276,7 +404,6 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	// pins geometry — keeps a deferred render from rewriting width mid-morph.
 	flushSync(() => setPanelMaximized(next));
 	panel.classList.toggle(MAXIMIZED_CLASS, next);
-	if (next) measurePanelMaximizedGeometry(panel);
 
 	// React owns the docked width, so pick up what it just committed (a resize
 	// while maximized may have clamped it); the recorded width is only the
@@ -286,14 +413,68 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	const restoreDockedWidth = (): void => {
 		if (dockedWidth) panel.style.width = dockedWidth;
 	};
+	// Keep a flex spacer in the docked slot for the ENTIRE maximized lifecycle
+	// so the conversation column / split panes never reflow when overlaying.
+	const holdWidth = dockedWidth || `${Math.max(1, rawFirst.width)}px`;
+	if (next) {
+		ensurePersistentSpacer(panel, holdWidth);
+		measurePanelMaximizedGeometry(panel);
+	}
 	if (motionDisabled()) {
+		clearHeadSlotMorph(panel);
 		panel.classList.remove(MORPHING_CLASS);
 		clearGeometry(panel);
-		if (!next) restoreDockedWidth();
+		if (!next) {
+			removePersistentSpacer(panel);
+			restoreDockedWidth();
+		}
 		return;
 	}
 
-	let spacer: HTMLDivElement | null = null;
+	// FLIP only the tab strip inside `#gui-right-panel-head-slot` with a
+	// compositor transform so `+` / `Split` / `Restore` never move or flash.
+	let finishHeadMorph: (() => void) | null = null;
+	if (headSlot && headStrip && firstStripLeft !== null) {
+		if (next) {
+			const lastStripLeft = headStrip.getBoundingClientRect().left;
+			const delta = firstStripLeft - lastStripLeft;
+			if (Math.abs(delta) > 0.5) {
+				headStrip.style.transition = "none";
+				headStrip.style.transform = `translateX(${delta}px)`;
+				void headStrip.getBoundingClientRect();
+				headStrip.style.transition = HEAD_STRIP_TRANSITION;
+				headStrip.style.transform = "translateX(0px)";
+			}
+		} else {
+			const dockedStripLeft = headStrip.getBoundingClientRect().left;
+			if (firstHeadSlotLeft !== null) headSlot.style.setProperty("--head-morph-left", `${firstHeadSlotLeft}px`);
+			headSlot.classList.add(HEAD_SLOT_MORPHING_CLASS);
+			const morphStripLeft = headStrip.getBoundingClientRect().left;
+			const startDelta = firstStripLeft - morphStripLeft;
+			const endDelta = dockedStripLeft - morphStripLeft;
+			if (Math.abs(endDelta - startDelta) > 0.5) {
+				headStrip.style.transition = "none";
+				headStrip.style.transform = `translateX(${startDelta}px)`;
+				void headStrip.getBoundingClientRect();
+				headStrip.style.transition = HEAD_STRIP_TRANSITION;
+				headStrip.style.transform = `translateX(${endDelta}px)`;
+			} else {
+				headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+				headSlot.style.removeProperty("--head-morph-left");
+			}
+		}
+		finishHeadMorph = () => {
+			headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
+			headSlot.style.removeProperty("--head-morph-left");
+			headStrip.style.removeProperty("transition");
+			headStrip.style.removeProperty("transform");
+			if (activeHeadMorphs.get(panel)?.cancel === finishHeadMorph) activeHeadMorphs.delete(panel);
+		};
+		activeHeadMorphs.set(panel, { cancel: finishHeadMorph });
+	} else {
+		clearHeadSlotMorph(panel);
+	}
+
 	let last: BoxRect;
 	if (next) {
 		for (const property of GEOMETRY) panel.style.removeProperty(property);
@@ -307,10 +488,8 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 			bottom: rawLast.bottom,
 		};
 	} else {
-		// Hold the docked slot once with a spacer so the transcript and split
-		// panes never reflow per frame while the fixed panel morphs back.
-		const targetWidth = dockedWidth || `${Math.max(1, rawFirst.width)}px`;
-		if (targetWidth) dockedWidths.set(panel, targetWidth);
+		if (holdWidth) dockedWidths.set(panel, holdWidth);
+		ensurePersistentSpacer(panel, holdWidth);
 		for (const property of ["left", "top", "height"] as const) panel.style.removeProperty(property);
 		panel.style.removeProperty("width");
 		restoreDockedWidth();
@@ -322,9 +501,9 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 				).top
 			: null;
 		const dockedRaw = panel.getBoundingClientRect();
-		const dockedBox = dockedBodyRect(panel, dockedRaw);
+		const dockedBox = isSplitPanel ? dockedRaw : dockedBodyRect(panel, dockedRaw);
 		last =
-			cardTop !== null && cardTop > dockedBox.top
+			!isSplitPanel && cardTop !== null && cardTop > dockedBox.top
 				? {
 						left: dockedBox.left,
 						top: cardTop,
@@ -334,7 +513,6 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 						bottom: dockedBox.bottom,
 					}
 				: dockedBox;
-		spacer = createRestoreSpacer(panel, `${last.width || Number.parseFloat(targetWidth) || 288}px`);
 	}
 
 	const finalWidth = next ? "" : dockedWidth || `${last.width}px`;
@@ -360,7 +538,8 @@ export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 		done = true;
 		panel.removeEventListener("transitionend", onEnd);
 		if (timer) window.clearTimeout(timer);
-		spacer?.remove();
+		finishHeadMorph?.();
+		if (!next) removePersistentSpacer(panel);
 		panel.classList.remove(MORPHING_CLASS);
 		clearGeometry(panel);
 		if (!next) panel.style.width = finalWidth;
@@ -393,15 +572,142 @@ export function exitPanelMaximized(
 		return;
 	}
 	const inFlight = morphs.get(panel);
+	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
 	inFlight?.cancel();
+	lastMaxBoxes.delete(panel);
+	removePersistentSpacer(panel);
 	if (sync) flushSync(() => setPanelMaximized(false));
 	else setPanelMaximized(false);
 	panel.classList.remove(MAXIMIZED_CLASS);
 	panel.classList.remove(MORPHING_CLASS);
+	panel.classList.remove(COLLAPSING_MAX_CLASS);
 	clearPanelMaximizedGeometry(panel);
 	const dockedWidth = inFlight?.dockedWidth || dockedWidths.get(panel) || panel.style.width;
 	clearGeometry(panel);
 	if (restoreWidth && dockedWidth) panel.style.width = dockedWidth;
+}
+
+/** Cancel an in-flight slide-right exit animation so a panel reopened
+ *  outside `morphRightCollapsed` never loses maximize or styles mid-use. */
+export function cancelPendingMaximizeCollapse(panel: HTMLElement | null): void {
+	if (!panel) return;
+	const pending = activeCollapses.get(panel);
+	if (!pending) return;
+	pending.cancel();
+	if (!panel.classList.contains(MAXIMIZED_CLASS)) {
+		const dockedWidth = dockedWidths.get(panel);
+		if (dockedWidth) panel.style.width = dockedWidth;
+	}
+}
+
+/** Pin a maximized panel at its last measured overlay rect during an external
+ *  WAAPI clip-to-anchor collapse (prevents flex flow/CSS var teardown from
+ *  jumping the panel to the top-left corner mid-clip). */
+export function pinMaximizedForClip(panel: HTMLElement | null): void {
+	if (!panel) return;
+	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
+	cancelSpacerAnimation(panel);
+	morphs.get(panel)?.cancel();
+	const cached = lastMaxBoxes.get(panel);
+	const live = panel.getBoundingClientRect();
+	const box = live.width > 0 && live.height > 0 ? live : (cached ?? live);
+	panel.dataset.clipCollapsingMax = "true";
+	panel.classList.add(COLLAPSING_MAX_CLASS);
+	panel.style.transition = "none";
+	panel.style.left = `${box.left}px`;
+	panel.style.top = `${box.top}px`;
+	panel.style.width = `${box.width}px`;
+	panel.style.height = `${box.height}px`;
+	panel.style.transform = "";
+	panel.style.opacity = "1";
+	setGlobalPanelMaxVars(null);
+	setPanelMaximized(false);
+	// Phase 2 choreography: keep the docked spacer frozen while the retreating
+	// edge sweeps over the chat card, then shrink it smoothly to 0px in lockstep
+	// with the remainder of the one-take clip so the chat column never snaps.
+	const spacer = activeSpacers.get(panel);
+	if (!motionDisabled() && spacer?.isConnected && typeof spacer.animate === "function") {
+		const rawDocked = Number.parseFloat(spacer.style.width || dockedWidths.get(panel) || "");
+		const dockedW = rawDocked > 0 ? rawDocked : spacer.getBoundingClientRect().width;
+		if (dockedW > 0) {
+			const delayFrac = computeCollapseSpacerDelayFrac(box.width, dockedW);
+			const widthPx = `${dockedW}px`;
+			const { durationMs, easing } = oneTakeMotion();
+			const anim = spacer.animate(
+				[
+					{ width: widthPx, flexBasis: widthPx, offset: 0 },
+					{ width: widthPx, flexBasis: widthPx, offset: delayFrac },
+					{ width: "0px", flexBasis: "0px", offset: 1 },
+				],
+				{ duration: durationMs, easing, fill: "forwards" },
+			);
+			activeSpacerAnims.set(panel, anim);
+		}
+	}
+}
+
+export function releaseMaximizedClipPin(panel: HTMLElement | null): void {
+	if (!panel) return;
+	cancelSpacerAnimation(panel);
+	delete panel.dataset.clipCollapsingMax;
+	panel.classList.remove(COLLAPSING_MAX_CLASS);
+	for (const property of GEOMETRY) panel.style.removeProperty(property);
+	panel.style.removeProperty("transition");
+	panel.style.removeProperty("opacity");
+	panel.style.removeProperty("transform");
+	exitPanelMaximized(panel, { sync: false, restoreWidth: false });
+}
+
+/** Collapse a maximized panel directly with a smooth slide-right exit animation
+ *  pinned to its last maximized rect (React removes .gui-pane-right--maximized
+ *  and --pane-max-* on the same render that flips open=false, which otherwise
+ *  let the closing panel jump toward the top-left corner). */
+export function collapseMaximizedPanel(panel: HTMLElement | null): void {
+	if (!panel || motionDisabled()) {
+		exitPanelMaximized(panel, { sync: false, restoreWidth: false });
+		return;
+	}
+	if (panel.dataset.clipCollapsingMax === "true") return;
+	activeCollapses.get(panel)?.cancel();
+	clearHeadSlotMorph(panel);
+	const inFlight = morphs.get(panel);
+	inFlight?.cancel();
+	const cached = lastMaxBoxes.get(panel);
+	const live = panel.getBoundingClientRect();
+	const box = cached && cached.width > 0 && cached.height > 0 ? cached : live;
+	setGlobalPanelMaxVars(null);
+	panel.classList.add(COLLAPSING_MAX_CLASS);
+	panel.style.transition = "none";
+	panel.style.left = `${box.left}px`;
+	panel.style.top = `${box.top}px`;
+	panel.style.width = `${box.width}px`;
+	panel.style.height = `${box.height}px`;
+	panel.style.transform = "translateX(0px)";
+	panel.style.opacity = "1";
+	panel.style.pointerEvents = "none";
+	void panel.getBoundingClientRect();
+	panel.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease";
+	panel.style.transform = "translateX(48px)";
+	panel.style.opacity = "0";
+	setPanelMaximized(false);
+	let done = false;
+	const cleanup = (finishExit: boolean): void => {
+		if (done) return;
+		done = true;
+		window.clearTimeout(timer);
+		panel.classList.remove(COLLAPSING_MAX_CLASS);
+		panel.style.removeProperty("transform");
+		panel.style.removeProperty("opacity");
+		panel.style.removeProperty("pointer-events");
+		for (const property of GEOMETRY) panel.style.removeProperty(property);
+		panel.style.removeProperty("transition");
+		activeCollapses.delete(panel);
+		if (finishExit) exitPanelMaximized(panel, { sync: false, restoreWidth: false });
+	};
+	const timer = window.setTimeout(() => cleanup(true), 210);
+	activeCollapses.set(panel, { cancel: () => cleanup(false) });
 }
 
 function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | null {
@@ -412,6 +718,20 @@ function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | nul
 	return button.querySelector(MAXIMIZE_GLYPH) ? button : null;
 }
 
+function panelForMaximizeButton(button: HTMLButtonElement): HTMLElement | null {
+	const direct = button.closest<HTMLElement>(".gui-pane-right--inner");
+	if (direct) return direct;
+	// Single-column lifted mode portals <PanelHead> into #gui-right-panel-head-slot
+	// inside .gui-workbench-topbar, outside the <aside class="gui-pane-right--inner">.
+	if (!button.closest("#gui-right-panel-head-slot")) return null;
+	const frame = button.closest<HTMLElement>(".gui-workbench-frame");
+	const root: ParentNode = frame ?? document;
+	return (
+		root.querySelector<HTMLElement>(".gui-pane-right--inner:not(.gui-pane-right--inner--closed)") ??
+		root.querySelector<HTMLElement>(".gui-pane-right--inner")
+	);
+}
+
 /**
  * Install the single click controller. It runs in the capture phase so a tab
  * strip or dnd ancestor cannot cancel the toggle, and it is the only handler
@@ -420,7 +740,7 @@ function maximizeButtonFrom(target: EventTarget | null): HTMLButtonElement | nul
 export function installPanelMaximizeController(): () => void {
 	const onClick = (event: MouseEvent): void => {
 		const button = maximizeButtonFrom(event.target);
-		const panel = button?.closest<HTMLElement>(".gui-pane-right--inner");
+		const panel = button ? panelForMaximizeButton(button) : null;
 		if (!panel) return;
 		event.stopPropagation();
 		updatePanelMaximized(panel, !panel.classList.contains(MAXIMIZED_CLASS));

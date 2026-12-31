@@ -52,4 +52,30 @@ describe("parseHighlightSpans — @ references", () => {
 		expect(spans).toHaveLength(1);
 		expect(spans[0]!.end).toBe("@src/a.ts".length);
 	});
+
+	test("an mcp:// resource reference becomes a resource chip with decoded trailing label", () => {
+		expect(references("@mcp://gdrive://files/q3-report")).toEqual([
+			{ raw: "@mcp://gdrive://files/q3-report", kind: "resource", label: "q3-report" },
+		]);
+		expect(references("@mcp://notes://daily/Q3%20Plan?v=2#top")).toEqual([
+			{ raw: "@mcp://notes://daily/Q3%20Plan?v=2#top", kind: "resource", label: "Q3 Plan" },
+		]);
+		expect(references("@mcp://")).toEqual([]);
+	});
+
+	test("plugin:// and rule:// references become chips using optional label resolvers", () => {
+		const spans = parseHighlightSpans("@plugin://google-drive 与 @rule://AGENTS.md", noChips, undefined, undefined, {
+			pluginTitle: id => (id === "google-drive" ? "Google Drive" : undefined),
+			ruleTitle: id => (id === "AGENTS.md" ? "AGENTS.md" : undefined),
+		});
+		expect(spans.map(s => s.reference)).toEqual([
+			{ kind: "plugin", label: "Google Drive", refId: "google-drive" },
+			{ kind: "rule", label: "AGENTS.md", refId: "AGENTS.md" },
+		]);
+		const encoded = parseHighlightSpans("@plugin://%40scope%2Fpkg @rule://pkg%3Amy-rule", noChips);
+		expect(encoded.map(s => s.reference)).toEqual([
+			{ kind: "plugin", label: "@scope/pkg", refId: "@scope/pkg" },
+			{ kind: "rule", label: "my-rule", refId: "pkg:my-rule" },
+		]);
+	});
 });

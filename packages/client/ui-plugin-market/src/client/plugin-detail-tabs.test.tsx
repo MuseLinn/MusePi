@@ -16,6 +16,7 @@ import {
 	matchPluginThemes,
 	mergeRuntimeInventories,
 	nextTabIndex,
+	parseMarkdownFrontmatter,
 	resolveActiveTab,
 	resolvePanelOpenTarget,
 	resolvePluginDetailTabs,
@@ -319,6 +320,12 @@ describe("plugin-detail-tabs pure helpers", () => {
 	test("stripMarkdownFrontmatter removes leading YAML block cleanly", () => {
 		expect(stripMarkdownFrontmatter("---\nname: demo\ndescription: hi\n---\n\n# Body\n")).toBe("# Body\n");
 		expect(stripMarkdownFrontmatter("# Plain\n")).toBe("# Plain\n");
+	});
+
+	test("parseMarkdownFrontmatter extracts flat metadata tags and strips the block", () => {
+		const parsed = parseMarkdownFrontmatter("---\ntrigger: always_on\nalwaysApply: true\n---\n\n# Rules\n");
+		expect(parsed.meta).toEqual({ trigger: "always_on", alwaysApply: "true" });
+		expect(parsed.body).toBe("# Rules\n");
 	});
 });
 
@@ -1030,5 +1037,87 @@ describe("plugin detail dialog segmented tabs rendering", () => {
 
 		act(() => root.unmount());
 		container.remove();
+	});
+
+	test("dispatches musepi-fix-plugin from MCP error cards and plugin loadError banners", async () => {
+		const dispatched: string[] = [];
+		const onFix = (event: Event): void => {
+			const prompt = (event as CustomEvent<{ prompt?: string }>).detail?.prompt;
+			if (prompt) dispatched.push(prompt);
+		};
+		window.addEventListener("musepi-fix-plugin", onFix);
+
+		const container = document.createElement("div");
+		document.body.appendChild(container);
+		const root = createRoot(container);
+		let closed = 0;
+		const fakeRpc = {
+			request: async (method: string) => {
+				if (method === "mcp.servers.list") {
+					return {
+						servers: [{ name: "rea-srv", transport: "stdio", command: "npx rea mcp" }],
+					};
+				}
+				if (method === "connectors.list") {
+					return {
+						servers: [{ name: "rea-srv", transport: "stdio", status: "disconnected" }],
+					};
+				}
+				if (method === "mcp.servers.probe") {
+					return { ok: false, error: "REA requires Node.js >=24.22.1" };
+				}
+				return {};
+			},
+			addEventListener: () => () => {},
+		} as unknown as RpcClient;
+
+		const item = makeExtItem("re-craft-studio", {
+			displayName: "RE & Craft Studio",
+			loadError: "manifest missing entry",
+			declared: {
+				...makeDeclared({ mcpServers: ["rea-srv"] }),
+				mcpDetails: [{ name: "rea-srv", transport: "stdio", command: "npx rea mcp" }],
+			},
+		});
+
+		try {
+			await act(async () => {
+				root.render(
+					<PluginDetailDialog open item={item} onClose={() => (closed += 1)} rpc={fakeRpc} onError={() => {}} />,
+				);
+			});
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 0));
+			});
+			// 1. Trigger Fix with Agent from plugin loadError banner.
+			const loadFixBtn = document.body.querySelector<HTMLButtonElement>(".gui-ext-detail-loaderror button")!;
+			await act(async () => loadFixBtn.click());
+			expect(dispatched[0]).toContain("RE & Craft Studio");
+			expect(dispatched[0]).toContain("manifest missing entry");
+			expect(closed).toBe(1);
+
+			// 2. Switch to MCP tab, probe failure, and trigger Fix with Agent.
+			const mcpTab = document.body.querySelector<HTMLButtonElement>("#gui-ext-tab-mcp")!;
+			await act(async () => mcpTab.click());
+			const probeBtn = Array.from(
+				document.body.querySelectorAll<HTMLButtonElement>(".gui-plugin-mcp-actions button"),
+			).find(btn => !btn.textContent?.includes("Fix") && !btn.textContent?.includes("修复"))!;
+			await act(async () => probeBtn.click());
+			await act(async () => {
+				await new Promise(resolve => setTimeout(resolve, 0));
+			});
+			const mcpFixBtn = Array.from(
+				document.body.querySelectorAll<HTMLButtonElement>(".gui-plugin-mcp-actions button"),
+			).find(btn => btn.textContent?.includes("Fix") || btn.textContent?.includes("修复"))!;
+			await act(async () => mcpFixBtn.click());
+			expect(dispatched[1]).toContain("RE & Craft Studio");
+			expect(dispatched[1]).toContain("rea-srv");
+			expect(dispatched[1]).toContain("REA requires Node.js >=24.22.1");
+			expect(closed).toBe(2);
+		} finally {
+			window.removeEventListener("musepi-fix-plugin", onFix);
+			act(() => root.unmount());
+			container.remove();
+		}
 	});
 });

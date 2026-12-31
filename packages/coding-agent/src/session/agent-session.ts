@@ -110,6 +110,7 @@ import {
 	isModelRoleAliasValue,
 	type ResolvedModelRoleValue,
 	resolveModelRoleValue,
+	resolveRoleModelCandidates,
 	resolveRoleSelection,
 } from "../config/model-resolver";
 import { expandPromptTemplate, type PromptTemplate } from "../config/prompt-templates";
@@ -128,6 +129,7 @@ import type { BashResult } from "../exec/bash-executor";
 import type { TtsrManager } from "../export/ttsr";
 import type { LoadedCustomCommand } from "../extensibility/custom-commands";
 import type { CustomTool } from "../extensibility/custom-tools/types";
+import { isCreationRingActivationSkill } from "../extensibility/extension-meta-tools";
 import type {
 	ExtensionCommandContext,
 	ExtensionRunner,
@@ -170,6 +172,7 @@ import type { HindsightSessionState } from "../hindsight/state";
 import { type LocalProtocolOptions, resolveLocalUrlToPath } from "../internal-urls";
 import type { IrcMessage } from "../irc/bus";
 import type { DaemonCompletionNotification } from "../launch/protocol";
+import type { MCPManager } from "../mcp/manager";
 import { MEMORY_RECALL_CHANGES_MESSAGE_TYPE } from "../memory-backend/recall-entry";
 import { resolveMemoryBackend } from "../memory-backend/resolve";
 import { shutdownMnemopiEmbedClient } from "../mnemopi/embed-client";
@@ -722,6 +725,7 @@ export class AgentSession {
 	#codexResetCoordinator: CodexAutoRedeemCoordinator;
 	// Extension system
 	#extensionRunner: ExtensionRunner | undefined = undefined;
+	#getMCPManager: (() => MCPManager | undefined) | undefined = undefined;
 	/**
 	 * P5 HMR / P0 自举 busy gate: session-level extension load, reload and
 	 * unload requested while the session is streaming are parked here and
@@ -1356,6 +1360,7 @@ export class AgentSession {
 		this.#collectPromptContexts = config.collectPromptContexts;
 		this.#reloadContextFiles = config.reloadContextFiles;
 		this.#extensionRunner = config.extensionRunner;
+		this.#getMCPManager = config.getMCPManager;
 		this.#cacheWarmer = config.cacheWarmer;
 		if (config.cacheWarmer) {
 			const warmer = config.cacheWarmer;
@@ -5201,6 +5206,9 @@ export class AgentSession {
 	async activateSkill(name: string): Promise<void> {
 		if (this.#activatedSkills.has(name)) return;
 		this.#activatedSkills.add(name);
+		if (isCreationRingActivationSkill(name)) {
+			await this.#tools.activateCreationRingTools();
+		}
 		if (!isOfficeActivationSkill(name)) return;
 		const enabled = this.getEnabledToolNames();
 		const additions = OFFICE_TOOL_NAMES.filter(tool => this.hasBuiltInTool(tool) && !enabled.includes(tool));
@@ -6975,6 +6983,8 @@ export class AgentSession {
 					autoResizeImages: this.settings.get("images.autoResize"),
 					useHashLines: resolveFileDisplayMode(this).hashLines,
 					snapshotStore: getFileSnapshotStore(this),
+					mcpManager: this.#getMCPManager?.(),
+					allowedMcpServers: this.#tools.getMCPServerAllowlist(),
 				});
 				for (const fileMentionMessage of fileMentionMessages) {
 					messages.push(await this.#normalizeAgentMessageImages(fileMentionMessage));
@@ -8375,14 +8385,27 @@ export class AgentSession {
 	 * 转录再切分意图，小模型在这里会自信地编。
 	 */
 	generateSessionSummary(turns: readonly Turn[]): Promise<SessionSummary | null> {
+		const primary = this.#summaryModel();
+		const override = (this.settings.get as (key: string) => unknown)("session.summary.model");
+		const configured = typeof override === "string" ? override.trim() : "";
+		const fallbacks = resolveRoleModelCandidates(
+			["smol", "tiny", "default"],
+			this.settings,
+			this.getAvailableModels(),
+			{
+				extraPatterns: configured ? [configured] : undefined,
+				fallbackModels: this.model ? [this.model] : undefined,
+			},
+		).map(c => c.model);
 		return generateSessionSummary(
 			turns,
 			this.#modelRegistry,
 			this.settings,
 			this.sessionId,
-			this.#summaryModel(),
+			primary,
 			provider => this.agent.metadataForProvider(provider),
 			this.#titleGenerationAbortController.signal,
+			fallbacks,
 		);
 	}
 

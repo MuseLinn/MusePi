@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
+	extractReferencedPlugins,
+	extractReferencedRules,
 	extractReferencedSessions,
 	renderReferencedSessions,
+	withComposerReferences,
 	withSessionReferences,
 } from "@musepi/client-ui-composer/src/composer/session-references";
 
@@ -50,5 +53,21 @@ describe("withSessionReferences", () => {
 
 	test("leaves text with no session reference untouched", () => {
 		expect(withSessionReferences("just prose", () => "x")).toBe("just prose");
+	});
+});
+
+describe("withComposerReferences", () => {
+	test("extracts encoded @plugin:// and @rule:// tokens and appends metadata blocks", () => {
+		const draft = "请结合 @plugin://%40scope%2Fdrive 和 @rule://AGENTS.md 与 @history://s1";
+		expect(extractReferencedPlugins(draft)).toEqual(["@scope/drive"]);
+		expect(extractReferencedRules(draft)).toEqual(["AGENTS.md"]);
+		const out = withComposerReferences(draft, {
+			sessionTitle: id => (id === "s1" ? "Kickoff" : undefined),
+			pluginMeta: id => ({ id, name: "Google Drive", description: "Drive files" }),
+			ruleMeta: id => ({ id, name: "AGENTS.md", filePath: "/repo/AGENTS.md", pluginName: "Project" }),
+		});
+		expect(out).toContain("<referenced_sessions>");
+		expect(out).toContain('<plugin id="@scope/drive" name="Google Drive" description="Drive files" />');
+		expect(out).toContain('<rule id="AGENTS.md" name="AGENTS.md" path="/repo/AGENTS.md" plugin="Project" />');
 	});
 });

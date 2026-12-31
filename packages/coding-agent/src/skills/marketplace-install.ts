@@ -109,24 +109,108 @@ export async function installSkillFromSkillHubZip(
 	}
 }
 
+const GITHUB_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const DOMAIN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(:\d+)?$/i;
+
+function isSafeSegment(value: string): boolean {
+	return value.length > 0 && !value.includes("..") && !value.includes("\\") && !value.startsWith("/");
+}
+
+/** Extract a single-line or folded YAML frontmatter `description` for preview
+ *  overviews when the search index omits descriptions (skills.sh legacy API). */
+export function extractFrontmatterDescription(markdown: string): string | undefined {
+	const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown);
+	if (!match?.[1]) return undefined;
+	const lines = match[1].split(/\r?\n/);
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i] ?? "";
+		const hit = /^description:\s*(.*)$/.exec(line);
+		if (!hit) continue;
+		const rest = (hit[1] ?? "").trim();
+		if (rest && rest !== "|" && rest !== ">" && rest !== "|-" && rest !== ">-") {
+			return rest.replace(/^["']|["']$/g, "").trim() || undefined;
+		}
+		const block: string[] = [];
+		for (let j = i + 1; j < lines.length; j++) {
+			const next = lines[j] ?? "";
+			if (/^\s+/.test(next)) block.push(next.trim());
+			else break;
+		}
+		return block.join(" ").trim() || undefined;
+	}
+	return undefined;
+}
+
+function skillsShGitHubPaths(repo: string, skillId: string): string[] {
+	const encoded = encodeURIComponent(skillId);
+	const paths = [
+		`${encoded}/SKILL.md`,
+		`skills/${encoded}/SKILL.md`,
+		`.agents/skills/${encoded}/SKILL.md`,
+		`.claude/skills/${encoded}/SKILL.md`,
+	];
+	// Some monorepos prefix published skillIds with the org token
+	// (e.g. `vercel-labs/agent-skills` publishes `vercel-react-best-practices`
+	// from `skills/react-best-practices/SKILL.md`).
+	const owner = repo.split("/")[0]?.toLowerCase() ?? "";
+	const ownerToken = owner.split("-")[0] ?? "";
+	const dashIdx = skillId.indexOf("-");
+	if (ownerToken && dashIdx > 0 && skillId.slice(0, dashIdx).toLowerCase() === ownerToken) {
+		const stripped = encodeURIComponent(skillId.slice(dashIdx + 1));
+		if (stripped) {
+			paths.push(`skills/${stripped}/SKILL.md`, `${stripped}/SKILL.md`);
+		}
+	}
+	return paths;
+}
+
+function toPreviewResult(rawText: string): { content: string; description?: string } {
+	const description = extractFrontmatterDescription(rawText);
+	const content =
+		rawText.length > PREVIEW_MAX_BYTES ? `${rawText.slice(0, PREVIEW_MAX_BYTES)}\n… (truncated)` : rawText;
+	return description ? { content, description } : { content };
+}
+
 /**
  * skills.sh preview: pull the SKILL.md body straight from the publisher's
- * GitHub repo (the skill id IS the repo-relative folder). Read-only text —
- * nothing is cloned or executed. Returns null when the repo doesn't expose
- * the file on either main or master.
+ * GitHub repo or well-known skills host (`https://<domain>/.well-known/skills/<id>/SKILL.md`).
+ * Read-only text — nothing is cloned or executed. Returns null when no candidate exposes a file.
  */
-export async function previewSkillsShSkill(repo: string, skillId: string): Promise<{ content: string } | null> {
-	const base = `https://raw.githubusercontent.com/${repo}`;
-	for (const branch of ["main", "master"]) {
+export async function previewSkillsShSkill(
+	repo: string,
+	skillId: string,
+): Promise<{ content: string; description?: string } | null> {
+	const trimmedRepo = repo.trim();
+	const trimmedId = skillId.trim();
+	if (!trimmedRepo || !isSafeSegment(trimmedId)) return null;
+
+	// Standard Well-Known Skills Discovery host (e.g. open.feishu.cn).
+	if (DOMAIN_HOST_RE.test(trimmedRepo)) {
 		try {
-			const bytes = await fetchBytes(`${base}/${branch}/${encodeURIComponent(skillId)}/SKILL.md`);
+			const bytes = await fetchBytes(
+				`https://${trimmedRepo}/.well-known/skills/${encodeURIComponent(trimmedId)}/SKILL.md`,
+			);
 			const text = new TextDecoder().decode(bytes);
-			if (!text.trim()) continue;
-			return {
-				content: text.length > PREVIEW_MAX_BYTES ? `${text.slice(0, PREVIEW_MAX_BYTES)}\n… (truncated)` : text,
-			};
+			if (text.trim()) return toPreviewResult(text);
 		} catch {
-			// try the next branch
+			return null;
+		}
+		return null;
+	}
+
+	if (!GITHUB_REPO_RE.test(trimmedRepo)) return null;
+	const base = `https://raw.githubusercontent.com/${trimmedRepo}`;
+	const candidates = skillsShGitHubPaths(trimmedRepo, trimmedId);
+	for (const branch of ["main", "master"]) {
+		for (const rel of candidates) {
+			try {
+				const bytes = await fetchBytes(`${base}/${branch}/${rel}`);
+				const text = new TextDecoder().decode(bytes);
+				if (!text.trim()) continue;
+				return toPreviewResult(text);
+			} catch {
+				// try the next candidate path/branch
+			}
 		}
 	}
 	return null;

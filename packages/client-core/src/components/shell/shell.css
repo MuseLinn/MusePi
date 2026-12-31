@@ -11424,6 +11424,17 @@ html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
 	white-space: nowrap;
 }
 
+.bm-connector-auth-badge {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-warning, #c8871f) 18%, transparent);
+	color: var(--color-warning, #c8871f);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.4;
+	white-space: nowrap;
+}
+
 .bm-disclosure-actions {
 	display: flex;
 	flex-wrap: wrap;

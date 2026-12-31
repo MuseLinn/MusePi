@@ -1,5 +1,5 @@
 export interface MarketplaceViewPreferences {
-	segment: "installed" | "catalog" | "sources";
+	segment: "catalog" | "sources";
 	filter: string;
 	category: string | null;
 }
@@ -14,7 +14,7 @@ export function loadMarketplaceViewPreferences(): MarketplaceViewPreferences {
 		if (!raw) return DEFAULT_VIEW;
 		const value = JSON.parse(raw) as Partial<MarketplaceViewPreferences>;
 		return {
-			segment: value.segment === "installed" || value.segment === "sources" ? value.segment : "catalog",
+			segment: value.segment === "sources" ? "sources" : "catalog",
 			filter: typeof value.filter === "string" ? value.filter : "",
 			category: typeof value.category === "string" && value.category ? value.category : null,
 		};

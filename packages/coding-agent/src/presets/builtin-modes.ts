@@ -16,5 +16,4 @@ export const BUILTIN_PRESET_MODES: readonly BuiltinPresetMode[] = [
 	{ id: "ptc", label: "PTC" },
 	{ id: "minimal", label: "Minimal" },
 	{ id: "design", label: "Design" },
-	{ id: "creator", label: "Creator" },
 ];

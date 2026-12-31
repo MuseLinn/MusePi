@@ -24,7 +24,7 @@ const chipCleanups = new WeakMap<HTMLElement, () => void>();
 class ReferenceChipWidget extends WidgetType {
 	constructor(
 		readonly label: string,
-		readonly kind: "image" | "file" | "folder" | "session" | "bot",
+		readonly kind: "image" | "file" | "folder" | "session" | "plugin" | "rule" | "bot" | "resource",
 		readonly className: string,
 		readonly tint?: string,
 		readonly renderIcon?: (container: HTMLElement) => (() => void) | void,

@@ -260,7 +260,8 @@ export function resolveMode(
 		state.set(modeId, "done");
 		order.push(modeId);
 	};
-	dfs(id, []);
+	const resolvedId = id === "creator" && !load("creator") ? "work" : id;
+	dfs(resolvedId, []);
 
 	const allErrors: string[] = [];
 	for (const modeId of order) {
@@ -310,10 +311,10 @@ export function resolveMode(
 		prompt = [...promptByName.values()];
 	}
 
-	const top = defs.get(id)!;
+	const top = defs.get(resolvedId)!;
 	return {
-		id,
-		label: top.label ?? id,
+		id: resolvedId,
+		label: top.label ?? resolvedId,
 		description: top.description,
 		modelRole,
 		extensions: extensionsExplicit ? [...extSet] : undefined,
@@ -454,13 +455,6 @@ export const BUILTIN_MODE_TEMPLATES: Record<string, ModeDefinition> = {
 		description: "设计模式:视觉方案优先 —— 简报 → 结构判断 → 视觉方案 → 可预览产物 → 交付(落地代码切回 work 模式)",
 		// 不设 extensions 白名单是刻意的:设计要读代码库、看现有样式、改文件,收窄工具集只会让设计脱离工程现实。
 		plugins: [{ name: "musepi-preset-design" }, { name: "musepi-product-skills" }],
-	},
-	creator: {
-		id: "creator",
-		label: "Creator",
-		description: "创造模式:创作预设/扩展的助手(全量工具 + 自举工具环自动激活 + 创作 persona)",
-		plugins: [{ name: "musepi-preset-creator" }, { name: "musepi-product-skills" }],
-		settings: { "tools.extensionMetaTools": true },
 	},
 };
 

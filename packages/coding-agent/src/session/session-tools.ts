@@ -8,7 +8,7 @@ import { formatModelString } from "../config/model-resolver";
 import type { Settings, SkillsSettings } from "../config/settings";
 import type { CustomTool, CustomToolContext } from "../extensibility/custom-tools/types";
 import { CustomToolAdapter } from "../extensibility/custom-tools/wrapper";
-import { EXTENSION_META_TOOL_NAMES } from "../extensibility/extension-meta-tools";
+import { CREATION_RING_TOOL_NAMES, EXTENSION_META_TOOL_NAMES } from "../extensibility/extension-meta-tools";
 import type { ExtensionRunner, SourceInfo, ToolInfo } from "../extensibility/extensions";
 import { ExtensionToolWrapper } from "../extensibility/extensions/wrapper";
 import { loadSkillsWithRoots, setActiveSkills, type Skill, type SkillWarning } from "../extensibility/skills";
@@ -982,12 +982,37 @@ export class SessionTools {
 	 * @returns the names that were newly activated (empty = already active).
 	 */
 	async activateExtensionMetaTools(signal?: AbortSignal): Promise<string[]> {
+		return this.#activateToolGroup(EXTENSION_META_TOOL_NAMES, false, signal);
+	}
+
+	/**
+	 * Activates the Cordis creation ring on demand when a plugin-authoring
+	 * skill (`musepi-plugin-dev` / `musepi-customizations`) enters the session,
+	 * pinning the admitted tools top-level so `xd://` does not re-hide them.
+	 */
+	async activateCreationRingTools(signal?: AbortSignal): Promise<string[]> {
+		return this.#activateToolGroup(CREATION_RING_TOOL_NAMES, true, signal);
+	}
+
+	async #activateToolGroup(names: readonly string[], pinTopLevel: boolean, signal?: AbortSignal): Promise<string[]> {
 		return this.runToolRegistryMutation(async () => {
 			signal?.throwIfAborted();
 			const active = new Set(this.getActiveToolNames());
-			const missing = EXTENSION_META_TOOL_NAMES.filter(name => this.#toolRegistry.has(name) && !active.has(name));
+			const missing = names.filter(name => this.#toolRegistry.has(name) && !active.has(name));
 			if (missing.length === 0) return [];
-			await this.#applyActiveToolsByName([...active, ...missing], false, signal);
+			const next = [...active, ...missing];
+			if (pinTopLevel) {
+				const previousPinned = this.#runtimeSelectedToolNames;
+				this.#runtimeSelectedToolNames = new Set([...(previousPinned ?? []), ...missing]);
+				try {
+					await this.#applyActiveToolsByName(next, false, signal);
+				} catch (error) {
+					this.#runtimeSelectedToolNames = previousPinned;
+					throw error;
+				}
+			} else {
+				await this.#applyActiveToolsByName(next, false, signal);
+			}
 			return missing;
 		}, signal);
 	}
@@ -1983,6 +2008,11 @@ export class SessionTools {
 	setMCPServerAllowlist(servers: readonly string[] | null): Promise<void> {
 		const snapshot = servers === null ? null : [...servers];
 		return this.runToolRegistryMutation(() => this.#applyMCPServerAllowlist(snapshot));
+	}
+
+	/** Current per-session MCP server allowlist (`undefined` = unconfigured / all allowed). */
+	getMCPServerAllowlist(): ReadonlySet<string> | undefined {
+		return this.#mcpServerAllowlist;
 	}
 
 	async #applyMCPServerAllowlist(servers: readonly string[] | null): Promise<void> {

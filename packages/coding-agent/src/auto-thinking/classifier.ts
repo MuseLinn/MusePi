@@ -18,7 +18,7 @@ import { type AssistantMessage, completeSimple, Effort, type Model } from "@muse
 import { getSupportedEfforts } from "@musepi/pi-catalog/model-thinking";
 import { prompt } from "@musepi/pi-utils";
 import type { ModelRegistry } from "../config/model-registry";
-import { resolveRoleSelection } from "../config/model-resolver";
+import { isRetryableRoleModelError, resolveRoleModelCandidates } from "../config/model-resolver";
 import type { Settings } from "../config/settings";
 import difficultyLocalPrompt from "../prompts/system/auto-thinking-difficulty-local.md" with { type: "text" };
 import difficultySystemPrompt from "../prompts/system/auto-thinking-difficulty.md" with { type: "text" };
@@ -101,44 +101,57 @@ export async function classifyDifficulty(
 }
 
 async function classifyOnline(input: string, deps: ClassifyDifficultyDeps, ceiling: Effort): Promise<Effort> {
-	const resolved = resolveRoleSelection(["tiny", "smol"], deps.settings, deps.registry.getAvailable());
-	const model = resolved?.model;
-	if (!model) {
+	const candidates = resolveRoleModelCandidates(["tiny", "smol"], deps.settings, deps.registry.getAvailable());
+	if (candidates.length === 0) {
 		throw new Error("auto-thinking: no tiny/smol model available for classification");
 	}
-	const apiKey = await deps.registry.getApiKey(model, deps.sessionId);
-	if (!apiKey) {
-		throw new Error(`auto-thinking: no API key for ${model.provider}/${model.id}`);
-	}
-	// Resolve metadata after getApiKey so the session-sticky credential is recorded first.
-	const metadata = deps.metadataResolver?.(model.provider);
 	const maxTokens = REASONING_SAFE_MAX_TOKENS;
+	let lastError: Error | null = null;
 
-	const response = await completeSimple(
-		model,
-		{
-			systemPrompt: [difficultySystemPromptFor(ceiling)],
-			messages: [{ role: "user", content: input, timestamp: Date.now() }],
-		},
-		{
-			apiKey: deps.registry.resolver(model, deps.sessionId),
-			maxTokens,
-			disableReasoning: true,
-			metadata,
-			signal: deps.signal,
-		},
-	);
-
-	if (response.stopReason === "error") {
-		throw new Error(`auto-thinking: online classification failed: ${response.errorMessage ?? "unknown error"}`);
+	for (let i = 0; i < candidates.length; i++) {
+		const model = candidates[i].model;
+		const apiKey = await deps.registry.getApiKey(model, deps.sessionId);
+		if (!apiKey) {
+			lastError = new Error(`auto-thinking: no API key for ${model.provider}/${model.id}`);
+			continue;
+		}
+		// Resolve metadata after getApiKey so the session-sticky credential is recorded first.
+		const metadata = deps.metadataResolver?.(model.provider);
+		try {
+			const response = await completeSimple(
+				model,
+				{
+					systemPrompt: [difficultySystemPromptFor(ceiling)],
+					messages: [{ role: "user", content: input, timestamp: Date.now() }],
+				},
+				{
+					apiKey: deps.registry.resolver(model, deps.sessionId),
+					maxTokens,
+					disableReasoning: true,
+					metadata,
+					signal: deps.signal,
+				},
+			);
+			if (response.stopReason === "error") {
+				const errMsg = response.errorMessage ?? "unknown error";
+				lastError = new Error(`auto-thinking: online classification failed: ${errMsg}`);
+				if (i < candidates.length - 1 && isRetryableRoleModelError(errMsg)) continue;
+				throw lastError;
+			}
+			const text = extractText(response.content);
+			const effort = parseDifficultyLevel(text);
+			if (!effort) {
+				throw new Error(`auto-thinking: unparseable online classification: ${JSON.stringify(text)}`);
+			}
+			return effort;
+		} catch (error) {
+			const errMsg = error instanceof Error ? error.message : String(error);
+			lastError = error instanceof Error ? error : new Error(errMsg);
+			if (i < candidates.length - 1 && !deps.signal?.aborted && isRetryableRoleModelError(errMsg)) continue;
+			throw lastError;
+		}
 	}
-
-	const text = extractText(response.content);
-	const effort = parseDifficultyLevel(text);
-	if (!effort) {
-		throw new Error(`auto-thinking: unparseable online classification: ${JSON.stringify(text)}`);
-	}
-	return effort;
+	throw lastError ?? new Error("auto-thinking: no tiny/smol model available for classification");
 }
 
 async function classifyLocal(input: string, modelKey: string, deps: ClassifyDifficultyDeps): Promise<Effort> {

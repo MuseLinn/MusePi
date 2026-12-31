@@ -460,6 +460,7 @@ export function BotManagePane({
 		status: string;
 		connectorId?: string;
 		offForBots?: string[];
+		authRequired?: boolean;
 	}> | null>(null);
 	const [connectorBusyId, setConnectorBusyId] = useState<string | null>(null);
 	const loadConnectors = useCallback((): void => {
@@ -468,16 +469,22 @@ export function BotManagePane({
 			return;
 		}
 		void rpc
-			.request<{ servers?: Array<{ name: string; status: string; connectorId?: string; offForBots?: string[] }> }>(
-				"connectors.list",
-				{ sessionId },
-			)
+			.request<{
+				servers?: Array<{
+					name: string;
+					status: string;
+					connectorId?: string;
+					offForBots?: string[];
+					authRequired?: boolean;
+				}>;
+			}>("connectors.list", { sessionId })
 			.then(res => setConnectors((res.servers ?? []).filter(s => s.connectorId)))
 			.catch(() => setConnectors(null));
 	}, [rpc, sessionId]);
 	useEffect(() => {
 		loadConnectors();
 	}, [loadConnectors]);
+	useEffect(() => onDaemonEvent(rpc, "extensions.changed", loadConnectors), [rpc, loadConnectors]);
 	const toggleConnector = (connectorId: string, off: boolean): void => {
 		setConnectorBusyId(connectorId);
 		void rpc
@@ -1055,6 +1062,11 @@ export function BotManagePane({
 										<span className="bm-row-label bm-disclosure-row-name" title={label}>
 											{label}
 										</span>
+										{server.authRequired ? (
+											<span className="bm-connector-auth-badge" data-bot-connector-auth="">
+												{t("marketplace.pluginAuthUnauthenticated")}
+											</span>
+										) : null}
 										<Switch
 											checked={!off}
 											disabled={connectorBusyId === server.connectorId}

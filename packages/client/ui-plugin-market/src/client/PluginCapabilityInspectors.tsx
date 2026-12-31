@@ -3,7 +3,7 @@ import { Markdown, t, useThemeCatalog, useUiThemePreferences } from "@musepi/cli
 import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import { dispatchDeepLink } from "@musepi/client-core/src/lib/deep-link/registry";
 import { copyToClipboard, openPathInFileManager } from "@musepi/client-core/src/lib/electron";
-import { Disclosure } from "@musepi/client-ui-primitives";
+import { Disclosure, Reveal } from "@musepi/client-ui-primitives";
 import type {
 	PluginStaticAgentSummary,
 	PluginStaticHookSummary,
@@ -16,18 +16,19 @@ import {
 	ChevronRight as ChevronRightIconData,
 	Copy as CopyIconData,
 } from "lucide";
-import { AlertTriangle, ExternalLink, FolderOpen, PanelRightOpen, RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, FolderOpen, PanelRightOpen, RefreshCw, Sparkles } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
 	type LiveMcpServerInfo,
 	matchPluginMcpServers,
 	matchPluginThemes,
-	stripMarkdownFrontmatter,
+	parseMarkdownFrontmatter,
 } from "./plugin-detail-tabs";
 
 const MARKDOWN_CACHE_LIMIT = 48;
 const markdownFileCache = new Map<string, string | null>();
+const markdownMetaCache = new Map<string, Record<string, string>>();
 
 export function markdownCacheGet(key: string): string | null | undefined {
 	if (!markdownFileCache.has(key)) return undefined;
@@ -37,11 +38,16 @@ export function markdownCacheGet(key: string): string | null | undefined {
 	return value;
 }
 
-export function markdownCacheSet(key: string, value: string | null): void {
+export function markdownCacheSet(key: string, value: string | null, meta?: Record<string, string>): void {
 	markdownFileCache.set(key, value);
+	if (meta && Object.keys(meta).length > 0) markdownMetaCache.set(key, meta);
+	else markdownMetaCache.delete(key);
 	if (markdownFileCache.size > MARKDOWN_CACHE_LIMIT) {
 		const oldest = markdownFileCache.keys().next().value;
-		if (oldest !== undefined) markdownFileCache.delete(oldest);
+		if (oldest !== undefined) {
+			markdownFileCache.delete(oldest);
+			markdownMetaCache.delete(oldest);
+		}
 	}
 }
 
@@ -153,15 +159,17 @@ export function PluginMarkdownInspectorRow({
 	fallbackRead?: () => Promise<{ content: string | null }>;
 }): ReactNode {
 	const [open, setOpen] = useState(false);
+	const cacheKey = filePath ?? `md:${displayPrefix}${name}`;
 	const [body, setBody] = useState<string | null>(() => (filePath ? (markdownCacheGet(filePath) ?? null) : null));
+	const [meta, setMeta] = useState<Record<string, string>>(() => markdownMetaCache.get(cacheKey) ?? {});
 	const [loading, setLoading] = useState(false);
 
 	useEffect(() => {
 		if (!open || !rpc) return;
-		const key = filePath ?? `md:${displayPrefix}${name}`;
-		const cached = markdownCacheGet(key);
+		const cached = markdownCacheGet(cacheKey);
 		if (cached !== undefined) {
 			setBody(cached);
+			setMeta(markdownMetaCache.get(cacheKey) ?? {});
 			return;
 		}
 		if (!filePath && !fallbackRead) return;
@@ -170,12 +178,19 @@ export function PluginMarkdownInspectorRow({
 		const req = filePath ? rpc.request<{ content: string | null }>("fs.read", { path: filePath }) : fallbackRead!();
 		void req
 			.then(res => {
-				const text = res?.content ? stripMarkdownFrontmatter(res.content) : null;
-				markdownCacheSet(key, text);
-				if (alive) setBody(text);
+				const parsed = res?.content ? parseMarkdownFrontmatter(res.content) : null;
+				const text = parsed ? parsed.body : null;
+				markdownCacheSet(cacheKey, text, parsed?.meta);
+				if (alive) {
+					setBody(text);
+					setMeta(parsed?.meta ?? {});
+				}
 			})
 			.catch(() => {
-				if (alive) setBody(null);
+				if (alive) {
+					setBody(null);
+					setMeta({});
+				}
 			})
 			.finally(() => {
 				if (alive) setLoading(false);
@@ -183,50 +198,65 @@ export function PluginMarkdownInspectorRow({
 		return () => {
 			alive = false;
 		};
-	}, [open, rpc, filePath, displayPrefix, name, fallbackRead]);
+	}, [open, rpc, filePath, cacheKey, fallbackRead]);
+
+	const metaEntries = Object.entries(meta).filter(([k]) => k === "trigger" || k === "globs" || k === "alwaysApply");
 
 	return (
-		<div className="gui-plugin-md-row">
-			<Disclosure
-				open={open}
-				onOpenChange={setOpen}
-				className="gui-plugin-skill-item"
-				summaryClassName={`gui-plugin-skill-summary${filePath ? " gui-plugin-skill-summary--has-copy" : ""}`}
-				summary={
-					<>
-						<DisclosureChevron open={open} />
-						<span className="gui-plugin-skill-main">
+		<div className="gui-plugin-skill-item gui-plugin-md-row" data-open={open ? "true" : undefined}>
+			<div className="gui-plugin-md-head">
+				<button
+					type="button"
+					className="gui-disclosure-summary gui-plugin-skill-summary"
+					aria-expanded={open}
+					onClick={() => setOpen(v => !v)}
+				>
+					<DisclosureChevron open={open} />
+					<span className="gui-plugin-skill-main">
+						<span className="gui-plugin-skill-title-row">
 							<code className="gui-plugin-cap-name">
 								{displayPrefix}
 								{name}
 							</code>
-							{description ? <span className="gui-plugin-cap-desc">{description}</span> : null}
+							{typeof tokens === "number" && tokens > 0 && (
+								<span className="gui-plugin-cap-tokens">~{tokens} tok</span>
+							)}
 						</span>
-						{typeof tokens === "number" && tokens > 0 && (
-							<span className="gui-plugin-cap-tokens">~{tokens} tok</span>
-						)}
-					</>
-				}
-			>
+						{description ? <span className="gui-plugin-cap-desc">{description}</span> : null}
+					</span>
+				</button>
+				{filePath && (
+					<CopyTextButton
+						text={filePath}
+						ariaLabel={t("marketplace.pluginCopyPath")}
+						toastKey="plugin:path"
+						className="gui-plugin-inline-icon-btn gui-plugin-row-hover-action gui-plugin-md-copy"
+					/>
+				)}
+			</div>
+			<Reveal open={open}>
 				<div className="gui-plugin-skill-body">
 					{filePath && <PluginFilePathBar filePath={filePath} />}
+					{metaEntries.length > 0 && (
+						<div className="gui-plugin-md-meta">
+							{metaEntries.map(([k, v]) => (
+								<span key={k} className="gui-ext-item-tag">
+									{k}: {v}
+								</span>
+							))}
+						</div>
+					)}
 					{loading ? (
 						<div className="gui-plugin-cap-desc">{t("marketplace.pluginMarkdownLoading")}</div>
 					) : body ? (
-						<Markdown text={body} basePath={filePath ? parentDirOf(filePath) : undefined} />
+						<div className="gui-plugin-md-content">
+							<Markdown text={body} basePath={filePath ? parentDirOf(filePath) : undefined} allowHtml />
+						</div>
 					) : (
 						<div className="gui-plugin-cap-desc">{description ?? t("tools.noContent")}</div>
 					)}
 				</div>
-			</Disclosure>
-			{filePath && (
-				<CopyTextButton
-					text={filePath}
-					ariaLabel={t("marketplace.pluginCopyPath")}
-					toastKey="plugin:path"
-					className="gui-plugin-inline-icon-btn gui-plugin-row-hover-action gui-plugin-md-copy"
-				/>
-			)}
+			</Reveal>
 		</div>
 	);
 }
@@ -489,12 +519,18 @@ interface ProbeState {
 	readonly message?: string;
 }
 
-/** Upgraded MCP tab panel showing live connection state, transport, command/URL, probe, and connector jump. */
+export function dispatchPluginFixPrompt(prompt: string): void {
+	if (typeof window === "undefined") return;
+	window.dispatchEvent(new CustomEvent("musepi-fix-plugin", { detail: { prompt } }));
+}
+
+/** Upgraded MCP tab panel showing live connection state, transport, command/URL, probe, fix-with-agent jump, and connector link. */
 export function PluginMcpPanel({
 	declaredNames,
 	declaredDetails,
 	liveServers,
 	pluginActive,
+	pluginName,
 	rpc,
 	onViewAccounts,
 	onClose,
@@ -503,6 +539,7 @@ export function PluginMcpPanel({
 	declaredDetails?: readonly PluginStaticMcpSummary[];
 	liveServers: readonly LiveMcpServerInfo[] | null;
 	pluginActive: boolean;
+	pluginName?: string;
 	rpc: RpcClient | null;
 	onViewAccounts?(): void;
 	onClose(): void;
@@ -570,6 +607,8 @@ export function PluginMcpPanel({
 				const probe = probeByServer[srv.name] ?? { status: "idle" };
 				const target = srv.command ?? srv.url;
 				const needsAuth = srv.authRequired || srv.needsSetup;
+				const hasFailure = srv.isError || probe.status === "error";
+				const fixErrorText = probe.status === "error" && probe.message ? probe.message : statusLabel(srv);
 				return (
 					<div
 						key={srv.name}
@@ -642,6 +681,24 @@ export function PluginMcpPanel({
 									? t("marketplace.pluginMcpProbing")
 									: t("marketplace.pluginMcpProbe")}
 							</button>
+							{hasFailure && (
+								<button
+									type="button"
+									className="gui-btn gui-btn--sm"
+									onClick={() => {
+										const prompt = t("marketplace.pluginMcpFixPrompt", {
+											plugin: pluginName ?? srv.name,
+											server: srv.name,
+											error: fixErrorText,
+										});
+										dispatchPluginFixPrompt(prompt);
+										onClose();
+									}}
+								>
+									<Sparkles size={12} aria-hidden="true" />
+									{t("marketplace.pluginFixWithAgent")}
+								</button>
+							)}
 							<button
 								type="button"
 								className="gui-btn gui-btn--sm"

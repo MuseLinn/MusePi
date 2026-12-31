@@ -400,13 +400,6 @@ export const BILINGUAL_SETTINGS_ENTRIES: readonly BilingualSettingEntry[] = [
 		keywords: "bots team roster im wechat feishu dingtalk telegram discord slack 机器人 团队 成员 微信 飞书 钉钉",
 	},
 	{
-		id: "connectors",
-		section: "connectors",
-		icon: "plug",
-		labelKey: "settings.connectors",
-		keywords: "connectors mcp remote oauth server market integration 连接器 远端 授权 服务 集成",
-	},
-	{
 		id: "secrets",
 		section: "secrets",
 		icon: "key",

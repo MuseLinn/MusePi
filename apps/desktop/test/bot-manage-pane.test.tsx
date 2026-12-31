@@ -1037,7 +1037,13 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 		const calls: Array<{ method: string; params: unknown }> = [];
 		let servers = [
 			{ name: "connector:github", status: "connected", connectorId: "conn-gh", offForBots: [] as string[] },
-			{ name: "connector:notion", status: "connected", connectorId: "conn-nt", offForBots: [bot.id] },
+			{
+				name: "connector:notion",
+				status: "disconnected",
+				connectorId: "conn-nt",
+				offForBots: [bot.id],
+				authRequired: true,
+			},
 		];
 		const rpc = {
 			request: async (method: string, params: unknown) => {
@@ -1091,6 +1097,9 @@ describe("BotManagePane integrations disclosure and RoutineList", () => {
 		expect(container.querySelector("[data-bot-mcp-token]")?.textContent).toBe("mcp-secret-token-xyz");
 
 		const notionToggle = container.querySelector<HTMLButtonElement>('[data-bot-connector-toggle="conn-nt"]')!;
+		const authBadge = container.querySelector('[data-bot-connector="conn-nt"] [data-bot-connector-auth]');
+		expect(authBadge !== null).toBe(true);
+		expect(authBadge?.textContent).toBe(t("marketplace.pluginAuthUnauthenticated"));
 		expect(notionToggle.getAttribute("role")).toBe("switch");
 		expect(notionToggle.getAttribute("aria-checked")).toBe("false");
 		await act(async () => notionToggle.click());

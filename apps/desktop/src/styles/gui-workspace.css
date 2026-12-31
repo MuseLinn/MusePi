@@ -1145,7 +1145,7 @@
 
 /* 列宽与间距走自定义属性：网格与卡片共用，避免数字两处漂移。 */
 :root {
-	--cap-card-min: 220px;
+	--cap-card-min: 272px;
 	--cap-card-gap: 12px;
 	/* First-class page geometry. One inset for the title row AND everything
 	 * under it, so a destination's title, its body and the next destination's
@@ -1156,12 +1156,246 @@
 	--gui-page-head-bottom: 10px;
 }
 
+/* Unified skill cards built on `<Card>` (`.gui-pcard.gui-plugin-card`) so
+ * Discover, Installed, Plugin Management, and Plugin Market share one card
+ * grammar (elevation, radius, hover lift, pointer light, content alignment). */
+.gui-pcard.gui-skill-pcard {
+	position: relative;
+	align-items: flex-start;
+	min-height: 92px;
+	padding: 12px 14px;
+	contain: layout style;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-icon {
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-lg);
+	background: transparent;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-content {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	flex: 1;
+	align-self: stretch;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-desc {
+	min-height: 32px;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-foot {
+	margin-top: auto;
+	padding-top: 2px;
+	min-width: 0;
+}
+
+.gui-skill-pcard-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-skill-pcard-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-skill-pcard-ver {
+	flex: none;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+
+.gui-pcard.gui-skill-pcard .gui-plugin-card-actions {
+	flex: none;
+	align-self: flex-start;
+}
+
+.gui-pcard.gui-skill-pcard--featured {
+	background: color-mix(in oklab, var(--color-accent) 4%, var(--color-surface-raised));
+}
+
+.gui-pcard.gui-skill-pcard.gui-cap-card--picked {
+	border-color: var(--color-accent);
+	box-shadow:
+		inset 0 0 0 1px var(--color-accent),
+		var(--glass-card-shadow);
+}
+
+.gui-pcard.gui-skill-pcard.gui-cap-card--off {
+	opacity: 0.62;
+}
+
+.gui-skill-market-local-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-skill-market-local-row .gui-skill-market-dialog-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-skill-market-local-row .gui-skill-market-page {
+	flex: none;
+	height: 34px;
+	padding: 0 12px;
+}
+
 .gui-cap-grid,
 .gui-skill-market-featured,
 .gui-skill-market-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cap-card-min)), 1fr));
 	gap: var(--cap-card-gap);
+	padding: 2px 2px 8px;
+}
+.gui-cap-grid-wrap > .gui-adaptive-chunk-stack {
+	padding: 2px 0 8px;
+}
+
+/* Read-only Rules sub-pane inside Capability Center → 技能. */
+.gui-rules-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 2px 2px 12px;
+}
+
+.gui-pcard.gui-rule-card {
+	display: block;
+	padding: 0;
+	overflow: hidden;
+}
+
+.gui-rule-head-row {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding-right: 10px;
+}
+
+.gui-rule-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.gui-rule-summary {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 1 1 auto;
+	min-width: 0;
+	width: 100%;
+	padding: 11px 8px 11px 12px;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: transparent;
+	color: var(--color-text);
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-rule-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+}
+
+.gui-rule-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.gui-rule-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.gui-rule-name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-rule-sub {
+	font-size: 11.5px;
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-rule-chev {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 20px;
+	color: var(--color-text-faint);
+}
+
+.gui-rule-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 16px 14px;
+	border-top: 1px solid var(--border);
+	background: color-mix(in oklab, var(--color-text) 2%, transparent);
+}
+
+.gui-rule-meta-bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 8px;
+}
+
+.gui-rule-path {
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow-wrap: anywhere;
+}
+
+.gui-rule-md {
+	min-width: 0;
+}
+
+.gui-rule-note {
+	margin: 0;
+	font-size: 12px;
+	color: var(--color-text-muted);
 }
 
 .gui-cap-card,
@@ -5357,6 +5591,15 @@
 	scroll-padding-top: calc(var(--scroll-header-h, 56px) + 8px);
 }
 
+/* CapabilityCenterPage owns the single scroller (`.gui-capability-body`, with
+ * `--gui-page-inset` side room). Removing nested overflow clipping inside it
+ * stops installed-skill and plugin-card hover shadows / -1px lifts from being
+ * sliced on left, right, or top edges — matching `发现` (SkillMarketView). */
+.gui-capability-page :is(.gui-ext-list-scroll, .gui-cap-grid-wrap) {
+	overflow: visible;
+	padding: 4px 0 12px;
+}
+
 /* Capability scroll edges bind `--edge-blur-top-solid` to the live floating header
  * height (published by ScrollHeaderHost); progressive blur layers and the
  * zero-tint color-continuity contract live in `ScrollEdgeBlur.css`. */
@@ -5533,7 +5776,7 @@
  * carries an opaque raised fill. */
 .gui-capability-page .gui-select-trigger {
 	height: var(--control-height-field);
-	min-width: 132px;
+	min-width: 108px;
 	border: 1px solid var(--control-hairline);
 	border-radius: var(--radius-lg);
 	background: var(--control-fill);
@@ -5650,6 +5893,8 @@
 .gui-skill-market {
 	display: flex;
 	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 100%;
 	gap: 14px;
 }
 
@@ -5662,8 +5907,8 @@
 
 /* 发现页搜索框:表面与几何来自共享 `.gui-search`,这里只决定行内伸缩。 */
 .gui-skill-market-search {
-	flex: 1 1 220px;
-	min-width: 160px;
+	flex: 1 1 160px;
+	min-width: 140px;
 }
 
 .gui-skill-market-warn {
@@ -5707,6 +5952,67 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+}
+
+.gui-skill-market-section--grow {
+	flex: 1 1 auto;
+}
+
+.gui-skill-market-search-empty {
+	flex: 1 1 auto;
+	min-height: 220px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding: 36px 24px;
+	border: 1px dashed color-mix(in oklab, var(--color-text-faint) 24%, transparent);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--color-surface-raised) 50%, transparent);
+	text-align: center;
+}
+
+.gui-skill-market-search-empty-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+}
+
+.gui-skill-market-search-empty-hint {
+	margin: 0;
+	font-size: 13px;
+	color: var(--color-text-muted);
+}
+
+.gui-skill-market-search-empty-quick {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	margin-top: 4px;
+}
+
+.gui-skill-market-search-empty-label {
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-skill-market-search-empty-chips {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 6px;
+}
+
+.gui-skill-pcard-source-desc {
+	color: var(--color-text-faint);
+	font-size: 11.5px;
 }
 
 /* 分段标题行与已安装页的 `全部技能 · N` 同一排版（12.5/600 主色 +
@@ -5797,12 +6103,13 @@
 	padding: 4px 12px;
 	border: 0;
 	border-radius: 999px;
-	background: var(--glass-bg);
-	-webkit-backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
-	backdrop-filter: blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate));
+	/* Avoid per-pill GPU backdrop-filter inside scrolling grids; crisp
+	 * translucent fill + hairline rim preserves the optical aesthetic at a
+	 * fraction of the compositor cost across 13+ category pills. */
+	background: color-mix(in oklab, var(--color-surface-raised) 82%, transparent);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 0 0 1px color-mix(in oklab, var(--border) 78%, transparent),
+		inset 0 1px 0 var(--glass-edge-hi);
 	font-size: 11.5px;
 	color: var(--color-text-muted);
 	cursor: pointer;
@@ -5810,7 +6117,7 @@
 		color 120ms ease-out,
 		background-color 120ms ease-out,
 		box-shadow 120ms ease-out,
-		transform 120ms var(--spring-liquid);
+		transform 120ms var(--spring-snappy);
 }
 
 .gui-skill-market-chip:hover {
@@ -6089,51 +6396,231 @@
 }
 
 /* ── 技能市场预览：外壳直接复用 gui-cap-drawer*（「我安装的」技能详情
- * 抽屉），这里只补市场侧独有的两处排版 —— 头部 40px 字形与文件清单卡片。
- * 不要再给预览写一套平行的弹窗尺寸/头部/正文规则：两个入口各写一份，样式
- * 就一定会漂成两种。 */
+ * 抽屉），这里收紧头部/动作条并升级概览键值卡、文件清单与安全审计行。 */
+.gui-skill-market-preview {
+	box-shadow: var(--glass-float-shadow, var(--glass-shadow));
+}
+
+.gui-skill-market-preview-head {
+	align-items: center;
+	gap: 12px;
+	padding: 18px 18px 14px;
+}
+
 .gui-skill-market-glyph--lg {
 	border-radius: var(--radius-lg);
 	font-size: 16px;
 }
 
+/* 紧凑双按钮动作行：避免被拉成满宽色块。 */
+.gui-skill-market-preview-actions {
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 0 18px 14px;
+}
+
+.gui-skill-market-preview-actions .gui-btn {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 14px;
+	border-radius: var(--radius-lg);
+	font-size: 12.5px;
+	font-weight: 500;
+}
+
+.gui-skill-market-preview-cta {
+	box-shadow: 0 1px 2px color-mix(in oklab, #000 18%, transparent);
+}
+
 /* 动作行的次级链接（来源主页）用按钮外观，去掉锚点默认下划线。 */
 .gui-skill-market-preview-link {
-	justify-content: center;
 	text-decoration: none;
 }
 
-/* 文件清单与审计条目：玻璃底上垫一张 paper 卡片，等宽行距便于扫路径。 */
+.gui-skill-market-preview-tabs {
+	gap: 4px;
+	padding: 0 18px;
+}
+
+.gui-skill-market-preview-tabs .gui-cap-drawer-tab {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.gui-skill-market-tab-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 18px;
+	height: 16px;
+	padding: 0 5px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text-faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.gui-cap-drawer-tab--on .gui-skill-market-tab-count {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+}
+
+.gui-skill-market-preview-body {
+	padding: 16px 18px 18px;
+}
+
+.gui-skill-market-section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-skill-market-kv-card {
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 48%, transparent);
+}
+
+/* 文件清单：玻璃底上垫一张轻表面卡片，路径与字节数分栏对齐。 */
 .gui-skill-market-preview-files ul {
 	margin: 6px 0 0;
-	padding: 8px 10px;
+	padding: 6px;
 	list-style: none;
-	border: 1px solid color-mix(in oklab, var(--color-text-faint) 14%, transparent);
-	border-radius: var(--radius-md);
-	background: color-mix(in oklab, var(--color-surface) 45%, transparent);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 48%, transparent);
 	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
 	font-size: var(--ui-font-size-xs);
 	line-height: 18px;
 	color: var(--color-text-muted);
-	overflow-wrap: anywhere;
 }
 
-/* 每行 = 路径 + 右侧字节数；路径先换行，尺寸不折行。 */
 .gui-skill-market-preview-files ul li {
 	display: flex;
 	align-items: baseline;
 	justify-content: space-between;
-	gap: 10px;
+	gap: 12px;
+	padding: 5px 8px;
+	border-radius: var(--radius-md);
+}
+
+.gui-skill-market-preview-files ul li:hover {
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+}
+
+.gui-skill-market-preview-path {
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .gui-skill-market-preview-size {
 	flex: none;
 	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
 .gui-skill-market-preview-files a {
 	color: var(--color-accent);
+}
+
+/* 安全审计卡片：状态徽章与域名左对齐不折行，长签名报告 URL 折叠为紧凑外链。 */
+.gui-skill-audit-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.gui-skill-audit-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--color-surface) 50%, transparent);
+}
+
+.gui-skill-audit-status {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gui-skill-audit-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 9px;
+	border-radius: var(--radius-full);
+	font-size: 12px;
+	font-weight: 550;
+	line-height: 1.3;
+	white-space: nowrap;
+	background: color-mix(in oklab, var(--color-text) 9%, transparent);
+	color: var(--color-text);
+}
+
+.gui-skill-audit-badge--safe {
+	background: color-mix(in oklab, var(--color-success, #22c55e) 15%, transparent);
+	color: color-mix(in oklab, var(--color-success, #22c55e) 76%, var(--color-text));
+}
+
+.gui-skill-audit-badge--warn {
+	background: color-mix(in oklab, var(--color-warning, #f59e0b) 16%, transparent);
+	color: color-mix(in oklab, var(--color-warning, #f59e0b) 76%, var(--color-text));
+}
+
+.gui-skill-audit-badge--danger {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 16%, transparent);
+	color: color-mix(in oklab, var(--color-danger, #ef4444) 76%, var(--color-text));
+}
+
+.gui-skill-audit-host {
+	max-width: 100%;
+	padding-left: 2px;
+	font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-skill-audit-link {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	height: 28px;
+	padding: 0 11px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 80%, transparent);
+	color: var(--color-text);
+	font-size: 12px;
+	font-weight: 500;
+	text-decoration: none;
+	white-space: nowrap;
+	transition:
+		background-color 140ms var(--spring),
+		border-color 140ms var(--spring);
+}
+
+.gui-skill-audit-link:hover {
+	border-color: color-mix(in oklab, var(--color-accent) 45%, var(--border));
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
 }
 
 .gui-skill-market-dialog-h {
@@ -7379,63 +7866,174 @@ button.traj-error-note:hover {
  * is the question that blocks a merge. Rows reuse `.gui-side-panel-row` for
  * their geometry — one row primitive for every dense list — so this block only
  * carries what is specific: the toggle line, the count and the failing tally. */
-/* ── Bulk selection ────────────────────────────────────────────────────
- * The checkbox sits at the row's start and repeats the small square used by the
- * git changes list, so "pick several rows" looks the same wherever it appears.
- * A checked row keeps its own tint instead of the active-row accent: active
- * means "this is the one you are reading", checked means "this is queued for an
- * action", and painting both the same accent would make a selection read as the
- * current row. */
+/* ── Bulk selection floating dock ──────────────────────────────────────
+ * Wrapper/pane liquid-glass split:
+ * - `.gui-pr-list-shell` anchors the floating dock inside the list column so
+ *   toggling rows never pushes cards down (zero layout shift).
+ * - `.gui-pr-bulk-wrap` owns positioning and transform-only slide motion
+ *   (no animated opacity on the glass host, preserving real backdrop sampling).
+ * - `.gui-pr-bulk.gui-liquid-glass` owns the frosted pane fill and hairlines. */
+.gui-pr-list-shell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+}
+
+.gui-pr-list-shell > .gui-pr-list {
+	flex: 1 1 auto;
+	min-height: 0;
+	padding-bottom: 84px;
+}
+
+.gui-pr-bulk-wrap {
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: 10px;
+	z-index: 6;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+	transform: translate3d(0, calc(100% + 16px), 0) scale(0.97);
+	transform-origin: center bottom;
+	visibility: hidden;
+	transition:
+		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0ms linear 240ms;
+}
+
+.gui-pr-bulk-wrap--open {
+	pointer-events: auto;
+	transform: translate3d(0, 0, 0) scale(1);
+	visibility: visible;
+	transition:
+		transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+		visibility 0ms linear 0ms;
+}
+
 .gui-pr-bulk {
-	position: sticky;
-	top: 0;
-	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	padding: 8px 10px;
+	border-radius: var(--radius-xl);
+}
+
+.gui-pr-bulk-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	margin: 0 0 6px;
-	padding: 6px 8px;
-	border: 1px solid var(--color-border, var(--border));
-	border-radius: var(--radius-md);
-	background: var(--color-surface);
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
 }
 
 .gui-pr-bulk-count {
-	flex: 1;
+	display: inline-flex;
+	align-items: baseline;
 	min-width: 0;
-	font-size: 12px;
+	font-size: 11.5px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.gui-pr-bulk-breakdown {
+	font-weight: 400;
 	color: var(--color-text-muted);
 }
 
-/* Row bulk-select checkbox. Renamed from `.gui-pr-check`, which it used to
- * share with the check-state line — the checkbox's fixed 15px box and
- * border landed on that line too. */
-.gui-pr-row-check {
+.gui-pr-bulk-head-actions {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
+	flex: none;
+	gap: 2px;
+}
+
+.gui-pr-bulk-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: 3px;
+	min-width: 0;
+}
+
+.gui-pr-bulk-actions .gui-pbtn {
+	min-height: 24px;
+	height: 24px;
+	padding-inline: 6px;
+	font-size: 11px;
+}
+
+.gui-pr-bulk-hint {
+	padding: 2px 6px;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+/* Compact row override on top of the shared `Checkbox` primitive. */
+.gui-checkbox.gui-pr-row-check {
+	min-width: 20px;
+	min-height: 20px;
+	padding: 2px;
+	margin-top: 1px;
+	flex-shrink: 0;
+	border-radius: var(--radius-sm);
+}
+
+.gui-checkbox.gui-pr-row-check .gui-checkbox-box {
 	width: 15px;
 	height: 15px;
-	margin-top: 2px;
-	flex-shrink: 0;
-	border: 1px solid color-mix(in oklab, var(--color-text) 28%, transparent);
 	border-radius: var(--radius-xs);
-	color: var(--color-accent-fg, #fff);
-	cursor: pointer;
 }
 
-.gui-pr-row-check:focus-visible {
-	outline: 2px solid var(--color-accent);
-	outline-offset: 1px;
-}
-
-.gui-pr-row-check--on {
-	border-color: var(--color-accent);
-	background: var(--color-accent);
+.gui-checkbox.gui-pr-row-check .gui-checkbox-glyph {
+	width: 10px;
+	height: 10px;
 }
 
 .gui-pr-list-row--checked {
 	background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+}
+
+.gui-pr-list-copy-btn {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.gui-pr-list-copy-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-pr-bulk-wrap,
+	.gui-pr-bulk-wrap--open {
+		transition: none;
+	}
+}
+
+.gui-motion-off .gui-pr-bulk-wrap,
+.gui-motion-off .gui-pr-bulk-wrap--open {
+	transition: none;
 }
 
 .gui-pr-checks {
@@ -8651,6 +9249,42 @@ button.traj-error-note:hover {
 	font-variant-numeric: tabular-nums;
 }
 
+.gui-pr-footbar-left {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.gui-pr-mark-read-btn {
+	padding: 1px 6px;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+	color: var(--color-accent);
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.gui-pr-mark-read-btn:hover {
+	background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+}
+
+.gui-pr-mark-read-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-kbd-hint {
+	color: var(--color-text-faint);
+	opacity: 0.72;
+	font-size: 10.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .gui-pr-footbar-right {
 	display: inline-flex;
 	align-items: center;
@@ -8758,7 +9392,283 @@ button.traj-error-note:hover {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.gui-pr-detail-actions .gui-pbtn,
+.gui-pr-detail-actions .gui-pane-action {
+	min-height: 28px;
+	height: 28px;
+	padding-inline: 9px;
+	font-size: 12px;
+}
+
+.gui-pr-workspace--resizable {
+	gap: 0 4px;
+}
+
+.gui-pr-workspace--resizable > .gui-pr-scope-tree {
+	margin-right: 8px;
+}
+
+.gui-pr-resize-band {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: col-resize;
+	user-select: none;
+	touch-action: none;
+}
+
+.gui-pr-resize-band:hover .gui-split-grip,
+.gui-pr-resize-band:focus-visible .gui-split-grip,
+.gui-pr-resize-band[data-resizing="true"] .gui-split-grip {
+	opacity: 1;
+	background: var(--color-accent);
+}
+
+.gui-pr-unread-dot {
+	width: 6px;
+	height: 6px;
+	flex: none;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 22%, transparent);
+}
+
+.gui-pr-saved-views {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: 4px;
+}
+
+.gui-pr-saved-views-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+}
+
+.gui-pr-save-view-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+}
+
+.gui-pr-save-view-btn:hover {
+	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+	color: var(--color-text);
+}
+
+.gui-pr-save-view-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-save-view-form {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px 0 5px;
+	min-width: 0;
+}
+
+.gui-pr-save-view-input {
+	flex: 1 1 auto;
+	width: 0;
+	min-width: 0;
+	max-width: none;
+	box-sizing: border-box;
+	padding: 4px 7px;
+	font-size: 11.5px;
+}
+
+.gui-pr-save-view-icon-btn {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	min-width: 24px;
+	min-height: 24px;
+	padding: 0;
+}
+
+.gui-pr-confirm-dialog {
+	width: min(400px, calc(100vw - 32px));
+}
+
+.gui-pr-confirm-body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px 18px;
+}
+
+.gui-pr-confirm-title {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--color-text);
+}
+
+.gui-pr-confirm-desc {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.gui-pr-confirm-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
 	gap: 6px;
+	margin-top: 4px;
+}
+
+.gui-pr-saved-view-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.gui-pr-saved-view-btn {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.gui-pr-saved-view-del {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	flex: none;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-faint);
+	cursor: pointer;
+	opacity: 0;
+	transition:
+		opacity 120ms ease,
+		background-color 120ms ease,
+		color 120ms ease;
+}
+
+.gui-pr-saved-view-row:hover .gui-pr-saved-view-del,
+.gui-pr-saved-view-del:focus-visible {
+	opacity: 1;
+}
+
+.gui-pr-saved-view-del:hover {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 14%, transparent);
+	color: var(--color-danger, #ef4444);
+}
+
+.gui-pr-saved-view-del:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 1px;
+}
+
+.gui-pr-stack-chip {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	padding: 0 5px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 32%, transparent);
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: var(--color-accent);
+	font-size: 10px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.gui-pr-stack-chip:hover {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+}
+
+.gui-pr-readiness {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 7px;
+	border-radius: var(--radius-full);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.gui-pr-readiness--ready {
+	background: color-mix(in oklab, var(--color-success, #22c55e) 16%, transparent);
+	color: var(--color-success, #4ade80);
+}
+
+.gui-pr-readiness--blocked {
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 16%, transparent);
+	color: var(--color-danger, #f87171);
+}
+
+.gui-pr-readiness--pending {
+	background: color-mix(in oklab, var(--color-warning, #f59e0b) 16%, transparent);
+	color: var(--color-warning, #fbbf24);
+}
+
+.gui-pr-readiness--draft,
+.gui-pr-readiness--merged,
+.gui-pr-readiness--closed {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text-muted);
+}
+
+.gui-pr-audience-bar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+}
+
+.gui-pr-checks-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	padding: 2px 4px 4px;
+}
+
+.gui-pr-ai-cached-model {
+	margin-top: 6px;
+	font-size: 11px;
+	color: var(--color-text-faint);
+}
+
+.gui-pr-bulk-popover {
+	width: min(260px, calc(100vw - 24px));
+	padding: 8px;
+}
+
+.gui-pr-bulk-form {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.gui-pr-row-check-host {
+	display: inline-flex;
+	flex: none;
+}
+
+@media (max-width: 1180px) {
+	.gui-pr-kbd-hint {
+		display: none;
+	}
 }
 
 /* Body + metadata rail. The rail carries everything the scan lines
@@ -8778,49 +9688,94 @@ button.traj-error-note:hover {
 	min-width: 0;
 }
 
-/* Manual AI summary card: quiet until clicked (mounting spends no
- * token), accent-tinted border so the slot reads as the one generated
- * block on the page. */
+/* Manual AI summary card built on `InspectorCard` + `HeightMorph`: quiet
+ * until clicked, accent-tinted hairline so the slot reads cleanly beside
+ * body content, with an inline role/model pill for quick switching. */
 .gui-pr-ai-summary {
-	border: 1px solid color-mix(in oklab, var(--color-accent) 35%, transparent);
-	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--color-accent) 6%, var(--color-surface-sunken, transparent));
-	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 28%, transparent);
+	background:
+		radial-gradient(
+			115% 130% at 6% 0%,
+			color-mix(in oklab, var(--color-accent) 9%, transparent),
+			transparent 58%
+		),
+		color-mix(in oklab, var(--color-surface) 80%, transparent);
 	min-width: 0;
 }
 
-.gui-pr-ai-summary-head {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 11.5px;
-	font-weight: 600;
+.gui-pr-ai-summary-title {
 	color: var(--color-accent);
-	margin-bottom: 8px;
 }
 
-.gui-pr-ai-regenerate {
-	margin-left: auto;
+.gui-pr-ai-summary-meta {
 	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	border: 0;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--color-text-muted);
-	cursor: pointer;
+	gap: 4px;
+	min-width: 0;
 }
 
-.gui-pr-ai-regenerate:hover {
-	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+.gui-pr-ai-model-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 240px;
+	height: 22px;
+	padding: 0 7px 0 8px;
+	border: 1px solid color-mix(in oklab, var(--color-accent) 24%, var(--border));
+	border-radius: var(--radius-full);
+	background: color-mix(in oklab, var(--color-text) 4%, transparent);
+	color: var(--color-text-muted);
+	font-size: 11px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition:
+		background-color 140ms ease,
+		border-color 140ms ease,
+		color 140ms ease;
+}
+
+.gui-pr-ai-model-chip:hover {
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
 	color: var(--color-text);
 }
 
-.gui-pr-ai-regenerate:focus-visible {
+.gui-pr-ai-model-chip:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 1px;
+}
+
+.gui-pr-ai-model-menu {
+	width: min(320px, calc(100vw - 24px));
+	padding: 4px;
+}
+
+.gui-pr-ai-model-list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	max-height: min(360px, 60vh);
+	overflow-y: auto;
+	overflow-x: clip;
+}
+
+.gui-pr-ai-model-sub {
+	font-size: 10.5px;
+	color: var(--color-text-faint);
+	max-width: 140px;
+}
+
+.gui-pr-ai-summary-idle {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.gui-pr-ai-regenerate {
+	width: 22px;
+	height: 22px;
 }
 
 .gui-pr-ai-summary-body {
@@ -8828,6 +9783,28 @@ button.traj-error-note:hover {
 	line-height: 1.6;
 	min-width: 0;
 	overflow-wrap: anywhere;
+}
+
+.gui-pr-ai-error {
+	margin-top: 8px;
+	padding: 7px 9px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-danger, #ef4444) 8%, transparent);
+	border: 1px solid color-mix(in oklab, var(--color-danger, #ef4444) 22%, transparent);
+	font-size: 11.5px;
+	line-height: 1.45;
+	overflow-wrap: anywhere;
+}
+
+.gui-pr-ai-error-model {
+	font-weight: 600;
+	margin-bottom: 2px;
+}
+
+.gui-pr-checks-meter {
+	display: inline-flex;
+	width: 64px;
+	flex: none;
 }
 
 .gui-pr-body-card {
@@ -8874,6 +9851,10 @@ button.traj-error-note:hover {
 	display: block;
 	object-fit: cover;
 	background: color-mix(in oklab, var(--color-text) 8%, transparent);
+}
+
+.gui-pr-avatar--bot-img {
+	box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-accent) 35%, transparent);
 }
 
 .gui-pr-avatar--bot {

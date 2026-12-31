@@ -56,11 +56,13 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 
 		const allItems = enGroups.flatMap(g => g.items);
 		const allIds = new Set(allItems.map(i => i.id));
-		expect(allIds.size).toBe(30);
-		expect(allItems.length).toBe(30);
+		expect(allIds.size).toBe(29);
+		expect(allItems.length).toBe(29);
 
-		// Every capability alias still resolves to a live page in the 4-group nav.
+		// Every live capability alias resolves to a live page in the 4-group nav.
+		// `mcp` aliases to retired `connectors`, which `app.tsx` redirects to Capability Center → Plugins.
 		for (const [alias, target] of Object.entries(SECTION_ALIAS)) {
+			if (target === "connectors") continue;
 			expect(resolveActiveSection(alias, allIds)).toBe(target);
 		}
 
@@ -86,7 +88,7 @@ describe("Wave-15 Stream 15C: 4-group consolidated SettingsNav", () => {
 		const groupSections = host.querySelectorAll("[data-settings-nav-group]");
 		expect(groupSections.length).toBe(4);
 		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav-card").length).toBe(4);
-		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav").length).toBe(22);
+		expect(host.querySelectorAll("[data-settings-nav-group] .gui-settings-nav").length).toBe(21);
 
 		const disclosureBtn = host.querySelector<HTMLButtonElement>(".gui-settings-nav-disclosure-btn");
 		expect(disclosureBtn !== null).toBe(true);

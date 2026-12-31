@@ -801,32 +801,67 @@ describe("PrCenter issue workspace", () => {
 		expect(actions?.textContent).toContain("browser");
 	});
 
-	test("bulk close never sends a merged row to prState closed", async () => {
+	test("bulk actions never send a merged row to prState closed and show state-aware verbs", async () => {
 		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
 		localStorage.setItem("musepi-gui-prcenter-pr-scope:/repo", "all");
 		const mergedPr = prFixture(6, { title: "Merged one", state: "MERGED" });
-		const openPr = prFixture(5, { title: "Open one" });
+		const openPr = prFixture(5, { title: "Open one", state: "OPEN" });
+		const closedPr = prFixture(4, { title: "Closed one", state: "CLOSED" });
 		const calls: Call[] = [];
 		const request = (method: string, params?: Record<string, unknown>): Promise<unknown> => {
 			calls.push({ method, params });
 			if (method === "github.prStatus") return Promise.resolve({ pr: null });
-			if (method === "github.prs") return Promise.resolve({ prs: [mergedPr, openPr] });
+			if (method === "github.prs") return Promise.resolve({ prs: [mergedPr, openPr, closedPr] });
 			if (method === "github.prView") return Promise.resolve({ pr: mergedPr });
 			if (method === "github.prState") return Promise.resolve({ ok: true });
 			return Promise.resolve({});
 		};
 		await render({ request } as unknown as RpcClient);
-		// Check the merged row only: the close button must stay disabled and
-		// no close request may fire for it.
-		const checks = host.querySelectorAll<HTMLElement>(".gui-pr-row-check");
-		expect(checks.length).toBe(2);
+		// Floating dock lives outside the scroll list so toggling never shifts rows.
+		expect(host.querySelector(".gui-pr-list-shell > .gui-pr-bulk-wrap") === null).toBe(false);
+		expect(host.querySelector(".gui-pr-list .gui-pr-bulk") === null).toBe(true);
+		const checks = host.querySelectorAll<HTMLButtonElement>(".gui-pr-row-check");
+		expect(checks.length).toBe(3);
+		// Check the merged row only: no close/reopen button may appear, and no prState call may fire.
 		await act(async () => checks[0]?.click());
 		await flush();
-		const bulk = host.querySelector<HTMLButtonElement>(".gui-pr-bulk button")!;
-		expect(bulk.disabled).toBe(true);
-		await act(async () => bulk.click());
+		const dock = host.querySelector(".gui-pr-bulk")!;
+		expect(dock.textContent).toContain("Merged");
+		expect(dock.textContent).not.toContain("Close (");
+		expect(dock.textContent).not.toContain("Reopen (");
+		expect(calls.filter(call => call.method === "github.prState").length).toBe(0);
+
+		// Adding an open row surfaces "Close (1)" verb and mixed breakdown.
+		await act(async () => checks[1]?.click());
+		await flush();
+		expect(dock.textContent).toContain("2 selected");
+		expect(dock.textContent).toContain("1 open");
+		expect(dock.textContent).toContain("1 merged");
+		expect(dock.textContent).toContain("Close (1)");
+		expect(dock.textContent).not.toContain("Reopen (");
+
+		// Adding a closed row surfaces "Reopen (1)" too.
+		await act(async () => checks[2]?.click());
+		await flush();
+		expect(dock.textContent).toContain("Close (1)");
+		expect(dock.textContent).toContain("Reopen (1)");
+
+		// Clicking bulk close opens confirmation dialog before calling github.prState.
+		const bulkCloseBtn = [...dock.querySelectorAll<HTMLButtonElement>("button")].find(b =>
+			b.textContent?.includes("Close (1)"),
+		)!;
+		await act(async () => bulkCloseBtn.click());
 		await flush();
 		expect(calls.filter(call => call.method === "github.prState").length).toBe(0);
+		const confirmDialog = document.querySelector(".gui-pr-confirm-dialog");
+		expect(confirmDialog !== null).toBe(true);
+		expect(confirmDialog?.textContent).toContain("#5");
+		const confirmBtn = [...confirmDialog!.querySelectorAll<HTMLButtonElement>("button")].find(
+			b => b.textContent?.trim() === "Close",
+		)!;
+		await act(async () => confirmBtn.click());
+		await flush();
+		expect(calls.filter(call => call.method === "github.prState").length).toBe(1);
 	});
 
 	test("the rail sort rows reorder the list by number", async () => {
@@ -1004,7 +1039,7 @@ describe("PrCenter issue workspace", () => {
 		await until(() => document.querySelector(".gui-pr-repo-picker-menu") === null, "nested menu closed");
 	});
 
-	test("AI summary is manual-only: no call on open, one call on click, cached after", async () => {
+	test("AI summary is manual-only, shows resolved model pill, and allows quick switching", async () => {
 		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
 		const detail = prFixture(7, { title: "Ship it" });
 		const calls: Call[] = [];
@@ -1013,27 +1048,124 @@ describe("PrCenter issue workspace", () => {
 			if (method === "github.prStatus") return Promise.resolve({ pr: null });
 			if (method === "github.prs") return Promise.resolve({ prs: [detail] });
 			if (method === "github.prView") return Promise.resolve({ pr: detail });
-			if (method === "github.summary") return Promise.resolve({ summary: "**TL;DR** ready to merge" });
+			if (method === "settings.get") {
+				return Promise.resolve({
+					"session.summary.model": "",
+					knownRoleIds: ["smol", "tiny"],
+					resolvedRoleModels: {
+						smol: { id: "gpt-5-mini", provider: "openai" },
+						tiny: { id: "haiku-4", provider: "anthropic" },
+					},
+				});
+			}
+			if (method === "models.listAvailable") {
+				return Promise.resolve([{ id: "gpt-5-mini", provider: "openai" }]);
+			}
+			if (method === "settings.set") return Promise.resolve({ ok: true });
+			if (method === "github.summary") {
+				return Promise.resolve({ summary: "**TL;DR** ready to merge", model: "openai/gpt-5-mini" });
+			}
 			return Promise.resolve({});
 		};
 		const rpc = { request } as unknown as RpcClient;
 		await render(rpc);
 		// Opening the detail must not spend a token.
 		expect(calls.filter(call => call.method === "github.summary").length).toBe(0);
-		const generate = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-ai-summary button")].find(b =>
-			b.textContent.includes("Generate summary"),
+		// Model/role chip displays the active chain target (@smol · gpt-5-mini).
+		const modelChip = host.querySelector<HTMLButtonElement>(".gui-pr-ai-model-chip")!;
+		expect(modelChip.textContent).toContain("@smol · gpt-5-mini");
+		// Idle button is compact ("Generate") without repeating "summary".
+		const generate = host.querySelector<HTMLButtonElement>(
+			'.gui-pr-ai-summary button[aria-label="Generate summary"]',
 		)!;
+		expect(generate.textContent?.trim()).toBe("Generate");
 		await act(async () => generate.click());
 		await flush();
 		expect(calls.filter(call => call.method === "github.summary")).toEqual([
-			{ method: "github.summary", params: { cwd: "/repo", kind: "pr", number: 7 } },
+			{ method: "github.summary", params: { cwd: "/repo", kind: "pr", number: 7, locale: "en-US" } },
 		]);
 		expect(host.querySelector(".gui-pr-ai-summary-body")?.textContent).toContain("TL;DR");
+
+		// Quick switcher menu updates session.summary.model via settings.set.
+		await act(async () => modelChip.click());
+		await until(() => document.querySelector(".gui-pr-ai-model-menu") !== null, "ai model menu");
+		const tinyOption = [...document.querySelectorAll<HTMLButtonElement>(".gui-pr-ai-model-menu button")].find(
+			b => b.querySelector(".gui-pr-repo-picker-label")?.textContent === "@tiny",
+		)!;
+		await act(async () => tinyOption.click());
+		await flush();
+		expect(calls.filter(call => call.method === "settings.set")).toEqual([
+			{ method: "settings.set", params: { key: "session.summary.model", value: "@tiny" } },
+		]);
 
 		await remount(rpc);
 		// Cached summary renders from localStorage — no second call.
 		expect(host.querySelector(".gui-pr-ai-summary-body")?.textContent).toContain("TL;DR");
 		expect(calls.filter(call => call.method === "github.summary").length).toBe(1);
+	});
+
+	test("supports unread markers, saved views, stacked PR chip, readiness pill, audience filter, and keyboard nav", async () => {
+		localStorage.setItem("musepi-gui-prcenter-tab", "prs");
+		const basePr = prFixture(10, {
+			title: "Base PR",
+			headRefName: "feat/base",
+			baseRefName: "main",
+			reviewDecision: "CHANGES_REQUESTED",
+			reviews: [
+				{ author: { login: "alice" }, state: "CHANGES_REQUESTED", body: "Human review" },
+				{ author: { login: "musepibot[bot]" }, state: "COMMENTED", body: "Bot review" },
+			],
+		});
+		const childPr = prFixture(11, {
+			title: "Child PR",
+			headRefName: "feat/child",
+			baseRefName: "feat/base",
+			updatedAt: "2026-10-25T00:00:00Z",
+		});
+		const request = (method: string, params?: Record<string, unknown>): Promise<unknown> => {
+			if (method === "github.prStatus") return Promise.resolve({ pr: null });
+			if (method === "github.prs") return Promise.resolve({ prs: [childPr, basePr] });
+			if (method === "github.prView")
+				return Promise.resolve({ pr: Number(params?.number) === 10 ? basePr : childPr });
+			return Promise.resolve({});
+		};
+		await render({ request } as unknown as RpcClient);
+		// Unread dots appear until marked read.
+		expect(host.querySelectorAll(".gui-pr-unread-dot").length).toBe(2);
+		// Stacked PR chip identifies parent #10 on #11.
+		expect(host.querySelector(".gui-pr-stack-chip")?.textContent).toContain("#10");
+		// Keyboard navigation (`j`) moves active selection to #10.
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "j" }));
+		});
+		await flush();
+		expect(host.querySelector(".gui-pr-detail-title")?.textContent).toContain("#10");
+		// Merge readiness pill reflects CHANGES_REQUESTED.
+		expect(host.querySelector(".gui-pr-readiness")?.textContent).toContain("Changes requested");
+		// Audience Segmented filter hides bot review when Human is selected.
+		const humanBtn = [...host.querySelectorAll<HTMLButtonElement>(".gui-pr-audience-bar button")].find(b =>
+			b.textContent?.includes("Human"),
+		)!;
+		await act(async () => humanBtn.click());
+		await flush();
+		expect(host.querySelector(".gui-pr-reviews")?.textContent).toContain("Human review");
+		expect(host.querySelector(".gui-pr-reviews")?.textContent).not.toContain("Bot review");
+		// Keyboard `x` toggles bulk selection on active row; Escape clears.
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "x" }));
+		});
+		await flush();
+		expect(host.querySelector(".gui-pr-bulk-wrap--open") !== null).toBe(true);
+		await act(async () => {
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		});
+		await flush();
+		expect(host.querySelector(".gui-pr-bulk-wrap--open")).toBe(null);
+		// Mark all read clears unread dots.
+		const markRead = host.querySelector<HTMLButtonElement>(".gui-pr-mark-read-btn")!;
+		await act(async () => markRead.click());
+		await flush();
+		expect(host.querySelectorAll(".gui-pr-unread-dot").length).toBe(0);
 	});
 
 	test("a long issue list mounts only the visible window", async () => {

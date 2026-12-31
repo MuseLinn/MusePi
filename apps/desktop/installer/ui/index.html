@@ -20,15 +20,17 @@
 
   Host -> page (JSON):
     ready                { appVersion, defaultPath, language }
-    progress             { phase: preparing|awaiting|installing|cancelling, bytes? }
+    progress             { phase: preparing|closing|backingUp|awaiting|unpacking|extracting|installing|cancelling, bytes?, totalBytes?, ratio? }
     installed            { path }
     cancelled            { upgrade }
     failed               { reason: installerExited|installerSilent, upgrade }
     error                { reason: clientRunning|directory, message? }
     directory-picked     { path }
 
-  There is no percentage: the installer runs its file section silently and
-  cannot report one, and the page must not invent one.
+  The host reports real measured phases and bytes from the filesystem. A real
+  ratio is shown only when the installer publishes a known total size
+  (APP_*_UNPACKED_SIZE) or during upgrade backup; otherwise the bar stays
+  indeterminate and no percentage is invented.
 -->
 <html lang="zh-CN" data-theme="dark">
 <head>
@@ -134,21 +136,69 @@
         </section>
 
         <!-- ── 3. 进度 ────────────────────────────────────────────── -->
-        <!-- 静默安装段不提供精确进度，这里只显示安装器发布的阶段与已写入字节数。 -->
+        <!-- 展示真实阶段、字节数、速率与耗时；仅在已知真实总大小时展示比例。 -->
         <section class="page" id="page-progress" aria-labelledby="h-progress">
-            <div class="progress-wrap">
-                <div class="progress-orb"></div>
-                <div class="page-head" style="text-align:center">
-                    <h2 id="h-progress">正在安装</h2>
-                    <p class="lede" id="progress-step">正在检查安装环境…</p>
+            <div class="page-head">
+                <h2 id="h-progress">正在安装</h2>
+                <p class="lede" id="progress-step">正在检查安装环境…</p>
+            </div>
+
+            <ol class="phase-stepper" id="phase-stepper" aria-label="安装阶段">
+                <li class="step active" data-step="prepare">
+                    <span class="step-dot" aria-hidden="true">
+                        <span class="step-num">1</span>
+                        <svg class="step-check" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2l2.3 2.3L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="step-label" id="step-label-prepare">准备</span>
+                </li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li class="step" data-step="extract">
+                    <span class="step-dot" aria-hidden="true">
+                        <span class="step-num">2</span>
+                        <svg class="step-check" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2l2.3 2.3L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="step-label" id="step-label-extract">解压</span>
+                </li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li class="step" data-step="install">
+                    <span class="step-dot" aria-hidden="true">
+                        <span class="step-num">3</span>
+                        <svg class="step-check" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2l2.3 2.3L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="step-label" id="step-label-install">写入</span>
+                </li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li class="step" data-step="finish">
+                    <span class="step-dot" aria-hidden="true">
+                        <span class="step-num">4</span>
+                        <svg class="step-check" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2l2.3 2.3L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span class="step-label" id="step-label-finish">完成</span>
+                </li>
+            </ol>
+
+            <div class="progress-card">
+                <div class="progress-card-head">
+                    <span class="progress-stage-text" id="progress-stage-text">准备中</span>
+                    <span class="progress-ratio" id="progress-ratio"></span>
                 </div>
                 <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-busy="true" id="bar">
-                    <div class="fill"></div>
+                    <div class="fill" id="bar-fill"></div>
                 </div>
                 <div class="progress-meta">
-                    <span id="progress-bytes"></span>
+                    <div class="progress-meta-left">
+                        <span id="progress-bytes"></span>
+                        <span class="progress-sep" id="progress-speed"></span>
+                    </div>
+                    <div class="progress-meta-right">
+                        <span id="progress-elapsed"></span>
+                        <span class="progress-sep" id="progress-eta"></span>
+                    </div>
                 </div>
             </div>
+
+            <p class="progress-note" id="progress-note"></p>
+
             <div class="cancel-confirm" id="cancel-confirm" hidden>
                 <p class="cancel-hint" id="cancel-hint">取消会停止安装并移除本次写入的文件。</p>
                 <div class="cancel-buttons">

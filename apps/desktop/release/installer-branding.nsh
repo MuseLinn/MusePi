@@ -55,6 +55,7 @@
 
 !include "LogicLib.nsh"
 !include "TextFunc.nsh"
+!include "x64.nsh"
 
 ; ── 调色板（与客户端 tokens.css 同源）────────────────────────────────
 !define MUSE_BG   "17151A"
@@ -87,12 +88,15 @@
       ; 在它之后追加（'a'）。反过来写，baseline 会被那次重写抹掉，宿主的
       ; "已写入"就失去了起点。
       Call MusePublishPhase
-      ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
-      ; 目录时，"已写入"也只算本次真正写下的部分。
-      Call MusePublishBaseline
+      ; Clean prepare runs BEFORE baseline measurement so the progress tracker
+      ; does not subtract the wiped pre-install folder size from new writes.
       ${If} $MuseCleanInstall == "1"
         Call MusePerformCleanPrepare
       ${EndIf}
+      ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
+      ; 目录时，"已写入"也只算本次真正写下的部分。
+      Call MusePublishBaseline
+      Call MusePublishExpectedSize
       ; 在页面创建之前切静默：原生进度页/完成页从此不存在。
       SetSilent silent
     ${ElseIf} $MuseHostDecision == "cancel"
@@ -191,7 +195,7 @@ Function MuseStartInstallerHost
 
   ClearErrors
   ; 每个路径都加引号：用户名带空格时 %LOCALAPPDATA% 也一样带空格。
-  Exec '"$PLUGINSDIR\${HOST_RELATIVE_PATH}\MusePiInstallerHost.exe" --ui "$PLUGINSDIR\${HOST_RELATIVE_PATH}\ui\index.html" --install-root "$INSTDIR" --answers "$MuseAnswersFile" --status "$MuseStatusFile" --host-status "$MuseHostStatusFile" --installer-pid $MuseInstallerPid --shortcut-name "${SHORTCUT_NAME}" --app-exe "${PRODUCT_FILENAME}.exe"'
+  Exec '"$PLUGINSDIR\${HOST_RELATIVE_PATH}\MusePiInstallerHost.exe" --ui "$PLUGINSDIR\${HOST_RELATIVE_PATH}\ui\index.html" --install-root "$INSTDIR" --plugins-dir "$PLUGINSDIR" --answers "$MuseAnswersFile" --status "$MuseStatusFile" --host-status "$MuseHostStatusFile" --installer-pid $MuseInstallerPid --shortcut-name "${SHORTCUT_NAME}" --app-exe "${PRODUCT_FILENAME}.exe"'
   ${If} ${Errors}
     StrCpy $MuseHostDecision "error"
   ${EndIf}
@@ -285,30 +289,62 @@ Function MusePublishPhase
   Pop $R1
 FunctionEnd
 
-; 记录安装前 $INSTDIR 已占的字节数，写进状态文件。
+; 记录安装前 $INSTDIR 已占的 KB 数，写进状态文件（baselineKB=）。
 ;
-; 为什么需要它：宿主靠"目标目录相对基线增长了多少"来算写入量，而那个基线
-; 只能由这里给出——只有 NSIS 知道 $INSTDIR 此刻的准确状态（用户可能选了一个
-; 已经装了别的东西的目录，0.8.0 就是这样把别人的文件也算进了"已写入"，显示
-; 出 1723 MB 而产物只有 1241 MB）。
-;
-; 用 ${GetSize} 求的是**未压缩**的目录体量，正好是宿主度量用的同一口径。
-; 目录不存在时 ${GetSize} 会失败，所以先判存在。
+; 使用 KB 而非字节做输出，避免 32 位 NSIS IntOp 在目标目录超过 2 GB 时
+; 溢出为负数；宿主以 64 位整数乘以 1024 换算回字节。
 Function MusePublishBaseline
   Push $R1
   Push $R2
   Push $R3
   ${If} ${FileExists} "$INSTDIR\*.*"
     ${GetSize} "$INSTDIR" "/S=0K" $R1 $R2 $R3
-    ; ${GetSize} 以 KB 给出；转成字节，与宿主的 MeasureBytes 同一单位。
-    IntOp $R1 $R1 * 1024
     FileOpen $R3 "$MuseStatusFile" a
     ${If} $R3 != ""
-      FileWrite $R3 "baseline=$R1$\r$\n"
+      FileSeek $R3 0 END
+      FileWrite $R3 "baselineKB=$R1$\r$\n"
       FileClose $R3
     ${EndIf}
   ${EndIf}
   Pop $R3
+  Pop $R2
+  Pop $R1
+FunctionEnd
+
+; 写出 electron-builder 计算的真实解压后总大小（KB），避免 32 位 NSIS IntOp
+; 在产物超过 2 GB 时溢出；宿主用 64 位整数乘以 1024 得到字节总数。
+; 预览 harness 未定义 APP_*_UNPACKED_SIZE 时不写入，宿主自动退回不确定态。
+Function MusePublishExpectedSize
+  Push $R1
+  Push $R2
+  StrCpy $R1 "0"
+  !ifdef APP_ARM64_UNPACKED_SIZE
+    !ifdef APP_64_UNPACKED_SIZE
+      ${If} ${IsNativeARM64}
+        StrCpy $R1 "${APP_ARM64_UNPACKED_SIZE}"
+      ${Else}
+        StrCpy $R1 "${APP_64_UNPACKED_SIZE}"
+      ${EndIf}
+    !else
+      StrCpy $R1 "${APP_ARM64_UNPACKED_SIZE}"
+    !endif
+  !else
+    !ifdef APP_64_UNPACKED_SIZE
+      StrCpy $R1 "${APP_64_UNPACKED_SIZE}"
+    !else
+      !ifdef APP_32_UNPACKED_SIZE
+        StrCpy $R1 "${APP_32_UNPACKED_SIZE}"
+      !endif
+    !endif
+  !endif
+  ${If} $R1 != "0"
+    FileOpen $R2 "$MuseStatusFile" a
+    ${If} $R2 != ""
+      FileSeek $R2 0 END
+      FileWrite $R2 "expectedKB=$R1$\r$\n"
+      FileClose $R2
+    ${EndIf}
+  ${EndIf}
   Pop $R2
   Pop $R1
 FunctionEnd
@@ -390,50 +426,126 @@ Function MuseApplyHostAnswers
   ${EndIf}
 FunctionEnd
 
-; 清洁安装前先停止占用并清空旧程序目录与待更新安装包缓存（绝不动 ~\.musepi）。
+; 清洁安装前先切出 $INSTDIR、停止占用并清空旧程序目录与残留缓存（绝不动 ~\.musepi）。
 Function MusePerformCleanPrepare
+  Push $R0
+  Push $R1
+  Push $R2
+  ; Ensure this installer process never holds its own CWD handle on $INSTDIR.
+  SetOutPath "$TEMP"
   !ifmacrodef customCheckAppRunning
     !insertmacro customCheckAppRunning
   !endif
-  ; Guard against wiping an unrelated user folder: only clear $INSTDIR when it
-  ; actually holds an existing MusePi installation (never touches ~\.musepi).
+
+  ; Guard against wiping a drive root or an unrelated user folder: treat
+  ; $INSTDIR as a MusePi directory when it holds MusePi.exe, Uninstall MusePi.exe,
+  ; resources\app.asar, a torn Electron payload (chrome_100_percent.pak + resources\),
+  ; or matches the registered InstallLocation. Never touches ~\.musepi.
+  StrCpy $R0 "0"
   ${If} $INSTDIR != ""
-  ${AndIf} ${FileExists} "$INSTDIR\MusePi.exe"
-    RMDir /r "$INSTDIR"
-    CreateDirectory "$INSTDIR"
-  ${ElseIf} $INSTDIR != ""
-  ${AndIf} ${FileExists} "$INSTDIR\Uninstall MusePi.exe"
-    RMDir /r "$INSTDIR"
-    CreateDirectory "$INSTDIR"
+    StrLen $R1 "$INSTDIR"
+    ${If} $R1 > 3
+      ${If} ${FileExists} "$INSTDIR\MusePi.exe"
+      ${OrIf} ${FileExists} "$INSTDIR\Uninstall MusePi.exe"
+      ${OrIf} ${FileExists} "$INSTDIR\resources\app.asar"
+        StrCpy $R0 "1"
+      ${ElseIf} ${FileExists} "$INSTDIR\chrome_100_percent.pak"
+      ${AndIf} ${FileExists} "$INSTDIR\resources\*.*"
+        StrCpy $R0 "1"
+      ${EndIf}
+      !ifdef INSTALL_REGISTRY_KEY
+        ${If} $R0 == "0"
+          ReadRegStr $R2 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+          ${If} $R2 == "$INSTDIR"
+            StrCpy $R0 "1"
+          ${EndIf}
+        ${EndIf}
+      !endif
+    ${EndIf}
   ${EndIf}
+
+  ${If} $R0 == "1"
+    ; Clear read-only/system/hidden flags and retry RMDir up to 3 times.
+    nsExec::Exec `"$SYSDIR\attrib.exe" -R -S -H "$INSTDIR\*.*" /S /D`
+    Pop $R2
+    StrCpy $R1 0
+    ${Do}
+      ClearErrors
+      RMDir /r "$INSTDIR"
+      ${IfNot} ${FileExists} "$INSTDIR\*.*"
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R1 $R1 + 1
+      ${If} $R1 >= 3
+        ${If} $MuseStatusFile != ""
+          FileOpen $R2 "$MuseStatusFile" a
+          ${If} $R2 != ""
+            FileSeek $R2 0 END
+            FileWrite $R2 "cleanPreparePartial=1$\r$\n"
+            FileClose $R2
+          ${EndIf}
+        ${EndIf}
+        DetailPrint "Some files under $INSTDIR could not be removed during clean prepare."
+        ${ExitDo}
+      ${EndIf}
+      Sleep 500
+    ${Loop}
+    CreateDirectory "$INSTDIR"
+    ; Drop stale uninstall keys before installSection runs uninstallOldVersion,
+    ; otherwise NSIS tries to execute the uninstaller we just deleted.
+    !ifdef UNINSTALL_REGISTRY_KEY
+      DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
+    !endif
+    !ifdef UNINSTALL_REGISTRY_KEY_2
+      DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY_2}"
+    !endif
+    !ifdef INSTALL_REGISTRY_KEY
+      DeleteRegKey HKCU "${INSTALL_REGISTRY_KEY}"
+    !endif
+  ${EndIf}
+
   ${If} ${FileExists} "$LOCALAPPDATA\@musepidesktop-app-updater\pending\*.*"
     RMDir /r "$LOCALAPPDATA\@musepidesktop-app-updater\pending"
   ${EndIf}
+  ${If} ${FileExists} "$LOCALAPPDATA\MusePi\installer-rollback\*.*"
+    RMDir /r "$LOCALAPPDATA\MusePi\installer-rollback"
+  ${EndIf}
+  ClearErrors
+  Pop $R2
+  Pop $R1
+  Pop $R0
 FunctionEnd
 
 ; 覆盖 electron-builder 默认 handleUninstallResult 的「弹英文 MessageBox 并 exit 2 死路」：
-; 当旧版本卸载器因文件锁/残损目录返回非零（如 exit 2）时，记录回退标记、重新清理
-; $INSTDIR 下的残留进程并继续覆盖安装，避免把用户卡死在旧版本。
+; 当旧版本卸载器因文件锁/残损目录返回非零（如 exit 2）或因文件已缺失置起 Errors
+; （此时 $R0 仍为 0）时，记录回退标记、清理残留进程，并在末尾无条件 ClearErrors，
+; 避免旧错误标志泄漏进 extractUsing7za 的 IfErrors。
 !macro museHandleUninstallFallback
-  ${If} $R0 != 0
+  ${If} ${Errors}
+  ${OrIf} $R0 != 0
     Push $R1
     ${If} $MuseStatusFile != ""
       FileOpen $R1 "$MuseStatusFile" a
       ${If} $R1 != ""
-        FileWrite $R1 "uninstallFallback=$R0$\r$\n"
+        FileSeek $R1 0 END
+        ${If} $R0 != 0
+          FileWrite $R1 "uninstallFallback=$R0$\r$\n"
+        ${Else}
+          FileWrite $R1 "uninstallFallback=missing$\r$\n"
+        ${EndIf}
         FileClose $R1
       ${EndIf}
     ${EndIf}
     Pop $R1
-    DetailPrint "Previous uninstaller exited with $R0; falling back to in-place replacement."
+    DetailPrint "Previous uninstaller failed (code=$R0); falling back to in-place replacement."
     !ifmacrodef customCheckAppRunning
       !insertmacro customCheckAppRunning
     !endif
     ${If} $MuseCleanInstall == "1"
       Call MusePerformCleanPrepare
     ${EndIf}
-    ClearErrors
   ${EndIf}
+  ClearErrors
 !macroend
 
 !macro customUnInstallCheck
@@ -444,6 +556,57 @@ FunctionEnd
   !insertmacro museHandleUninstallFallback
 !macroend
 
+!endif
+
+!ifdef BUILD_UNINSTALLER
+; Override uninstaller file removal so locked/read-only files are retried and
+; failures are surfaced instead of silently deleting the Uninstall registry key.
+!macro customRemoveFiles
+  ${if} ${isUpdated}
+    CreateDirectory "$PLUGINSDIR\old-install"
+
+    Push ""
+    Call un.atomicRMDir
+    Pop $R0
+
+    ${if} $R0 != 0
+      DetailPrint "File is busy, aborting: $R0"
+
+      Push ""
+      Call un.restoreFiles
+      Pop $R0
+
+      Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+    ${endif}
+  ${endif}
+
+  SetOutPath "$TEMP"
+  nsExec::Exec `"$SYSDIR\attrib.exe" -R -S -H "$INSTDIR\*.*" /S /D`
+  Pop $R0
+  StrCpy $R1 0
+  ${Do}
+    ClearErrors
+    RMDir /r "$INSTDIR"
+    ${ifNot} ${FileExists} "$INSTDIR\MusePi.exe"
+    ${andIfNot} ${FileExists} "$INSTDIR\resources\app.asar"
+      ${ExitDo}
+    ${endif}
+    IntOp $R1 $R1 + 1
+    ${if} $R1 >= 3
+      ${ifNot} ${isUpdated}
+        ${ifNot} ${Silent}
+          MessageBox MB_OK|MB_ICONEXCLAMATION "$(MUSEPI_UNINSTALL_PARTIAL)"
+        ${endif}
+        Abort `Could not remove files in "$INSTDIR".`
+      ${endif}
+      DetailPrint "Some files under $INSTDIR remain locked during update uninstall."
+      SetErrorLevel 2
+      Quit
+    ${endif}
+    Sleep 500
+  ${Loop}
+  ClearErrors
+!macroend
 !endif
 
 ; ──────────────────────────────────────────────────────────────────────
@@ -471,17 +634,20 @@ FunctionEnd
     LangString MUSEPI_UNWELCOME_TITLE ${LANG_SIMPCHINESE} "卸载 ${PRODUCT_NAME}"
     LangString MUSEPI_UNWELCOME_TEXT  ${LANG_SIMPCHINESE} "这将从本机移除 ${PRODUCT_NAME}。$\r$\n$\r$\n你的配置、会话记录与登录凭据会保留，重新安装后仍然可用。$\r$\n若想彻底清除，请在卸载后手动删除 ~\.musepi 目录。"
     LangString MUSEPI_HOST_FAILED ${LANG_SIMPCHINESE} "安装向导启动失败。请确认系统已安装 Microsoft Edge WebView2 运行时后重试。"
+    LangString MUSEPI_UNINSTALL_PARTIAL ${LANG_SIMPCHINESE} "未能移除部分 ${PRODUCT_NAME} 文件（可能仍被占用或缺少权限）。$\r$\n请关闭相关程序后重新卸载，已保留卸载入口以便重试。"
   !endif
 
   !ifdef LANG_TRADCHINESE
     LangString MUSEPI_UNWELCOME_TITLE ${LANG_TRADCHINESE} "解除安裝 ${PRODUCT_NAME}"
     LangString MUSEPI_UNWELCOME_TEXT  ${LANG_TRADCHINESE} "這會從本機移除 ${PRODUCT_NAME}。$\r$\n$\r$\n你的設定、工作階段記錄與登入憑證會保留，重新安裝後仍可使用。$\r$\n若要完全清除，請在解除安裝後手動刪除 ~\.musepi 目錄。"
     LangString MUSEPI_HOST_FAILED ${LANG_TRADCHINESE} "安裝精靈啟動失敗。請確認系統已安裝 Microsoft Edge WebView2 執行階段，然後重試。"
+    LangString MUSEPI_UNINSTALL_PARTIAL ${LANG_TRADCHINESE} "未能移除部分 ${PRODUCT_NAME} 檔案（可能仍被占用或缺少權限）。$\r$\n請關閉相關程式後重新解除安裝，已保留解除安裝項目以便重試。"
   !endif
 
   !ifdef LANG_ENGLISH
     LangString MUSEPI_UNWELCOME_TITLE ${LANG_ENGLISH} "Uninstall ${PRODUCT_NAME}"
     LangString MUSEPI_UNWELCOME_TEXT  ${LANG_ENGLISH} "This removes ${PRODUCT_NAME} from this computer.$\r$\n$\r$\nYour settings, sessions and credentials are kept and will still be there if you reinstall.$\r$\nTo remove everything, delete ~\.musepi after uninstalling."
     LangString MUSEPI_HOST_FAILED ${LANG_ENGLISH} "The setup wizard could not start. Verify that the Microsoft Edge WebView2 Runtime is installed, then retry."
+    LangString MUSEPI_UNINSTALL_PARTIAL ${LANG_ENGLISH} "Some ${PRODUCT_NAME} files could not be removed (they may be locked or require permissions).$\r$\nClose any running process and retry uninstalling. The uninstall entry has been kept."
   !endif
 !macroend

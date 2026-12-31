@@ -24,7 +24,6 @@ import {
 	resolveMode,
 	validateMode,
 } from "@musepi/pi-coding-agent/presets/resolve";
-import { creatorPersonaSections } from "../src/plugins/prompt/preset-creator/index";
 import { designPersonaSections } from "../src/plugins/prompt/preset-design/index";
 
 let dir: string;
@@ -72,18 +71,9 @@ describe("built-in design preset", () => {
 });
 
 describe("built-in creator preset", () => {
-	it("owns the design workflow in its persona package and writes presets through plugin_manager", () => {
-		const prompt = JSON.stringify(creatorPersonaSections);
-		expect(prompt).toContain("用户消息只包含创作需求");
-		// Since 33a7bf542 the creator writes and checks presets through
-		// plugin_manager (`save_preset` / `validate_preset` / `list_presets`) —
-		// the same declaration line the settings page writes — rather than
-		// handing the write off to the settings page alone.
-		expect(prompt).toContain("save_preset");
-		expect(prompt).toContain("validate_preset");
-		expect(prompt).toContain("list_presets");
-		expect(prompt).not.toContain("docs/archive");
-		expect(BUILTIN_MODE_TEMPLATES.creator?.plugins).toContainEqual({ name: "musepi-preset-creator" });
+	it("falls back retired creator preset ids to work when absent on disk", () => {
+		expect(BUILTIN_MODE_TEMPLATES.creator).toBeUndefined();
+		expect(resolveMode("creator", id => BUILTIN_MODE_TEMPLATES[id]).id).toBe("work");
 	});
 });
 
@@ -180,47 +170,23 @@ describe("ensureModeTemplates upgrade path", () => {
 		expect(upgraded.plugins).toContainEqual({ name: "musepi-preset-design" });
 	});
 
-	it("upgrades untouched v7 compositions and preserves edited rows", () => {
-		for (const id of ["design", "creator"] as const) {
-			const legacy = LEGACY_TEMPLATES[7]?.[id];
-			expect(legacy).toBeDefined();
-			writeFileSync(
-				modeFilePath(dir, id),
-				`${JSON.stringify({ ...legacy, builtinRevision: 7 }, null, 2)}\n`,
-				"utf8",
-			);
-		}
-		ensureModeTemplates(dir);
-		for (const id of ["design", "creator"] as const) {
-			expect(readJson(id).builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
-			expect(readJson(id).plugins).toEqual([{ name: `musepi-preset-${id}` }, { name: "musepi-product-skills" }]);
-		}
-
-		const edited = { ...LEGACY_TEMPLATES[7]?.creator, builtinRevision: 7, plugins: [{ name: "custom-plugin" }] };
-		writeFileSync(modeFilePath(dir, "creator"), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
-		ensureModeTemplates(dir);
-		expect(readJson("creator").plugins).toEqual([{ name: "custom-plugin" }]);
-		expect(readJson("creator").builtinRevision).toBe(7);
-	});
-
-	it("upgrades an untouched v8 creator and preserves an edited creator", () => {
-		const legacy = LEGACY_TEMPLATES[8]?.creator;
+	it("upgrades untouched v7 design composition and preserves edited rows", () => {
+		const legacy = LEGACY_TEMPLATES[7]?.design;
 		expect(legacy).toBeDefined();
 		writeFileSync(
-			modeFilePath(dir, "creator"),
-			`${JSON.stringify({ ...legacy, builtinRevision: 8 }, null, 2)}\n`,
+			modeFilePath(dir, "design"),
+			`${JSON.stringify({ ...legacy, builtinRevision: 7 }, null, 2)}\n`,
 			"utf8",
 		);
 		ensureModeTemplates(dir);
-		expect(readJson("creator").builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
-		expect(readJson("creator").prompt).toBeUndefined();
-		expect(readJson("creator").plugins).toContainEqual({ name: "musepi-preset-creator" });
+		expect(readJson("design").builtinRevision).toBe(BUILTIN_TEMPLATE_REVISION);
+		expect(readJson("design").plugins).toEqual([{ name: "musepi-preset-design" }, { name: "musepi-product-skills" }]);
 
-		const edited = { ...legacy, builtinRevision: 8, label: "My creator" };
-		writeFileSync(modeFilePath(dir, "creator"), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
+		const edited = { ...legacy, builtinRevision: 7, plugins: [{ name: "custom-plugin" }] };
+		writeFileSync(modeFilePath(dir, "design"), `${JSON.stringify(edited, null, 2)}\n`, "utf8");
 		ensureModeTemplates(dir);
-		expect(readJson("creator").label).toBe("My creator");
-		expect(readJson("creator").builtinRevision).toBe(8);
+		expect(readJson("design").plugins).toEqual([{ name: "custom-plugin" }]);
+		expect(readJson("design").builtinRevision).toBe(7);
 	});
 
 	it("leaves a user-edited preset alone", () => {

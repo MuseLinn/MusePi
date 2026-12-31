@@ -179,6 +179,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		details:
 			"Workers, DNS and account resources. Changes here reach production traffic, so check the zone before editing a record.",
 		detailsZh: "Workers、DNS 与账户资源。这里的改动会影响线上流量，改记录之前先确认是哪个 zone。",
+		skills: [
+			{
+				id: "cloudflare-skills",
+				name: "Cloudflare Skills",
+				description: "Official Cloudflare Workers, Agents SDK, and Durable Objects skills.",
+				descriptionZh: "Cloudflare 官方 Workers、Agents SDK 与 Durable Objects 技能集。",
+				sourceUrl: "https://github.com/cloudflare/skills",
+				installSpec: "cloudflare/skills",
+			},
+		],
 		...oauth("https://mcp.cloudflare.com/mcp"),
 	},
 	{
@@ -194,6 +204,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		details:
 			"Projects, deployments and their logs. A failed build can be read from the deployment rather than opened in a browser.",
 		detailsZh: "项目、部署与部署日志。构建失败可以直接从部署记录里读，不用再开浏览器。",
+		skills: [
+			{
+				id: "vercel-agent-skills",
+				name: "Vercel Agent Skills",
+				description: "Official React, Next.js, and Vercel deployment best-practice skills.",
+				descriptionZh: "Vercel 官方 React、Next.js 与部署最佳实践技能集。",
+				sourceUrl: "https://github.com/vercel-labs/agent-skills",
+				installSpec: "vercel-labs/agent-skills",
+			},
+		],
 		...oauth("https://mcp.vercel.com"),
 	},
 	{
@@ -227,6 +247,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		details:
 			"Sites, deploys and forms. The deploy list carries the failure reason, so a broken build is one question away.",
 		detailsZh: "站点、部署与表单。部署列表里带着失败原因，构建坏了问一句就够。",
+		skills: [
+			{
+				id: "netlify-context-and-tools",
+				name: "Netlify Skills",
+				description: "Official Netlify Functions, Edge Functions, Blobs, and Forms skills.",
+				descriptionZh: "Netlify 官方 Functions、Edge Functions、Blobs 与 Forms 技能集。",
+				sourceUrl: "https://github.com/netlify/context-and-tools",
+				installSpec: "netlify/context-and-tools",
+			},
+		],
 		...oauth("https://netlify-mcp.netlify.app/mcp"),
 	},
 	{
@@ -297,6 +327,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		category: "dev",
 		examples: ["Show the current API for this library's router"],
 		examplesZh: ["给我看这个库路由的当前 API"],
+		skills: [
+			{
+				id: "context7-docs",
+				name: "Context7",
+				description: "Official Upstash Context7 documentation lookup skill and CLI.",
+				descriptionZh: "Upstash 官方 Context7 最新文档查询技能与 CLI。",
+				sourceUrl: "https://github.com/upstash/context7",
+				installSpec: "upstash/context7",
+			},
+		],
 		verified: "none",
 		docsUrl: "https://github.com/upstash/context7",
 		description: "Library documentation and code examples.",
@@ -365,6 +405,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		detailsZh: "页面、数据库与知识库内容。可以把一段对话直接起稿成页面，放到团队原本就在看的位置。",
 		examples: ["Draft a page from these meeting notes", "What does our onboarding doc say about expenses?"],
 		examplesZh: ["根据这份会议纪要起草一个页面", "入职文档里关于报销是怎么写的？"],
+		skills: [
+			{
+				id: "notion-skills",
+				name: "Notion Skills",
+				description: "Official Notion Agent Skills for workspace documentation and workflows.",
+				descriptionZh: "Notion 官方工作区文档与协作工作流技能集。",
+				sourceUrl: "https://github.com/makenotion/skills",
+				installSpec: "makenotion/skills",
+			},
+		],
 		...oauth("https://mcp.notion.com/mcp"),
 	},
 	{
@@ -809,6 +859,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		detailsZh: "数据库、表与项目设置。最值得先问的两件事是行级安全和慢查询。",
 		examples: ["Which tables have no row-level security?", "Show the slowest queries this week"],
 		examplesZh: ["哪些表没有行级安全策略？", "看看这周最慢的查询"],
+		skills: [
+			{
+				id: "supabase-agent-skills",
+				name: "Supabase Agent Skills",
+				description: "Official Postgres performance, RLS, migration, and Edge Functions skills.",
+				descriptionZh: "Supabase 官方 Postgres 性能、RLS、迁移与 Edge Functions 技能集。",
+				sourceUrl: "https://github.com/supabase/agent-skills",
+				installSpec: "supabase/agent-skills",
+			},
+		],
 		...oauth("https://mcp.supabase.com/mcp"),
 	},
 	{
@@ -988,6 +1048,16 @@ export const BUNDLED_CONNECTORS: readonly Seed[] = [
 		descriptionZh: "支付、发票与客户。",
 		details: "Payments, invoices and customers. Money data is sensitive, so read before writing.",
 		detailsZh: "支付、发票与客户。资金数据敏感，先读再写。",
+		skills: [
+			{
+				id: "stripe-ai",
+				name: "Stripe AI Toolkit",
+				description: "Official Stripe integration guidelines and agent toolkit skills.",
+				descriptionZh: "Stripe 官方支付集成指南与智能体技能工具包。",
+				sourceUrl: "https://github.com/stripe/ai",
+				installSpec: "stripe/ai",
+			},
+		],
 		...oauth("https://mcp.stripe.com"),
 	},
 	{

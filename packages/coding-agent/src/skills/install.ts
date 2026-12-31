@@ -14,8 +14,8 @@
  * Local paths are also accepted (git clone of a local path), which keeps the
  * whole flow testable offline.
  */
-import { existsSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
+import { cp, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { parseGitUrl } from "../extensibility/plugins/shared/git-url";
@@ -191,6 +191,57 @@ async function installFromClonedRepo(
 		url: redactSourceUrl(opts.url),
 		...(opts.subdir ? { subdir: opts.subdir } : {}),
 		...(commit ? { commit } : {}),
+		...(contentHash ? { contentHash } : {}),
+		installedAt: new Date().toISOString(),
+	});
+	return { name, dir: dest };
+}
+
+export interface InstallLocalSkillOptions {
+	localPath: string;
+	name?: string;
+	destRoot: string;
+	overwrite?: boolean;
+}
+
+/** Install a skill folder directly from a local directory containing `SKILL.md`. */
+export async function installSkillFromLocalDir(opts: InstallLocalSkillOptions): Promise<InstalledSkill> {
+	const raw = opts.localPath.trim();
+	if (!raw) throw new Error("localPath is required");
+	if (!path.isAbsolute(raw)) throw new Error(`localPath must be an absolute path: "${raw}"`);
+	if (!existsSync(raw)) throw new Error(`directory does not exist: "${raw}"`);
+	const info = statSync(raw);
+	if (!info.isDirectory()) throw new Error(`not a directory: "${raw}"`);
+	const skillMd = path.join(raw, "SKILL.md");
+	if (!existsSync(skillMd) || !statSync(skillMd).isFile()) {
+		throw new Error(`no SKILL.md found in directory: "${raw}"`);
+	}
+	const srcReal = await realpath(raw);
+	const name = skillTargetName(srcReal, opts.name);
+	if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+		throw new Error(`derived skill name is not filesystem-safe: "${name}"`);
+	}
+	const dest = path.resolve(opts.destRoot, name);
+	const destRootReal = existsSync(opts.destRoot) ? await realpath(opts.destRoot) : path.resolve(opts.destRoot);
+	const destCanonical = existsSync(dest) ? await realpath(dest) : path.join(destRootReal, name);
+	if (srcReal === destCanonical || destCanonical.startsWith(`${srcReal}${path.sep}`)) {
+		throw new Error(`source directory cannot contain destination "${dest}"`);
+	}
+	if (existsSync(dest) && !opts.overwrite) {
+		throw new Error(`skill "${name}" already exists (pass overwrite to replace)`);
+	}
+	await cp(srcReal, dest, {
+		recursive: true,
+		filter: entry => {
+			const base = path.basename(entry);
+			return base !== ".git" && base !== "node_modules";
+		},
+	});
+	const contentHash = await hashSkillDirectory(dest);
+	await writeSkillSource(dest, {
+		schemaVersion: 1,
+		source: "local",
+		url: srcReal,
 		...(contentHash ? { contentHash } : {}),
 		installedAt: new Date().toISOString(),
 	});

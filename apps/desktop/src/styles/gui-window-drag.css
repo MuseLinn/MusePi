@@ -110,6 +110,7 @@
  * added a band above it should be traceable to this list. */
 [data-gui-window-drag="off"],
 .gui-header-menu,
+.gui-header--split,
 .gui-instance,
 .gui-header-command,
 .gui-side-keeper > .gui-pane-side,

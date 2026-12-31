@@ -14,7 +14,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { lookupSkillMarketIcon } from "@musepi/client-core/src/lib/skill-market";
 import { extensionDisplayName } from "@musepi/client-core/src/lib/slot-registry";
 import { morphSurfaceFrom, surfaceName, withViewTransition } from "@musepi/client-core/src/lib/view-transition";
-import { GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
+import { AdaptiveChunkGrid, Card, GuiSelect, Icon, ScrollFloatingHeader } from "@musepi/client-ui-primitives";
 import { StateIcon } from "@musepi/client-ui-primitives/src/client/StateIcon";
 import { Switch } from "@musepi/client-ui-settings-form";
 import type { LocalizedPluginText } from "@musepi/pi-wire";
@@ -50,7 +50,7 @@ import { createPortal } from "react-dom";
 
 /** Install provenance recorded by the daemon (`.musepi-skill.json`). */
 interface SkillMarketMeta {
-	source: "skillhub" | "skills.sh" | "git";
+	source: "skillhub" | "skills.sh" | "git" | "local";
 	slug?: string;
 	repo?: string;
 	url?: string;
@@ -171,6 +171,7 @@ function skillLevelLabel(s: SkillRow): string {
 
 /** 卡片副行:`官方 · SkillHub · v2.1.0` 的同一根线索在列表视图复用。 */
 function skillOriginLabel(s: SkillRow): string {
+	if (s.market?.source === "local") return t("tools.skillOriginLocal");
 	const provider = s._source?.providerName ?? s._source?.provider ?? s.source;
 	if (s.source.startsWith("managed")) return t("tools.skillOriginOfficial");
 	if (s.filePath === "") return t("tools.skillOriginExtension");
@@ -642,7 +643,7 @@ function SkillDrawer({
 					)}
 					{tab === "skillmd" &&
 						(detail ? (
-							<Markdown text={detail.content} basePath={basePath} />
+							<Markdown text={detail.content} basePath={basePath} allowHtml />
 						) : (
 							<div className="text-[12px] text-[var(--color-text-faint)]">{t("tools.noContent")}</div>
 						))}
@@ -1039,13 +1040,18 @@ function InstalledSkillsPane({
 
 	const counts = useMemo(() => {
 		const list = skills ?? [];
-		return {
-			total: list.length,
-			official: list.filter(s => s.source.startsWith("managed") || skillLevel(s) === "builtin").length,
-			user: list.filter(s => skillLevel(s) === "user").length,
-			project: list.filter(s => skillLevel(s) === "project").length,
-			disabled: list.filter(s => s.ignored).length,
-		};
+		let official = 0;
+		let user = 0;
+		let project = 0;
+		let disabled = 0;
+		for (const s of list) {
+			const lvl = skillLevel(s);
+			if (s.source.startsWith("managed") || lvl === "builtin") official += 1;
+			if (lvl === "user") user += 1;
+			else if (lvl === "project") project += 1;
+			if (s.ignored) disabled += 1;
+		}
+		return { total: list.length, official, user, project, disabled };
 	}, [skills]);
 
 	const filtered = useMemo(() => {
@@ -1277,19 +1283,29 @@ function InstalledSkillsPane({
 							</button>
 						</div>
 					) : view === "grid" ? (
-						<div className="gui-cap-grid">
-							{filtered.map(s => {
+						<AdaptiveChunkGrid
+							items={filtered}
+							className="gui-cap-grid"
+							chunkGap={12}
+							estimateChunkHeight={380}
+							getKey={s => s.name}
+							renderItem={s => {
 								const picked = selected.has(s.name);
 								return (
-									<div
-										key={s.name}
+									<Card
+										as="div"
+										variant="interactive"
+										padding="sm"
 										role="button"
 										tabIndex={0}
-										style={{ viewTransitionName: skillSurfaceName(s.name) }}
+										style={
+											drawerName === s.name ? { viewTransitionName: skillSurfaceName(s.name) } : undefined
+										}
 										data-capability-skill={s.name}
-										className={`gui-cap-card${picked ? " gui-cap-card--picked" : ""}${s.ignored ? " gui-cap-card--off" : ""}`}
+										className={`gui-plugin-card gui-skill-pcard${picked ? " gui-cap-card--picked" : ""}${s.ignored ? " gui-cap-card--off" : ""}`}
 										onClick={() => (manage ? toggleSelected(s.name) : openSkillDrawer(s.name))}
 										onKeyDown={e => {
+											if (e.target !== e.currentTarget) return;
 											if (e.key === "Enter" || e.key === " ") {
 												e.preventDefault();
 												if (manage) toggleSelected(s.name);
@@ -1302,9 +1318,33 @@ function InstalledSkillsPane({
 												{picked && <Icon name="check" className="h-3 w-3" />}
 											</span>
 										)}
-										<div className="gui-cap-card-top">
-											<SkillGlyph skill={s} size={30} />
-											<span className="gui-cap-card-name">{s.name}</span>
+										<div className="gui-plugin-card-icon">
+											<SkillGlyph skill={s} size={32} />
+										</div>
+										<div className="gui-plugin-card-content">
+											<div className="gui-plugin-card-name">{s.name}</div>
+											<div className="gui-plugin-card-desc">{s.description || "—"}</div>
+											<div className="gui-plugin-card-foot">
+												{updates?.get(s.name)?.updateAvailable === true && (
+													<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+														{t("tools.skillUpdateAvailable")}
+													</span>
+												)}
+												{s.ignored ? (
+													<span className="gui-ext-item-tag gui-ext-item-tag--err">
+														{t("tools.skillDisabled")}
+													</span>
+												) : (
+													<span className="gui-ext-item-tag gui-ext-item-tag--gui">
+														{t("tools.skillEnabled")}
+													</span>
+												)}
+												<span className="gui-cap-card-meta">
+													{skillLevelLabel(s)} · {skillOriginLabel(s)} · {skillVersionLabel(s)}
+												</span>
+											</div>
+										</div>
+										<div className="gui-plugin-card-actions">
 											<button
 												type="button"
 												className="gui-cap-card-menu"
@@ -1317,44 +1357,26 @@ function InstalledSkillsPane({
 												<Icon name="more-2" className="h-3.5 w-3.5" />
 											</button>
 										</div>
-										<div className="gui-cap-card-desc">{s.description || "—"}</div>
-										{/* 三行结构（顶行 / 描述 / 脚注）与市场卡片一致：状态标签在左、
-										 * 淡色 meta 在右。曾把 级别·来源·版本 单列一行、再把「内置 ·
-										 * 随客户端分发 · 不可卸载」塞进脚注 —— 同一件事说两遍，还把
-										 * 脚注挤到贴着下边框。不可卸载的说明留在详情抽屉的风险块里。 */}
-										<div className="gui-cap-card-foot">
-											{updates?.get(s.name)?.updateAvailable === true && (
-												<span className="gui-ext-item-tag gui-ext-item-tag--gui">
-													{t("tools.skillUpdateAvailable")}
-												</span>
-											)}
-											{s.ignored ? (
-												<span className="gui-ext-item-tag gui-ext-item-tag--err">
-													{t("tools.skillDisabled")}
-												</span>
-											) : (
-												<span className="gui-ext-item-tag gui-ext-item-tag--gui">
-													{t("tools.skillEnabled")}
-												</span>
-											)}
-											<span className="gui-cap-card-meta">
-												{skillLevelLabel(s)} · {skillOriginLabel(s)} · {skillVersionLabel(s)}
-											</span>
-										</div>
-									</div>
+									</Card>
 								);
-							})}
-						</div>
+							}}
+						/>
 					) : (
-						<div className="gui-cap-list">
-							{filtered.map(s => {
+						<AdaptiveChunkGrid
+							items={filtered}
+							className="gui-cap-list"
+							chunkGap={2}
+							estimateChunkHeight={460}
+							getKey={s => s.name}
+							renderItem={s => {
 								const picked = selected.has(s.name);
 								return (
 									<div
-										key={s.name}
 										role="button"
 										tabIndex={0}
-										style={{ viewTransitionName: skillSurfaceName(s.name) }}
+										style={
+											drawerName === s.name ? { viewTransitionName: skillSurfaceName(s.name) } : undefined
+										}
 										data-capability-skill={s.name}
 										className={`gui-cap-listrow${picked ? " gui-cap-card--picked" : ""}`}
 										onClick={() => (manage ? toggleSelected(s.name) : openSkillDrawer(s.name))}
@@ -1389,8 +1411,8 @@ function InstalledSkillsPane({
 										)}
 									</div>
 								);
-							})}
-						</div>
+							}}
+						/>
 					)}
 				</div>
 
@@ -1487,7 +1509,13 @@ function InstalledSkillsPane({
 	);
 }
 
-export function CapabilityCenter({ rpc }: { rpc: RpcClient | null }): ReactNode {
+export function CapabilityCenter({
+	rpc,
+	onCountChange,
+}: {
+	rpc: RpcClient | null;
+	onCountChange?(n: number): void;
+}): ReactNode {
 	const [screen, setScreen] = useState<"installed" | "acquire">("installed");
 
 	// MarketplaceGrid's duck-typed client + action routing (same shape the
@@ -1539,7 +1567,7 @@ export function CapabilityCenter({ rpc }: { rpc: RpcClient | null }): ReactNode 
 
 	return (
 		<div className="gui-cap">
-			<InstalledSkillsPane rpc={rpc} onAcquire={() => setScreen("acquire")} />
+			<InstalledSkillsPane rpc={rpc} onCountChange={onCountChange} onAcquire={() => setScreen("acquire")} />
 		</div>
 	);
 }

@@ -34,103 +34,51 @@
 	min-width: 0;
 }
 
-.mp-filter-bar {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
-}
-
-.mp-chip {
-	padding: 2px 8px;
-	border: 1px solid var(--border);
-	border-radius: 999px;
-	background: transparent;
-	color: var(--fg-muted);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	cursor: pointer;
-	transition:
-		border-color 120ms ease-out,
-		color 120ms ease-out,
-		background 120ms ease-out,
-		transform 100ms ease-out;
-}
-
-.mp-chip:hover {
-	color: var(--fg);
-	border-color: var(--border-strong);
-}
-
-.mp-chip:active {
-	transform: scale(0.96);
-}
-
-.mp-chip:focus-visible {
-	outline: none;
-	border-color: var(--accent-bd);
-	box-shadow: 0 0 0 2px var(--ring);
-}
-
-.mp-chip--active {
-	color: var(--accent-fg);
-	background: var(--accent-muted);
-	border-color: var(--accent-bd);
-}
-
-/* --- segments (installed / catalog / custom sources) -------------------- */
-
-.mp-segments {
-	display: flex;
-	gap: 2px;
-	padding: 2px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	background: var(--bg-inset);
-}
-
-.mp-segment {
+.mp-filter-trigger {
 	display: inline-flex;
-	gap: 6px;
 	align-items: center;
-	flex: 1;
-	justify-content: center;
-	padding: 5px 8px;
-	border: none;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	color: var(--fg-muted);
-	font: inherit;
-	font-size: var(--ui-font-size-xs);
-	font-weight: 500;
-	cursor: pointer;
-	transition:
-		background 120ms ease-out,
-		color 120ms ease-out;
+	gap: 5px;
+	height: 32px;
+	padding: 0 9px;
 }
 
-.mp-segment:hover {
-	color: var(--fg);
+.mp-filter-trigger--active {
+	color: var(--accent);
+	border-color: var(--accent-bd);
+	background: var(--accent-muted);
 }
 
-.mp-segment:focus-visible {
-	outline: none;
-	box-shadow: 0 0 0 2px var(--ring);
+.mp-filter-label {
+	max-width: 112px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.mp-segment--active {
-	background: var(--bg-raised);
-	color: var(--fg);
-	box-shadow: 0 1px 2px color-mix(in oklab, var(--bg) 60%, transparent);
+.mp-filter-menu {
+	min-width: 188px;
+	max-height: 320px;
+	overflow-y: auto;
 }
 
-.mp-segment-count {
-	padding: 0 5px;
-	border-radius: 999px;
-	background: var(--bg-overlay);
+.mp-filter-menu-title {
+	padding: 6px 10px 4px;
 	color: var(--fg-faint);
-	font-family: var(--font-mono);
-	font-size: 10px;
-	line-height: 15px;
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.mp-filter-menu-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+
+.mp-back-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 }
 
 /* --- custom marketplace sources ---------------------------------------- */
@@ -223,63 +171,40 @@
 .mp-section {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	animation: mp-fade-in 200ms ease-out both;
 }
 
 .mp-section-title {
-	margin: 0;
-	color: var(--fg-faint);
-	font-size: var(--ui-font-size-xs);
-	font-weight: 500;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
+	margin: 4px 0 0;
+	color: var(--fg-muted);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
 }
 
 .mp-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	gap: 8px;
+	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+	gap: 10px;
 }
 
-/* --- card -------------------------------------------------------------- */
+/* --- card (built on @musepi/client-ui-primitives `<Card>`) ------------- */
 
 .mp-card {
 	position: relative;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 10px 12px;
-	border: 1px solid var(--border);
-	/* Cards sit one step above compact controls on the radius ladder
-	 * (docs/gui/design.md): md is for buttons/inputs, lg for card surfaces. */
-	border-radius: var(--radius-lg);
-	background: var(--bg-raised);
 	/* entrance stagger: parent sets --mp-i per card (0..n) */
-	animation: mp-card-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-	animation-delay: calc(min(var(--mp-i, 0), 12) * 28ms);
-	transition:
-		border-color 150ms ease-out,
-		background 150ms ease-out,
-		transform 150ms ease-out,
-		box-shadow 150ms ease-out;
+	animation: mp-card-in 240ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+	animation-delay: calc(min(var(--mp-i, 0), 12) * 24ms);
 }
 
-.mp-card:hover {
-	border-color: var(--border-strong);
-	background: var(--bg-overlay);
-	transform: translateY(-2px);
-	box-shadow: 0 4px 16px oklch(0 0 0 / 18%);
-}
-
-/* installed: accent border at rest + a soft accent wash so users see
- * what's already on without hunting for the button label */
-.mp-card--installed {
+/* installed: subtle accent border at rest so users spot active plugins
+ * without losing the shared `<Card>` shadow ladder. */
+.gui-pcard.mp-card--installed {
 	border-color: var(--accent-bd);
-	box-shadow: inset 0 0 0 999px color-mix(in oklab, var(--accent-muted) 22%, transparent);
 }
 
-.mp-card--installed:hover {
+.gui-pcard.mp-card--installed:hover:not(:disabled) {
 	border-color: var(--accent);
 }
 
@@ -307,35 +232,6 @@
 	animation: mp-spin 700ms linear infinite;
 }
 
-.mp-card-face {
-	display: flex;
-	gap: 10px;
-	align-items: flex-start;
-	width: 100%;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	text-align: left;
-	font: inherit;
-	cursor: pointer;
-	transition: opacity 150ms ease-out;
-}
-
-.mp-card-face:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-	border-radius: var(--radius-sm);
-}
-
-.mp-card-body {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	min-width: 0;
-}
-
 .mp-card-head {
 	display: flex;
 	gap: 8px;
@@ -344,10 +240,7 @@
 }
 
 .mp-card-name {
-	flex: 1;
 	min-width: 0;
-	color: var(--fg);
-	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -357,27 +250,17 @@
 	flex: none;
 	color: var(--fg-faint);
 	font-family: var(--font-mono);
-	font-size: var(--ui-font-size-xs);
-}
-
-.mp-card-desc {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	overflow: hidden;
-	color: var(--fg-muted);
-	font-size: var(--ui-font-size-xs);
-	line-height: 1.4;
+	font-size: 10.5px;
+	font-weight: 400;
 }
 
 .mp-card-meta {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 5px;
 	align-items: center;
 	color: var(--fg-faint);
-	font-size: var(--ui-font-size-xs);
+	font-size: 11px;
 }
 
 .mp-card-badge {
@@ -388,7 +271,9 @@
 	border: 1px solid var(--accent-bd);
 	border-radius: 999px;
 	background: var(--accent-muted);
-	color: var(--accent-fg);
+	/* `--accent-fg` is tuned for solid `--accent` fills (near-white in light mode);
+	 * mix accent with `--fg` so tinted pills stay legible in both schemes. */
+	color: color-mix(in oklab, var(--accent) 78%, var(--fg));
 	font-size: 10px;
 	line-height: 16px;
 }
@@ -430,18 +315,33 @@
 }
 
 .mp-card-chip {
-	padding: 1px 5px;
+	padding: 0 5px;
 	border: 1px solid var(--border);
 	border-radius: var(--radius-sm);
 	color: var(--fg-muted);
 	font-family: var(--font-mono);
 	font-size: 10px;
+	line-height: 16px;
 }
 
 .mp-card-actions {
-	display: flex;
-	gap: 6px;
-	justify-content: flex-end;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.mp-icon-btn {
+	display: inline-grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: var(--radius-md);
+}
+
+.mp-menu-item--danger {
+	color: var(--err);
 }
 
 /* --- buttons ----------------------------------------------------------- */
@@ -541,18 +441,18 @@
 
 .mp-skeleton-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	gap: 8px;
+	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+	gap: 10px;
 }
 
 .mp-skeleton-card {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	height: 118px;
-	padding: 10px 12px;
+	height: 76px;
+	padding: 12px;
 	border: 1px solid var(--border);
-	border-radius: var(--radius);
+	border-radius: var(--radius-lg);
 	background: var(--bg-raised);
 	overflow: hidden;
 }
@@ -638,12 +538,9 @@
 	.mp-card:hover {
 		transform: none;
 	}
-	.mp-chip,
-	.mp-btn,
-	.mp-card-face {
+	.mp-btn {
 		transition: none;
 	}
-	.mp-chip:active,
 	.mp-btn:active:not(:disabled) {
 		transform: none;
 	}

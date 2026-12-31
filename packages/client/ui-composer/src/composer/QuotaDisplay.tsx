@@ -7,7 +7,11 @@
  */
 import { Segmented, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
-import { forecastQuotaLimit, formatShortEta, inferQuotaWindowMs } from "@musepi/client-core/src/lib/usage-insights";
+import {
+	formatShortEta,
+	inferQuotaWindowMs,
+	QuotaPaceTracker,
+} from "@musepi/client-core/src/lib/usage-insights";
 import {
 	fmtQuotaDuration,
 	formatQuotaPercent,
@@ -53,6 +57,8 @@ const EMPTY_QUOTA_SNAPSHOT: UsageQuotaSnapshot = {
 };
 
 const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+// Module-scoped passive sliding-window tracker shared by usage cards and Settings → Usage.
+const sharedQuotaPaceTracker = new QuotaPaceTracker();
 
 function useQuotaDisplayMode(): [QuotaDisplayMode, (next: QuotaDisplayMode) => void] {
 	const [mode, setMode] = useState<QuotaDisplayMode>(readQuotaDisplayMode);
@@ -238,6 +244,7 @@ export function QuotaConcentricRing({
 
 function QuotaLimitRow({
 	limit,
+	poolKey,
 	displayLabel,
 	now,
 	locale,
@@ -246,6 +253,7 @@ function QuotaLimitRow({
 	compact = false,
 }: {
 	limit: UsageLimitView;
+	poolKey?: string;
 	displayLabel?: string;
 	now: number;
 	locale: string;
@@ -260,10 +268,36 @@ function QuotaLimitRow({
 		used === null ? 0 : Math.min(100, Math.max(0, (displayMode === "remaining" ? 1 - used : used) * 100));
 	const resetsAt = limit.window?.resetsAt;
 	const resetsIn = typeof resetsAt === "number" && resetsAt > now ? fmtQuotaDuration(resetsAt - now) : null;
+	const windowSpanMs = inferQuotaWindowMs(limit.window?.label ?? limit.label, {
+		durationMs: limit.window?.durationMs ?? null,
+		windowId: limit.window?.id ?? limit.scope?.windowId ?? null,
+		resetsAtMs: resetsAt ?? null,
+		nowMs: now,
+	});
 	const forecast =
 		used === null
 			? null
-			: forecastQuotaLimit(used, resetsAt ?? null, inferQuotaWindowMs(limit.window?.label ?? limit.label), now);
+			: poolKey
+				? sharedQuotaPaceTracker.observe(poolKey, used, resetsAt ?? null, windowSpanMs, now)
+				: sharedQuotaPaceTracker.observe(limit.id, used, resetsAt ?? null, windowSpanMs, now);
+	const expectedFrac =
+		forecast && forecast.resetInMs > 0
+			? displayMode === "remaining"
+				? forecast.expectedRemainingFraction
+				: forecast.expectedUsedFraction
+			: null;
+	const expectedMarkPct =
+		expectedFrac !== null && expectedFrac > 0.01 && expectedFrac < 0.99 ? expectedFrac * 100 : null;
+	const paceTickTitle =
+		expectedMarkPct !== null
+			? displayMode === "remaining"
+				? isZh
+					? `线性应余约 ${Math.round(expectedMarkPct)}%`
+					: `Linear expected ~${Math.round(expectedMarkPct)}% left`
+				: isZh
+					? `按时间线预计已用约 ${Math.round(expectedMarkPct)}%`
+					: `Linear expected ~${Math.round(expectedMarkPct)}% used`
+			: undefined;
 	const paceText = forecast && !compact ? paceBadgeText(forecast.status, isZh) : null;
 	const exhaustHint =
 		forecast?.willExhaust && forecast.exhaustInMs !== null
@@ -291,8 +325,15 @@ function QuotaLimitRow({
 				</span>
 			</div>
 			{formatted ? (
-				<div className="gui-quota-meter-track" aria-hidden="true">
+				<div className="gui-quota-meter-track" title={paceTickTitle} aria-hidden="true">
 					<span className="gui-quota-meter-fill" data-tone={tone} style={{ width: `${barWidth}%` }} />
+					{expectedMarkPct !== null && forecast ? (
+						<span
+							className="gui-quota-meter-tick"
+							data-trend={forecast.paceTrend}
+							style={{ left: `${expectedMarkPct.toFixed(1)}%` }}
+						/>
+					) : null}
 				</div>
 			) : null}
 			{resetsIn || exhaustHint ? (
@@ -530,6 +571,7 @@ export function QuotaSummaryGrid({
 											{group.items.map(({ limit, displayLabel }) => (
 												<QuotaLimitRow
 													key={limit.id}
+													poolKey={`${quotaReportKey(report, index)}:${limit.id}`}
 													limit={limit}
 													displayLabel={displayLabel}
 													now={now}
@@ -544,6 +586,7 @@ export function QuotaSummaryGrid({
 										group.items.map(({ limit, displayLabel }) => (
 											<QuotaLimitRow
 												key={limit.id}
+												poolKey={`${quotaReportKey(report, index)}:${limit.id}`}
 												limit={limit}
 												displayLabel={displayLabel}
 												now={now}
@@ -733,6 +776,7 @@ export function QuotaRosterCard({
 										{[...(weekly ? [weekly] : []), ...(short ? [short] : []), ...extra].map(limit => (
 											<QuotaLimitRow
 												key={limit.id}
+												poolKey={`${key}:${limit.id}`}
 												limit={limit}
 												now={now}
 												locale={locale}
@@ -1038,6 +1082,7 @@ export function LocalAgentQuotaPopoverCard({
 								return (
 									<QuotaLimitRow
 										key={view.id}
+										poolKey={`local-agent:${name}:${view.id}`}
 										limit={view}
 										now={now}
 										locale={locale}
