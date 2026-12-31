@@ -278,6 +278,31 @@ function ambientDocument(): FocusReport | undefined {
 	return document as unknown as FocusReport;
 }
 
+/** Session the reader currently has open. Null when no conversation is in view. */
+let viewedNotifySessionId: string | null = null;
+
+/** Tell the dispatcher which conversation is on screen, so a note about that
+ *  same session can stay quiet while the transcript is already visible. */
+export function setViewedNotifySession(sessionId: string | null): void {
+	viewedNotifySessionId = sessionId;
+}
+
+/** True when the window holds focus and the named session is the one on screen. */
+export function viewingNotifySession(sessionId: string | undefined, doc?: FocusReport): boolean {
+	if (!sessionId || viewedNotifySessionId !== sessionId) return false;
+	return !documentUnfocused(doc ?? ambientDocument());
+}
+
+/** Live-stack identity for a dispatcher event, scoped to its session when known. */
+export function notifyDedupeKey(event: NotifyEvent, sessionId?: string): string {
+	return sessionId ? `notify:${event}:${sessionId}` : `notify:${event}`;
+}
+
+/** OS replacement tag: same event+session replaces, different sessions coexist. */
+export function notifyOsTag(event: NotifyEvent, sessionId?: string): string {
+	return sessionId ? `omp-${event}-${sessionId}` : `omp-${event}`;
+}
+
 /** Render the title/body for an event without applying delivery gates. */
 export function renderNotification(event: NotifyEvent, ctx: NotifyContext): { title: string; body: string } {
 	const tpl = loadNotifyTemplates()[event];
@@ -301,9 +326,10 @@ interface ElectronNotifier {
 	showNotification?: (
 		title: string,
 		body: string,
-		options?: { silent?: boolean },
+		options?: { silent?: boolean; tag?: string; sessionId?: string },
 	) => Promise<{ ok?: boolean; reason?: string } | undefined>;
 	onNotificationFailed?: (cb: (detail: { title: string; body: string; reason: string }) => void) => () => void;
+	onNotificationActivated?: (cb: (detail: { sessionId?: string }) => void) => () => void;
 }
 
 function electronNotifier(): ElectronNotifier | undefined {
@@ -345,6 +371,29 @@ export function dispatchNotification(
 ): void {
 	const content = renderNotification(event, ctx);
 	const unfocused = documentUnfocused(ambientDocument());
+	const viewing = viewingNotifySession(options?.sessionId);
+	const quiet = inQuietHours();
+	const dedupeKey = options?.dedupeKey ?? notifyDedupeKey(event, options?.sessionId);
+	// Watching the conversation that raised the note: the transcript is the
+	// notice. Keep a read history row so the bell does not badge, and skip
+	// the live card, the OS banner, and the cue unless the reader opted into
+	// focused notifications.
+	if (viewing && !notifyWhileFocused()) {
+		if (notifyEnabled() && eventEnabled(event)) {
+			pushActionToast({
+				kind: TOAST_KIND[event],
+				title: content.title,
+				message: content.body,
+				details: options?.details,
+				sessionId: options?.sessionId,
+				meta: options?.meta,
+				dedupeKey,
+				historyOnly: true,
+				read: true,
+			});
+		}
+		return;
+	}
 	if (notifyEnabled() && eventEnabled(event) && inAppToastEnabled()) {
 		pushActionToast({
 			kind: TOAST_KIND[event],
@@ -353,17 +402,18 @@ export function dispatchNotification(
 			details: options?.details,
 			sessionId: options?.sessionId,
 			meta: options?.meta,
-			dedupeKey: options?.dedupeKey ?? `notify:${event}`,
+			dedupeKey,
 			// Unfocused notifications stay until the user returns to the window;
 			// focused ones follow the normal transient lifetime.
 			ttlMs: unfocused ? Number.POSITIVE_INFINITY : undefined,
 		});
 	}
-	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !inQuietHours();
+	const systemSound = notifySoundEnabled() && notifyEnabled() && soundEnabled() && !quiet;
 	const callerSilent = options?.silent === true;
-	if (!callerSilent && !systemSound && shouldPlayNotifyCue(event, options?.sessionId)) {
+	if (!callerSilent && !systemSound && !quiet && shouldPlayNotifyCue(event, options?.sessionId)) {
 		sfxFor(NOTIFY_SFX[event]);
 	}
+	if (quiet) return;
 	deliverDesktopNotification(event, content, callerSilent || !systemSound, options?.sessionId);
 }
 
@@ -386,7 +436,7 @@ function shouldPlayNotifyCue(event: NotifyEvent, sessionId?: string): boolean {
  * One finished scheduled run, as its own note.
  *
  * Deliberately not `dispatchNotification("completion", …)`: that path stamps
- * one dedupe key (`notify:completion`) shared by every session in the app, so
+ * a completion key shared by every session in the app, so
  * a routine's result replaced the previous one in the center and its origin
  * read as "app". The note built by `scheduled-note.ts` carries the task's name,
  * what the run said, and the conversation it landed in, and groups by task.
@@ -402,6 +452,44 @@ export function dispatchScheduledRun(note: ScheduledRunNote): void {
 	const event: NotifyEvent = "cron";
 	const content = { title: note.title, body: note.message };
 	const unfocused = documentUnfocused(ambientDocument());
+	const viewing = viewingNotifySession(note.sessionId);
+	if (viewing && !notifyWhileFocused()) {
+		if (notifyEnabled() && eventEnabled(event)) {
+			pushActionToast({
+				kind: note.kind,
+				title: note.title,
+				message: note.message,
+				details: note.details,
+				dedupeKey: note.dedupeKey,
+				origin: note.origin,
+				channel: note.channel,
+				group: note.group,
+				sessionId: note.sessionId,
+				meta: note.meta,
+				historyOnly: true,
+				read: true,
+			});
+		}
+		return;
+	}
+	if (inQuietHours()) {
+		if (notifyEnabled() && eventEnabled(event) && inAppToastEnabled()) {
+			pushActionToast({
+				kind: note.kind,
+				title: note.title,
+				message: note.message,
+				details: note.details,
+				dedupeKey: note.dedupeKey,
+				origin: note.origin,
+				channel: note.channel,
+				group: note.group,
+				sessionId: note.sessionId,
+				meta: note.meta,
+				ttlMs: unfocused ? Number.POSITIVE_INFINITY : undefined,
+			});
+		}
+		return;
+	}
 	if (notifyEnabled() && eventEnabled(event) && inAppToastEnabled()) {
 		pushActionToast({
 			kind: note.kind,
@@ -445,7 +533,12 @@ function deliverDesktopNotification(
 	if (isHarmonyShell()) {
 		try {
 			const uri = sessionId ? `musepi://session/${sessionId}` : (notificationLink() ?? "musepi://chat");
-			window.harmonyNative?.notify?.(built.title, built.body, uri, NATIVE_NOTIFICATION_IDS[event]);
+			const id = nativeNotificationId(event, sessionId);
+			window.harmonyNative?.notify?.(built.title, built.body, uri, id);
+			if (!postedNativeIds.has(id)) {
+				postedNativeIds.add(id);
+				void incrementBadge();
+			}
 		} catch {
 			// notifications denied — in-app toast already surfaced while focused
 		}
@@ -458,7 +551,11 @@ function deliverDesktopNotification(
 	const notifier = electronNotifier();
 	if (notifier?.showNotification) {
 		void notifier
-			.showNotification(built.title, built.body, { silent })
+			.showNotification(built.title, built.body, {
+				silent,
+				tag: notifyOsTag(event, sessionId),
+				sessionId,
+			})
 			.then(result => {
 				if (result?.ok === false) {
 					console.warn("[notify] notification disabled:", result.reason);
@@ -473,7 +570,7 @@ function deliverDesktopNotification(
 	const Notifier = window.Notification;
 	if (Notifier?.permission !== "granted") return;
 	try {
-		new Notifier(built.title, { body: built.body, tag: `omp-${event}`, silent });
+		new Notifier(built.title, { body: built.body, tag: notifyOsTag(event, sessionId), silent });
 	} catch {
 		// permission revoked mid-flight
 	}
@@ -493,6 +590,28 @@ const NATIVE_NOTIFICATION_IDS: Record<NotifyEvent, number> = {
 	question: 5,
 	cron: 6,
 };
+
+/** Stable native id for one event, mixed with the session when the note names one. */
+export function nativeNotificationId(event: NotifyEvent, sessionId?: string): number {
+	const base = NATIVE_NOTIFICATION_IDS[event];
+	if (!sessionId) return base;
+	let hash = base * 1_000_003;
+	for (let i = 0; i < sessionId.length; i++) {
+		hash = (hash * 33 + sessionId.charCodeAt(i)) | 0;
+	}
+	const id = Math.abs(hash);
+	if (id < 2 || id === base) return id + 10_000;
+	return id;
+}
+
+const postedNativeIds = new Set<number>();
+
+/** Test-only: drop viewed-session, cue, and native-id state between cases. */
+export function resetNotifyRuntimeForTest(): void {
+	viewedNotifySessionId = null;
+	lastCuePlayedAt.clear();
+	postedNativeIds.clear();
+}
 
 /**
  * Post one note through the Capacitor shell (Android/iOS WebView). The
@@ -522,10 +641,11 @@ async function deliverCapacitorNotification(
 		)?.Plugins?.LocalNotifications;
 		const plugin = registered ?? LocalNotifications;
 		const link = sessionId ? `musepi://session/${sessionId}` : notificationLink();
+		const id = nativeNotificationId(event, sessionId);
 		await plugin.schedule({
 			notifications: [
 				{
-					id: NATIVE_NOTIFICATION_IDS[event],
+					id,
 					title: content.title,
 					body: content.body,
 					smallIcon: "ic_stat_musepi",
@@ -536,7 +656,10 @@ async function deliverCapacitorNotification(
 				},
 			],
 		});
-		void incrementBadge();
+		if (!postedNativeIds.has(id)) {
+			postedNativeIds.add(id);
+			void incrementBadge();
+		}
 	} catch {
 		// permission revoked / plugin unavailable — the in-app toast already
 		// carried this note while focused; background loss stays silent.

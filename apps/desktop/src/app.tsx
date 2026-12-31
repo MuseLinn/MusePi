@@ -178,6 +178,7 @@ import {
 	subscribeNotificationHistory,
 } from "@musepi/client-core/src/lib/notification-history";
 import {
+	openNotificationSession,
 	subscribeNewChatRequest,
 	subscribeNotificationChatRequest,
 	subscribeNotificationInboxRequest,
@@ -189,6 +190,7 @@ import {
 	dispatchScheduledRun,
 	documentUnfocused,
 	notifyWhileFocused,
+	setViewedNotifySession,
 } from "@musepi/client-core/src/lib/notify";
 import {
 	SETTINGS_TOUR_EVENT,
@@ -3292,6 +3294,20 @@ function AppInner(): ReactNode {
 	const [scheduledJumpId, setScheduledJumpId] = useState<string | null>(null);
 	const [scheduledNewBot, setScheduledNewBot] = useState<{ botId: string; nonce: number } | null>(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	useEffect(() => {
+		setViewedNotifySession(settingsOpen ? null : selectedId);
+		return () => setViewedNotifySession(null);
+	}, [selectedId, settingsOpen]);
+	useEffect(() => {
+		const api = window.electronAPI as
+			{ onNotificationActivated?: (cb: (detail: { sessionId?: string }) => void) => () => void } | undefined;
+		if (!api?.onNotificationActivated) return;
+		return api.onNotificationActivated(detail => {
+			if (typeof detail.sessionId === "string" && detail.sessionId.length > 0) {
+				openNotificationSession(detail.sessionId);
+			}
+		});
+	}, []);
 	const [boardOpen, setBoardOpen] = useState(false);
 	const [scheduledOpen, setScheduledOpen] = useState(false);
 	const [capabilityOpen, setCapabilityOpen] = useState(false);

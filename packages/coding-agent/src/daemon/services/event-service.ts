@@ -50,6 +50,10 @@ export class EventService implements DaemonService {
 	readonly #targets = new Set<GlobalEventConnection>();
 	/** 全局事件 seq（与 session 事件水位相互独立的空间）。 */
 	#seq = 0;
+	/** Timestamp-only broadcasts waiting to flush after a burst. */
+	readonly #coalesceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+	readonly #coalesceDirty = new Set<string>();
+	static readonly COALESCE_MS = 200;
 
 	constructor(host: EventServiceHostAccess) {
 		this.#host = host;
@@ -186,6 +190,27 @@ export class EventService implements DaemonService {
 	 *  原语不捕获发送异常（与原广播方法行为一致）；需要容错清理死连接的
 	 *  路径走 broadcastExtensionNotification。 */
 	broadcast(payload: Record<string, unknown>): void {
+		if (isTimestampOnlyPayload(payload)) {
+			const type = payload.type;
+			if (this.#coalesceTimers.has(type)) {
+				this.#coalesceDirty.add(type);
+				return;
+			}
+			this.#emit(payload);
+			const timer = setTimeout(() => {
+				this.#coalesceTimers.delete(type);
+				if (!this.#coalesceDirty.has(type)) return;
+				this.#coalesceDirty.delete(type);
+				this.broadcast({ type, at: Date.now() });
+			}, EventService.COALESCE_MS);
+			timer.unref?.();
+			this.#coalesceTimers.set(type, timer);
+			return;
+		}
+		this.#emit(payload);
+	}
+
+	#emit(payload: Record<string, unknown>): void {
 		const seq = ++this.#seq;
 		for (const conn of this.#targets) {
 			this.#host.emitEvent(conn, { kind: "global-event", seq, payload });
@@ -207,4 +232,10 @@ export class EventService implements DaemonService {
 			}
 		}
 	}
+}
+
+function isTimestampOnlyPayload(payload: Record<string, unknown>): payload is { type: string; at: unknown } {
+	if (typeof payload.type !== "string") return false;
+	const keys = Object.keys(payload);
+	return keys.length === 2 && keys.includes("at");
 }

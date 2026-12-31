@@ -121,11 +121,13 @@ import { SHELL_MEDIUM_MAX_PX } from "./lib/layout-metrics";
 import { liveActivitySignature, projectLiveActivity } from "./lib/live-activity";
 import { writeSavedLocalRuntimePort } from "./lib/local-runtime";
 import { enableNativeGlass } from "./lib/native-glass";
+import { nativeNotificationId, setViewedNotifySession } from "./lib/notify";
 import { openFileInPanel } from "./lib/open-file-panel";
 import { mountHostExtensions } from "./lib/peer-artifacts";
 import { useShellLayout } from "./lib/responsive-shell";
 import { cacheMorphRects, stageLeavingScene } from "./lib/scene-morph";
 import { secureSet } from "./lib/secure-store";
+import { inQuietHours } from "./lib/sfx";
 import { hasPendingShare, SHARE_RECEIVED_EVENT } from "./lib/share-target";
 import {
 	chromeProfile,
@@ -1906,24 +1908,40 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 		};
 		seedWorkspace();
 		const fallbackLink = link;
-		const pushNativeNote = (noteTitle: string, body: string, sessionId?: string | null): void => {
+		const postedNoteIds = new Set<number>();
+		const pushNativeNote = (
+			noteTitle: string,
+			body: string,
+			sessionId?: string | null,
+			event: "completion" | "question" = "completion",
+		): void => {
+			if (inQuietHours()) return;
 			const link = sessionId ? `musepi://session/${encodeURIComponent(sessionId)}` : fallbackLink;
+			const id = sessionId ? nativeNotificationId(event, sessionId) : MOBILE_NOTIFICATION_ID;
+			const text = body.slice(0, 140) || t("settings.sessionUpdate");
 			void (async () => {
 				try {
-					const { LocalNotifications } = await import("@capacitor/local-notifications");
-					await LocalNotifications.schedule({
-						notifications: [
-							{
-								id: MOBILE_NOTIFICATION_ID,
-								title: noteTitle,
-								body: body.slice(0, 140) || t("settings.sessionUpdate"),
-								smallIcon: "ic_stat_musepi",
-								channelId: "musepi-session",
-								extra: link ? { link } : undefined,
-							},
-						],
-					});
-					void incrementBadge();
+					if (isHarmonyShell()) {
+						window.harmonyNative?.notify?.(noteTitle, text, id);
+					} else {
+						const { LocalNotifications } = await import("@capacitor/local-notifications");
+						await LocalNotifications.schedule({
+							notifications: [
+								{
+									id,
+									title: noteTitle,
+									body: text,
+									smallIcon: "ic_stat_musepi",
+									channelId: "musepi-session",
+									extra: link ? { link } : undefined,
+								},
+							],
+						});
+					}
+					if (!postedNoteIds.has(id)) {
+						postedNoteIds.add(id);
+						void incrementBadge();
+					}
 				} catch {
 					// notifications unavailable (permission/plugin) — silent
 				}
@@ -1933,6 +1951,7 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 			if (disposed) return;
 			const snap = client.getSnapshot();
 			const focusedId = snap.focusedSessionId;
+			setViewedNotifySession(focusedId);
 			const focusedRow = focusedId ? snap.workspace?.find(row => row.id === focusedId) : undefined;
 			const noteTitle =
 				focusedRow?.ownerName?.trim() || snap.header?.title?.trim() || t("settings.musepiSessionUpdate");
@@ -1953,12 +1972,11 @@ function useMobileNotifications(client: SessionClient | null, link: string | nul
 				if (prevSig === undefined || prevSig === sig || row.id === focusedId) continue;
 				const rowTitle = row.ownerName?.trim() || row.title?.trim() || t("settings.musepiSessionUpdate");
 				if (presence === "waiting" || presence === "approval") {
-					pushNativeNote(rowTitle, t("shell.approvalNeeded"), row.id);
-					return;
+					pushNativeNote(rowTitle, t("shell.approvalNeeded"), row.id, "question");
+					continue;
 				}
 				if (read === "0" && (presence === "idle" || presence === "done" || presence === "unread")) {
-					pushNativeNote(rowTitle, t("agents.notifyTurnDone"), row.id);
-					return;
+					pushNativeNote(rowTitle, t("agents.notifyTurnDone"), row.id, "completion");
 				}
 			}
 			let lastAssistant: AssistantMessage | null = null;

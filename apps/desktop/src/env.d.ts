@@ -52,6 +52,13 @@ interface Window {
 		probeDevServer?(url: string): Promise<{ status: number | null }>;
 		probeDaemonPort(): Promise<number | null>;
 		probeDaemonToken(): Promise<string | null>;
+		showNotification?(
+			title: string,
+			body: string,
+			options?: { silent?: boolean; tag?: string; sessionId?: string },
+		): Promise<{ ok?: boolean; reason?: string } | undefined>;
+		onNotificationFailed?(cb: (detail: { title: string; body: string; reason: string }) => void): () => void;
+		onNotificationActivated?(cb: (detail: { sessionId?: string }) => void): () => void;
 		startDaemon(port: number): Promise<number>;
 		restartDaemon(port: number): Promise<number>;
 		/**

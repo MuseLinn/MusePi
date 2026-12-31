@@ -44,6 +44,30 @@ describe("sessionNoticeForEvent", () => {
 		});
 	});
 
+	it("scopes retry and compaction keys to the session that raised them", () => {
+		expect(
+			sessionNoticeForEvent({ type: "auto_retry_start", attempt: 1, maxAttempts: 2, errorMessage: "429" }, "sess-a"),
+		).toEqual({
+			toast: {
+				kind: "info",
+				message: t("sessions.retryWithAttemptWithMaxWithReason", { attempt: "1", max: "2", reason: "429" }),
+				dedupeKey: "session:retry:sess-a",
+				sessionId: "sess-a",
+			},
+		});
+		expect(sessionNoticeForEvent({ type: "auto_retry_end", success: true }, "sess-a")).toEqual({
+			dismiss: "session:retry:sess-a",
+		});
+		expect(sessionNoticeForEvent({ type: "auto_compaction_start", reason: "threshold" }, "sess-b")).toEqual({
+			toast: {
+				kind: "info",
+				message: t("sessions.compactingContextWithReason", { reason: "threshold" }),
+				dedupeKey: "session:compaction:sess-b",
+				sessionId: "sess-b",
+			},
+		});
+	});
+
 	it("reports compaction start, skip, abort, failure, and success", () => {
 		expect(sessionNoticeForEvent({ type: "auto_compaction_start", reason: "threshold" })).toEqual({
 			toast: {

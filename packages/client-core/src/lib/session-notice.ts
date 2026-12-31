@@ -37,6 +37,11 @@ export type SessionNoticeAction = { toast: ActionToastInput } | { dismiss: strin
 const RETRY_KEY = "session:retry";
 const COMPACTION_KEY = "session:compaction";
 
+/** Scope a session-owned notice key so two live sessions cannot replace each other. */
+export function sessionScopedNoticeKey(base: string, sessionId?: string): string {
+	return sessionId ? `${base}:${sessionId}` : base;
+}
+
 /**
  * Map one agent event onto the shared toast stack.
  *
@@ -66,7 +71,9 @@ export function sessionNoticeForEvent(
 					details: event.details,
 					// A producer-supplied key wins: it is what `notice_dismiss`
 					// retracts. Otherwise the source stays the dedupe identity.
-					dedupeKey: event.key ? `notice:${event.key}` : `session:notice:${event.source ?? "daemon"}`,
+					dedupeKey: event.key
+						? `notice:${event.key}`
+						: sessionScopedNoticeKey(`session:notice:${event.source ?? "daemon"}`, sessionId),
 					// Validated, not cast: the event payload crosses a process boundary,
 					// so a category this build does not know must fall through to the
 					// key's own inference rather than reach the store as an icon-less
@@ -95,17 +102,18 @@ export function sessionNoticeForEvent(
 						max: String(event.maxAttempts),
 						reason: event.errorMessage,
 					}),
-					dedupeKey: RETRY_KEY,
+					dedupeKey: sessionScopedNoticeKey(RETRY_KEY, sessionId),
+					...(sessionId ? { sessionId } : {}),
 				},
 			};
 		case "auto_retry_end":
-			if (event.success) return { dismiss: RETRY_KEY };
+			if (event.success) return { dismiss: sessionScopedNoticeKey(RETRY_KEY, sessionId) };
 			return {
 				toast: {
 					kind: "error",
 					message: event.finalError ?? t("sessions.retryFailed"),
-					dedupeKey: RETRY_KEY,
-					sessionId,
+					dedupeKey: sessionScopedNoticeKey(RETRY_KEY, sessionId),
+					...(sessionId ? { sessionId } : {}),
 				},
 			};
 		case "auto_compaction_start":
@@ -113,19 +121,19 @@ export function sessionNoticeForEvent(
 				toast: {
 					kind: "info",
 					message: t("sessions.compactingContextWithReason", { reason: event.reason }),
-					dedupeKey: COMPACTION_KEY,
-					sessionId,
+					dedupeKey: sessionScopedNoticeKey(COMPACTION_KEY, sessionId),
+					...(sessionId ? { sessionId } : {}),
 				},
 			};
 		case "auto_compaction_end":
-			if (event.skipped) return { dismiss: COMPACTION_KEY };
+			if (event.skipped) return { dismiss: sessionScopedNoticeKey(COMPACTION_KEY, sessionId) };
 			if (event.aborted) {
 				return {
 					toast: {
 						kind: "info",
 						message: t("sessions.compactionAborted"),
-						dedupeKey: COMPACTION_KEY,
-						sessionId,
+						dedupeKey: sessionScopedNoticeKey(COMPACTION_KEY, sessionId),
+						...(sessionId ? { sessionId } : {}),
 					},
 				};
 			}
@@ -134,13 +142,18 @@ export function sessionNoticeForEvent(
 					toast: {
 						kind: "error",
 						message: t("sessions.compactionFailedWithReason", { reason: event.errorMessage }),
-						dedupeKey: COMPACTION_KEY,
-						sessionId,
+						dedupeKey: sessionScopedNoticeKey(COMPACTION_KEY, sessionId),
+						...(sessionId ? { sessionId } : {}),
 					},
 				};
 			}
 			return {
-				toast: { kind: "info", message: t("sessions.contextCompacted"), dedupeKey: COMPACTION_KEY },
+				toast: {
+					kind: "info",
+					message: t("sessions.contextCompacted"),
+					dedupeKey: sessionScopedNoticeKey(COMPACTION_KEY, sessionId),
+					...(sessionId ? { sessionId } : {}),
+				},
 			};
 		default:
 			return null;

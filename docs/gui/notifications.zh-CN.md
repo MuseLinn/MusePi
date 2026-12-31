@@ -64,15 +64,17 @@ kind 只改变前置图标的颜色，其余一律不变——卡面、描边与
 
 | 事件 | 结果 |
 | --- | --- |
-| `notice` | 按事件级别生成通知；`dedupeKey = session:notice:<source \|\| daemon>` |
-| `auto_retry_start` | `info`，`session:retry` |
-| `auto_retry_end` 成功 | 关闭 `session:retry` |
-| `auto_retry_end` 失败 | `error`，`session:retry` |
-| `auto_compaction_start` | `info`，`session:compaction` |
-| `auto_compaction_end` skipped | 关闭 `session:compaction` |
-| `auto_compaction_end` 中止 / 失败 / 完成 | `info` 或 `error`，`session:compaction` |
+| `notice` | 按事件级别生成通知；`dedupeKey = session:notice:<source \|\| daemon>`，store 知道会话时再追加 `:<sessionId>` |
+| `auto_retry_start` | `info`，`session:retry` 或 `session:retry:<sessionId>` |
+| `auto_retry_end` 成功 | 关闭对应的重试键 |
+| `auto_retry_end` 失败 | `error`，对应的重试键 |
+| `auto_compaction_start` | `info`，`session:compaction` 或 `session:compaction:<sessionId>` |
+| `auto_compaction_end` skipped | 关闭对应的压缩键 |
+| `auto_compaction_end` 中止 / 失败 / 完成 | `info` 或 `error`，对应的压缩键 |
 
-重试与压缩复用同一个来源键，因此栈里显示的是最新一步，而不是不断堆叠的进度行。
+重试与压缩复用同一个来源键，因此栈里显示的是最新一步，而不是不断堆叠的进度行。生产者知道会话时，该键带上会话 id，两个同时进行的会话不会互相替换。实时进度替换也会让该来源只保留一条未读历史；严重级别变化（重试中，随后失败）仍会记下两行。
+
+完成、子任务、错误和提问通知使用 `notify:<event>` 或 `notify:<event>:<sessionId>`。正在查看发出该通知的会话、窗口持有焦点且未打开「聚焦时也通知」时，写入一条已读历史，并跳过实时卡片、提示音和系统横幅。勿扰时段保留应用内通知，并跳过系统横幅和提示音。
 
 ## 4. 位置与尺寸
 

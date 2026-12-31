@@ -2134,7 +2134,7 @@ struct Index {
 		if (body === '') {
 			return;
 		}
-		const id = typeof notifyId === 'number' && Number.isFinite(notifyId) ? Math.round(notifyId) : this.notifyId;
+		const id = typeof notifyId === 'number' && Number.isFinite(notifyId) && notifyId > 0 ? Math.floor(notifyId) : this.notifyId;
 		const tapUri = (uri ?? '').trim() !== '' ? (uri ?? '').trim() : 'musepi://chat';
 		void this.publishNotification(id, heading, body, tapUri, []);
 	}
@@ -10026,9 +10026,14 @@ struct Index {
 			setSessions: (payload: string): void => this.setSessions(payload),
 			setConnectInfo: (payload: string): void => this.setConnectInfo(payload),
 			setHosts: (payload: string): void => this.setHosts(payload),
+<<<<<<< HEAD
 			setLiveView: (active: boolean, title: string, detail: string, phase?: string, approvalJson?: string): void =>
 				this.syncLiveView(active, title, detail, phase, approvalJson ?? ''),
 			notify: (title: string, text: string, uri?: string, notifyId?: number): void => this.notify(title, text, uri, notifyId),
+=======
+			setLiveView: (active: boolean, title: string, detail: string, phase?: string): void => this.syncLiveView(active, title, detail, phase),
+			notify: (title: string, text: string, id?: number): void => this.notify(title, text, id),
+>>>>>>> refs/pr-audit/pr-128
 			vibrate: (ms: number): void => this.vibrate(ms),
 			haptic: (kind: string): void => triggerHaptic(kind),
 			setClipboard: (text: string): Promise<boolean> => this.setClipboard(text),

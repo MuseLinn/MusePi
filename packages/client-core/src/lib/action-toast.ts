@@ -4,7 +4,12 @@ import type {
 	NotificationOrigin,
 	NotificationPriority,
 } from "./notification-history";
-import { nextNotificationHistoryId, recordNotificationHistory, UNTITLED_NOTE_TITLE } from "./notification-history";
+import {
+	nextNotificationHistoryId,
+	recordNotificationHistory,
+	removeNotificationHistoryEntry,
+	UNTITLED_NOTE_TITLE,
+} from "./notification-history";
 
 /**
  * In-app toast stack: every transient notice the app raises — undo offers,
@@ -112,6 +117,10 @@ export type ActionToastInput = Omit<ActionToast, "id" | "expiresAt" | "kind"> & 
 	kind?: ActionToastKind;
 	/** Override the kind-derived lifetime (Infinity keeps it until dismissed). */
 	ttlMs?: number;
+	/** Record the bell row without placing a live card. */
+	historyOnly?: boolean;
+	/** Initial read state for the history row. */
+	read?: boolean;
 };
 
 /** Show a toast. Repeated sources replace their earlier content. */
@@ -123,7 +132,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 	const id = nextNotificationHistoryId();
 	const kind = toast.kind ?? "info";
 	const dedupeKey = toast.dedupeKey ?? `message:${toast.message}`;
-	const { ttlMs, ...rest } = toast;
+	const { ttlMs, historyOnly, read, ...rest } = toast;
 	const createdAt = Date.now();
 	const next: ActionToast = {
 		...rest,
@@ -131,19 +140,24 @@ export function pushActionToast(toast: ActionToastInput): number {
 		id,
 		expiresAt: createdAt + (ttlMs ?? ttlFor(kind, toast.priority ?? "default")),
 	};
-	const retained = toasts.filter(previous => {
-		const previousKey = previous.dedupeKey ?? `message:${previous.message}`;
-		if (previousKey !== dedupeKey) return true;
-		pausedRemaining.delete(previous.id);
-		return false;
-	});
-	retained.push(next);
-	while (retained.length > MAX_ACTION_TOASTS) {
-		const transient = retained.findIndex(previous => previous.kind !== "error");
-		const [evicted] = retained.splice(transient >= 0 ? transient : 0, 1);
-		if (evicted) pausedRemaining.delete(evicted.id);
+	const previousLive = historyOnly
+		? undefined
+		: toasts.find(previous => (previous.dedupeKey ?? `message:${previous.message}`) === dedupeKey);
+	if (!historyOnly) {
+		const retained = toasts.filter(previous => {
+			const previousKey = previous.dedupeKey ?? `message:${previous.message}`;
+			if (previousKey !== dedupeKey) return true;
+			pausedRemaining.delete(previous.id);
+			return false;
+		});
+		retained.push(next);
+		while (retained.length > MAX_ACTION_TOASTS) {
+			const transient = retained.findIndex(previous => previous.kind !== "error");
+			const [evicted] = retained.splice(transient >= 0 ? transient : 0, 1);
+			if (evicted) pausedRemaining.delete(evicted.id);
+		}
+		toasts = retained;
 	}
-	toasts = retained;
 	recordNotificationHistory({
 		id,
 		kind,
@@ -164,8 +178,16 @@ export function pushActionToast(toast: ActionToastInput): number {
 		details: next.details,
 		source: dedupeKey,
 		createdAt,
+		read,
+		replaced: previousLive?.kind === kind,
 	});
-	emit();
+	// A live progress card replacing itself is the same unread news. Drop the
+	// previous unread row so retry ticks do not pile up in the bell; a later
+	// severity change (retrying → failed) still keeps both rows.
+	if (previousLive && previousLive.kind === kind) {
+		removeNotificationHistoryEntry(previousLive.id);
+	}
+	if (!historyOnly) emit();
 	return id;
 }
 
@@ -227,7 +249,11 @@ export function dismissActionToastWhere(predicate: (toast: ActionToast) => boole
 /** Clear any stale turn-completion toast for a session that just resumed work
  *  or opened a waiting question. */
 export function dismissSessionCompletionToast(sessionId: string): void {
-	dismissActionToastWhere(toast => toast.sessionId === sessionId && toast.dedupeKey === "notify:completion");
+	dismissActionToastWhere(
+		toast =>
+			toast.sessionId === sessionId &&
+			(toast.dedupeKey === "notify:completion" || toast.dedupeKey === `notify:completion:${sessionId}`),
+	);
 }
 
 export function subscribeActionToasts(listener: () => void): () => void {
