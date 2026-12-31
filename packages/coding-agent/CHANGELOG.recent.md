@@ -3,6 +3,83 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.9.2] - 2026-12-31
+
+### 新功能
+
+- **输入框实时渲染 Markdown**：设置 → 通用 → 输入 可开关「在输入框中渲染 Markdown」（默认开启）。输入时标题、行内代码、粗体/斜体/删除线和代码块会即时排版，发送与复制仍使用原始 Markdown；关闭后立即回到纯文本编辑。
+  - EN: Live Markdown in the composer: Settings → General → Input toggles "Render Markdown in composer" (on by default). Headings, inline code, emphasis, and fenced blocks format as you type, while send and copy still use the raw Markdown; turning the toggle off returns to plain-text editing immediately.
+- **[鸿蒙] 折叠屏与平板可并排对话与检查器**：宽屏上对话与文件、终端、预览并排显示，分割线可拖到 1:2、1:1、2:1；窄屏手机仍用全屏检查器。
+  - EN: [HarmonyOS] Foldable and tablet split view: wide windows keep Chat beside Files, Terminal, or Preview with a divider that snaps to 1:2, 1:1, and 2:1; narrow phones still open the inspector as a full-screen sheet.
+- **[鸿蒙] 图片预览可按需超分**：HarmonyOS 7 设备在图片预览里提供增强，可在原图与增强图之间切换；旧系统与其他宿主不显示该入口。
+  - EN: [HarmonyOS] On-demand image super-resolution: HarmonyOS 7 image preview can enhance a picture and toggle original versus enhanced; older systems and other hosts hide the control.
+- **[桌面端] 插件、连接器、技能与规则中心统一**：插件页整合连接器、MCP 操作与邮件入口，支持 `@mcp://`、`@plugin` 与 `@rule` 引用标签及悬停预览、从本地文件夹安装技能、只读规则子视图，以及 MCP 与加载错误一键交由智能体修复。
+  - EN: [Desktop] Unified Plugins, Connectors, Skills, and Rules hub: Plugins brings connectors, MCP actions, and mail under one view with `@mcp://`, `@plugin`, and `@rule` mention chips and hover previews, local-folder skill installs, a read-only Rules sub-segment, and one-click agent-assisted fixes for MCP and load errors.
+- **[桌面端] 互动看板小组件、PR 看板与叠塔桌宠**：看板支持透明置顶窗口、4 套示例看板、小组件状态与提交及任务中心日历联动；PR 看板新增批量操作栏与 AI 摘要卡；桌宠拖拽支持携塔同行、倾斜碰撞与塔顶落定。
+  - EN: [Desktop] Interactive Board widgets, PR board, and stacked pet towers: Boards gain transparent pinned windows, four showcase boards, widget state and submission controls, and Task Center calendar handoff; the PR board adds a bulk action dock and AI summary card; dragging the desktop pet carries stacked towers with tilt, bump, and snap-to-top landing.
+- **[桌面端] 长代码块吸顶折叠、安全 README 与用量追踪增强**：代码块支持吸顶标题栏及 48 行以上自动折叠；README 支持安全的内联 HTML 与样式渲染；配额条新增线性进度刻度与滑动窗口追踪，欢迎页用量统计按基础模型家族分组，并支持角色模型回退链。
+  - EN: [Desktop] Sticky collapsible code blocks, safe README HTML, and quota tracking: code blocks add sticky headers and folding at 48+ lines, READMEs render safe inline HTML and styles, quotas gain a linear pace reference tick and sliding-window tracking, welcome usage groups by base model family, and role models support fallback chains.
+
+### 改进
+
+- **通知降噪**：同一会话的完成、重试和压缩通知会替换而不是跨会话互相覆盖；正在查看该会话时不再弹出实时卡片或系统横幅；重复的进度行在通知中心只保留最新一条未读；点击桌面系统通知会打开对应会话。
+  - EN: Quieter notifications: completion, retry, and compaction notes replace within a session instead of colliding across sessions; watching that session skips the live card and OS banner; repeated progress rows keep one unread inbox item; clicking a desktop system notification opens the matching session.
+- **[桌面端] 看板拖拽改走合成器动画**：看板卡片与拖拽预览用 transform 定位，会话列表行跳过屏外布局，减少拖拽与滚动时的整页重绘。
+  - EN: [Desktop] Board drags use compositor animation: board cards and the drag ghost move with transform, and session rows skip offscreen layout so drags and scrolling repaint less of the page.
+- **[引擎] 守护进程与终端热路径减少拷贝和同步阻塞**：WebSocket 帧解码改为可增长缓冲并按 4 字节去掩码，文件预览/列目录改为异步读取，TUI 状态栏的 git HEAD 解析按引用戳缓存，PTY 输出合并后再回调。
+  - EN: Engine daemon and terminal hot paths copy less and block less: WebSocket frame decoding uses a growable buffer and 4-byte unmasking, file preview and directory listing read asynchronously, TUI status-line git HEAD resolution caches by ref stamps, and PTY output is coalesced before the callback.
+- **守护进程按需加载重模块**：serve 的静态导入不再包含原生桌面模块、统计聚合、OAuth 登录流和完整模型目录，这些能力改到首次真正用到时再加载。
+  - EN: Daemon heavy modules load on first use: serve no longer statically imports native desktop bindings, stats aggregation, OAuth login flows, or the full model catalog.
+- **长会话翻历史更快**：向上翻页和读取轮次索引不再先物化整份会话快照，只读取需要的条目页。
+  - EN: Faster long-session history: scrolling older messages and loading the turn index no longer materializes the full session snapshot first.
+- **流式回复更省刷新**：终端流式输出只重绘正在生成的回复和工具卡片；会话列表标题改为一次批量查询。
+  - EN: Cheaper streaming refresh: the TUI redraws only the live reply and tool cards while tokens arrive, and session-list titles are resolved in one batched query.
+- **右侧浏览器拖动更跟手**：面板保持打开时，槽位移动只更新页面宿主几何，不再每帧重绘标签栏或重复上报可见性。
+  - EN: Right-panel browser drags stay smoother: while the panel stays open, slot moves update only the page host geometry instead of re-rendering tab chrome or re-reporting visibility every frame.
+- **浏览器操作胶囊更克制**：默认只显示动作图标、活动脉冲和站点提示，完整说明在悬停或聚焦时展开。
+  - EN: Browser action capsule stays quieter: the default view shows the action icon, live pulse and host cue, with full detail on hover or focus.
+- **空态用量卡与输入卡像素伙伴**：欢迎页与 Bot 首页的用量卡分段标签不再被截断，展开收起保留双向宽高圆角弹簧形变避免压扁文字与圆角；输入卡上的像素伙伴按会话状态切换动作，悬停与戳弄切为开心帧且不挡输入。
+  - EN: Empty-state usage card and composer pixel companion: welcome and bot usage cards keep range labels intact and preserve the bidirectional width/height/radius spring morph without squashing text or corners; the pixel companion on the composer follows session states and switches to its happy frame on hover or poke without blocking typing.
+- **[桌面端] Windows 安装器与右栏最大化体验升级**：安装器新增应用图标、任务栏进度条、真实解压进度与分步界面，加固卸载防自杀与重启恢复；右栏单栏与分屏最大化统一至顶栏，采用两阶段收起动画。
+  - EN: [Desktop] Upgraded Windows installer and right-panel maximize flow: the installer adds an app icon, taskbar progress, real extraction tracking, a stepper UI, and hardened uninstall and reboot recovery; single and split right-panel maximize controls unify in the top bar with a two-phase collapse animation.
+- **[终端] npm 发布包瘦身与校验退避重试**：`@musepi/pi-coding-agent` 发布包排除测试文件、`tsbuildinfo` 与源码映射以减小下载体积，发布后 registry 校验改为封顶渐进退避重试。
+  - EN: [TUI] Slimmer npm package and resilient verification: `@musepi/pi-coding-agent` tarballs exclude tests, tsbuildinfo files, and source maps, and post-publish npm registry verification uses capped progressive retry backoff.
+- **浏览器打开完整桌面界面**：`musepi serve --web-port` 默认提供与桌面客户端相同的工作区；本机回环访问无需登录，局域网或远程访问仍需令牌。
+  - EN: Browser opens the full desktop workspace: `musepi serve --web-port` now serves the same desktop UI by default; loopback access needs no login, while LAN or remote access still requires a token.
+- **网页端文件与剪贴板可用**：浏览器中的复制、图片预览、打开/下载主机文件，以及选择主机路径，不再依赖 Electron 桥。
+  - EN: Web file and clipboard actions work: copy, image preview, opening or downloading host files, and choosing host paths no longer depend on the Electron bridge.
+- **远程连接更顺**：连接 SSH 或 Docker 目标时会自动拉起转发；隧道恢复后清除旧错误；设备授权列表显示到期时间；只读设备看到明确提示，会话被撤销后回到登录。离线、重连和延迟过高时会显示横幅。
+  - EN: Remote connections recover more cleanly: connecting to an SSH or Docker target starts the forward automatically, a recovered tunnel clears the old error, grant rows show expiry, view-only devices see a clear banner, and a revoked session returns to sign-in. Offline, reconnecting, and high-latency states show a banner.
+- **浏览器隐藏桌面进程操作**：网页端实例菜单不再显示重启守护进程和退出应用，这两项只在桌面壳里可用。
+  - EN: Browser hides desktop process actions: the web instance menu no longer offers daemon restart or quit, which only the desktop shell can perform.
+
+### 修复
+
+- **桌面伙伴跟上会话与审批**：Aora 桌宠现在接收完整会话信号，能表现搜索、书写、拖拽、睡眠和提问等待；气泡可就地回答选择型提问，并同步主题色、动效开关与守护进程连接状态。
+  - EN: Desktop companion tracks session and asks: the Aora pet now receives full session signals for search, writing, drag, sleep, and waiting questions; bubbles can answer select-mode asks in place and follow accent, motion, and daemon connection state.
+- **冻结预览保留伙伴配饰**：引导和设置里的静止矢量伙伴会停掉动画循环，同时继续画出音符和耳机。
+  - EN: Frozen previews keep companion accessories: a paused vector pet stops its animation loop and still draws the note and headphones.
+- **代码模式、同步与记忆落盘更稳**：后台脚本使用独立沙箱会话，关闭代码模式会中止后台脚本，同步在远端冲突时不再先改本地，记忆整理会先写入主题文件再移出常驻列表，空闲复核不会丢掉进行中的新改动。
+  - EN: Code Mode, sync, and memory writes are more durable: background scripts get isolated sandbox sessions, turning Code Mode off aborts background scripts, sync no longer mutates local stores before a remote conflict retry, memory tidy writes the topic file before dropping resident lessons, and an in-flight memory review re-runs when new changes arrive.
+- **连接器登录、断开与发信确认更安全**：设备码登录会写入真实过期时间，断开连接会撤销 OAuth 授权，目录会丢掉更多静态凭据头，连接器状态文件损坏时不再被清空，发信改为写操作审批，Google 邮箱登录会强制同意并要求 refresh token。
+  - EN: Connector sign-in, disconnect, and mail send are safer: device-code login stores a real expiry, disconnect revokes the OAuth grant, the catalog drops more static credential headers, a corrupt connector state file is no longer wiped, sending mail now uses write approval, and Google mail sign-in requires consent plus a refresh token.
+- **例行任务重启与事件排队更可靠**：守护进程重启后会清掉卡住的“运行中”状态，事件型任务不会在创建后被误当成定时任务执行，通道/聊天消息在任务忙碌时会排队而不是被丢弃，非法 cron 表达式会被拒绝，HTTP 监视把非 2xx 当作检查失败。
+  - EN: Routines recover after restart and queue busy events: a daemon restart clears a stuck running state, event-only tasks no longer fire as fake schedules, channel and chat messages queue while a run is busy, invalid cron expressions are rejected, and HTTP watches treat non-2xx responses as check failures.
+- **[鸿蒙] 设置助手与系统入口补齐**：鸿蒙设置页的 AI 助手会走已连接电脑上的同一套设置代理，小艺意图与系统分享可以进入会话，通知点击会回到对应页面。
+  - EN: [HarmonyOS] Settings assistant and system entry points: the HarmonyOS settings AI assistant uses the connected computer’s settings agent, Xiaoyi intents and system shares open the session, and notification taps return to the matching page.
+- **[鸿蒙] 审批通知可直接批准或拒绝**：待审批时系统通知提供批准/拒绝按钮，处理结果回到当前审批请求。
+  - EN: [HarmonyOS] Approval notifications can approve or deny: a waiting tool approval posts a system notification with Approve and Deny actions that resolve the active request.
+- **[鸿蒙] 今日服务说明与连接文案**：通知设置页说明华为今日/负一屏只接收任务完成通知；连接中的取消按钮和配对回退提示改为跟随应用语言。
+  - EN: [HarmonyOS] Today service copy and connect labels: notification settings state that Huawei Today only receives task-completion notices, and the in-progress cancel control plus pair-code fallback follow the app language.
+- **[桌面端] 修复 Windows 任务栏图标与应用标识**：Windows 窗口与快捷方式显式绑定 `.ico` 图标和 `com.musepi.gui` `AppUserModelID`，解决任务栏误显示默认 Electron 图标的问题。
+  - EN: [Desktop] Fix Windows taskbar icon and app identity: Windows windows and shortcuts now bind the `.ico` icon and `com.musepi.gui` `AppUserModelID` so the taskbar shows MusePi instead of the default Electron icon.
+- **[桌面端] 修复操作提示嵌套按钮、复制错误反馈与编排器文案**：拆分操作提示条中的嵌套按钮结构，为代码块与 Mermaid 图表补充复制失败反馈，并完善编排器多语言文案。
+  - EN: [Desktop] Fix nested toast buttons, clipboard feedback, and orchestrator copy: resolved nested button markup in action toasts, added error feedback when copying code or Mermaid blocks fails, and completed orchestrator localization strings.
+- **[移动端] 加固 Android 原生能力与手机询问卡排版**：完善预测性返回、`ACTION_SEND_MULTIPLE` 多图分享、生物识别与局域网插件清理、实时活动会话深链及旋转时输入法安全区同步；修复手机端询问卡缺少样式导致的图标撑满与按钮被底栏遮挡问题，将停靠区移至输入框上方。
+  - EN: [Mobile] Harden Android native bridges and phone ask-card layout: improved predictive back, `ACTION_SEND_MULTIPLE` multi-image sharing, biometric and LAN discovery cleanup, Live Activity session deep links, and rotation IME inset sync; restored phone ask-card styles to keep header icons sized and moved the ask dock above the composer so submit clears the floating tab bar.
+- **网页端本机连接走同源通道**：浏览器打开网关工作区后，本机主机通过同源 `/ws` 连接，不再误连 `127.0.0.1:8300` 并弹出失败提示。
+  - EN: Web local host uses the same-origin channel: after the gateway workspace opens, the local host connects through same-origin `/ws` and no longer dials `127.0.0.1:8300` or shows a failed-connect toast.
+
 ## [0.9.1] - 2026-12-30
 
 ### 新功能
@@ -268,17 +345,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
   - EN: Fix media provider settings cards and controls: fix `<Card>` padding cascade collisions, separate hero banner decorative orbs from `.gui-edge-glow` pointer-light border pseudo-elements, fix missing add/collapse button icons and `Segmented` filter label truncation, add API key visibility toggles, collapse unconfigured providers in the fallback order by default, and tighten `Button` icon prop types to reject invalid icon names at compile time.
 - **实例管理弹窗布局修复与连接体验升级**：修复 WSL 探测状态文本挤压卡片导致单字竖排的布局崩溃，新增「直连地址」传输卡片并改为 2×2 卡片网格，修复 SSH 主机能力探测在解析后无限重触发的问题，缩短本地 WSL 与 Docker 探测超时并支持默认发行版/容器自动选中；非直连方式将高级连接字段收进可折叠区，避免提交按钮被挤出弹窗，并弱化本机实例下页脚的断开按钮视觉警告。
   - EN: Fix instance manager layout and upgrade connection UX: fix WSL status text crushing transport cards into vertical single-character wrapping, add a Direct URL transport card in a balanced 2×2 grid, fix an infinite SSH capability-probe loop, shorten local WSL and Docker probe timeouts with automatic default distro/container selection, move secondary fields behind a progressive disclosure for forwarded transports so submit actions stay in view, and keep the local disconnect footer button visually quiet.
-
-## [0.8.4-beta.1] - 2026-12-23
-
-### 新功能
-
-- **内联图片操作菜单、GitHub Runner 回退链与内置迁移/自动化技能**：为正文图片与图片叠卡新增右上角悬停 `⋮` 操作菜单（在标签页中打开 / 复制图片 / 保存图片），Lightbox 同步补齐复制与标签页打开按钮；`musepi github run` 新增 `--fallback-models` 并默认切换至 `opencode-go/muse-ember-1.1`（配活跃免费回退链）；新增 `musepi-migrate` 与 `musepi-automation` 两个内置技能（产品技能 7 → 9）。
-  - EN: Inline image actions, GitHub runner fallback chain, and migration/automation skills: added a hover `⋮` overflow menu on prose images and image card stacks (Open in tab / Copy image / Save image) plus matching Lightbox actions; added `--fallback-models` to `musepi github run` and switched the workflow default to `opencode-go/muse-ember-1.1` with active free fallbacks; added the `musepi-migrate` and `musepi-automation` built-in skills (7 → 9 product skills).
-- **会话树关联回退规划器与自动模型目录同步工作流**：`changes-snapshot.ts` 新增 `turnEntryId` 树节点锚点与纯函数 `computeRevertPlan`（沿活跃分支路径聚合、隔离兄弟分支、识别 `restore`/`delete`/`recreate` 与外部改动冲突）；新增每日定时刷新 `models.json` 并自动提 PR 的 `.github/workflows/sync-models.yml`。
-  - EN: Tree-linked revert planner and automated catalog sync workflow: added `turnEntryId` tree anchors and pure `computeRevertPlan` in `changes-snapshot.ts` (aggregates only along the active branch path, isolates sibling branches, classifies `restore`/`delete`/`recreate` and external-edit conflicts); added `.github/workflows/sync-models.yml` to refresh `models.json` daily via PR.
-
-### 修复
-
-- **CI 门禁、插件多语言元数据与官网文案**：为 `DaemonServer` 新增可选 host hook 防护（修复无完整 mock host 的 3 个 `coding-agent` 测试桶失败），为 `ui-settings-project` 补齐中英文 `meta` 标题/描述，同步更新 `agent-island-pods` 与 `appearance-hero` 陈旧断言，并移除官网误导性的“自带 Key / 不抽成”表述与 `#faq-q4` 下载统计说明。
-  - EN: CI gates, plugin locale metadata, and landing page copy: guarded optional host hooks on `DaemonServer` (fixing 3 `coding-agent` CI test buckets on partial mock hosts), added `meta` title/description to `ui-settings-project` locales, updated drifted `agent-island-pods` and `appearance-hero` assertions, and removed misleading BYO-key copy and the `#faq-q4` raw-download FAQ from the landing page.

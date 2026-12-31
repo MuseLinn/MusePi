@@ -1,7 +1,7 @@
 {
 	"type": "module",
 	"name": "@musepi/client-ui-primitives",
-	"version": "0.9.1",
+	"version": "0.9.2",
 	"private": true,
 	"license": "Apache-2.0",
 	"description": "Shared UI design-system primitives categorized by role: controls, surfaces, data indicators, and motion primitives.",
