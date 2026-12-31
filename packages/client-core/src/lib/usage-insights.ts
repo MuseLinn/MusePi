@@ -319,8 +319,13 @@ export class QuotaPaceTracker {
 
 		// Idle decay: if consumption barely moved over the recent lookback window, calm the badge down.
 		const idleCutoff = nowMs - PACE_IDLE_LOOKBACK_MS;
-		const idleAnchor = [...samples].reverse().find(s => s.ts <= idleCutoff) ?? (samples.length >= 2 ? samples[0] : null);
-		if (idleAnchor && nowMs - idleAnchor.ts >= PACE_IDLE_LOOKBACK_MS && idleAnchor.remaining - remaining < PACE_IDLE_DROP_EPS) {
+		const idleAnchor =
+			[...samples].reverse().find(s => s.ts <= idleCutoff) ?? (samples.length >= 2 ? samples[0] : null);
+		if (
+			idleAnchor &&
+			nowMs - idleAnchor.ts >= PACE_IDLE_LOOKBACK_MS &&
+			idleAnchor.remaining - remaining < PACE_IDLE_DROP_EPS
+		) {
 			return {
 				...baseline,
 				willExhaust: false,
@@ -400,11 +405,7 @@ export class QuotaPaceTracker {
 			return entry;
 		}
 		// Deduplicate re-renders at identical values within 15s so the 24-sample window spans real time.
-		if (
-			prev !== undefined &&
-			Math.abs(prev.remaining - remaining) < 0.0005 &&
-			nowMs - prev.ts < 15_000
-		) {
+		if (prev !== undefined && Math.abs(prev.remaining - remaining) < 0.0005 && nowMs - prev.ts < 15_000) {
 			return entry;
 		}
 		entry.samples.push({ ts: nowMs, remaining, resetMs });
@@ -582,8 +583,7 @@ export interface ModelFamilyGroup {
 }
 
 const EFFORT_SUFFIX_PAREN_RE = /\s*\((minimal|low|medium|med|high|xhigh|max|ultra|auto|off|none|thinking|fast)\)\s*$/i;
-const EFFORT_SUFFIX_DELIM_RE =
-	/(?:[-_:\s]+)(minimal|low|medium|high|xhigh|thinking)(?:\s*)$|\s+(max|ultra|fast)$/i;
+const EFFORT_SUFFIX_DELIM_RE = /(?:[-_:\s]+)(minimal|low|medium|high|xhigh|thinking)(?:\s*)$|\s+(max|ultra|fast)$/i;
 const EFFORT_ORDER: Readonly<Record<string, number>> = {
 	ultra: 0,
 	max: 1,

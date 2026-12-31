@@ -85,25 +85,25 @@ describe("MaximizedSessionCapsule", () => {
 		);
 
 		const statusStrip = document.body.querySelector<HTMLElement>(".gui-max-capsule__status");
-		expect(statusStrip).not.toBeNull();
+		expect(statusStrip !== null).toBe(true);
 		expect(statusStrip?.textContent).toContain("正在读取 ChatView.tsx");
-		expect(document.body.querySelector(".gui-max-capsule__drawer")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule__drawer") === null).toBe(true);
 
 		// Clicking restore button restores split view without expanding the drawer
 		const restoreBtn = statusStrip?.querySelector<HTMLButtonElement>('button[aria-label="还原分栏"]');
-		expect(restoreBtn).not.toBeNull();
+		expect(restoreBtn !== null).toBe(true);
 		act(() => {
 			restoreBtn?.click();
 		});
 		expect(onRestore).toHaveBeenCalledTimes(1);
-		expect(document.body.querySelector(".gui-max-capsule__drawer")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule__drawer") === null).toBe(true);
 
 		// Clicking the status strip expands the in-place session drawer
 		act(() => {
 			statusStrip?.click();
 		});
 		const drawer = document.body.querySelector<HTMLElement>(".gui-max-capsule__drawer");
-		expect(drawer).not.toBeNull();
+		expect(drawer !== null).toBe(true);
 		expect(drawer?.textContent).toContain("帮我检查右侧最大化时的悬浮胶囊");
 		expect(drawer?.textContent).toContain("已经整理好当前状态并支持展开查看。");
 
@@ -116,7 +116,7 @@ describe("MaximizedSessionCapsule", () => {
 		await act(async () => {
 			await Bun.sleep(320);
 		});
-		expect(document.body.querySelector(".gui-max-capsule__drawer")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule__drawer") === null).toBe(true);
 	});
 
 	it("shows approval banner when pendingApprovals > 0 and triggers onSend / onStop from inline composer", () => {
@@ -144,7 +144,7 @@ describe("MaximizedSessionCapsule", () => {
 			statusStrip?.click();
 		});
 		const approvalBtn = document.body.querySelector<HTMLButtonElement>(".gui-max-capsule__approval-btn");
-		expect(approvalBtn).not.toBeNull();
+		expect(approvalBtn !== null).toBe(true);
 		act(() => {
 			approvalBtn?.click();
 		});
@@ -152,7 +152,7 @@ describe("MaximizedSessionCapsule", () => {
 
 		// Stop button works while working
 		const stopBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]');
-		expect(stopBtn).not.toBeNull();
+		expect(stopBtn !== null).toBe(true);
 		act(() => {
 			stopBtn?.click();
 		});
@@ -160,7 +160,7 @@ describe("MaximizedSessionCapsule", () => {
 
 		// Typing and pressing Enter sends a message
 		const input = document.body.querySelector<HTMLInputElement>(".gui-max-capsule__input");
-		expect(input).not.toBeNull();
+		expect(input !== null).toBe(true);
 		act(() => {
 			input!.focus();
 			const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input!), "value")?.set;
@@ -169,7 +169,7 @@ describe("MaximizedSessionCapsule", () => {
 			input!.dispatchEvent(new Event("change", { bubbles: true }));
 		});
 		const sendBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="发送消息"]');
-		expect(sendBtn).not.toBeNull();
+		expect(sendBtn !== null).toBe(true);
 		act(() => {
 			input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		});
@@ -193,7 +193,7 @@ describe("MaximizedSessionCapsule", () => {
 		);
 
 		// Hidden from frame 1 — zero flash over the side-question composer
-		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule-host") === null).toBe(true);
 
 		// Switching to a non-side-question tab restores the capsule
 		await act(async () => {
@@ -201,7 +201,7 @@ describe("MaximizedSessionCapsule", () => {
 			await Bun.sleep(40);
 		});
 		const shownHost = document.body.querySelector<HTMLElement>(".gui-max-capsule-host");
-		expect(shownHost).not.toBeNull();
+		expect(shownHost !== null).toBe(true);
 		expect(shownHost?.getAttribute("data-state")).not.toBe("closing");
 
 		// Verify clearance is written from the capsule's own offsetHeight and cleared on split-column suppression
@@ -223,7 +223,7 @@ describe("MaximizedSessionCapsule", () => {
 		await act(async () => {
 			await Bun.sleep(300);
 		});
-		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule-host") === null).toBe(true);
 	});
 
 	it("falls back to suppressing when data-active-panel-surfaces is absent and [data-btw-panel] is mounted", () => {
@@ -247,7 +247,7 @@ describe("MaximizedSessionCapsule", () => {
 			},
 		);
 
-		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule-host") === null).toBe(true);
 	});
 
 	it("uses --pane-max-* target rect while morphing and ignores bubbling child transitionend events", async () => {
@@ -329,7 +329,7 @@ describe("MaximizedSessionCapsule", () => {
 		act(() => {
 			root.render(createElement(MaximizedSessionCapsule, { ...baseProps, open: true }));
 		});
-		expect(document.body.querySelector(".gui-max-capsule-host")).toBeNull();
+		expect(document.body.querySelector(".gui-max-capsule-host") === null).toBe(true);
 		act(() => {
 			root.render(createElement(MaximizedSessionCapsule, { ...baseProps, open: false }));
 		});

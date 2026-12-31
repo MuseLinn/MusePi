@@ -1,3 +1,4 @@
+import { t } from "@musepi/client-core/src/i18n/index.js";
 import type { BoardWidget } from "@musepi/client-core/src/widgets/registry";
 import { memo, type ReactNode } from "react";
 import { type BoardPreviewSpec, widgetPreviewSpec } from "../../lib/board-model";
@@ -29,11 +30,11 @@ function stripTags(raw: string): string {
 
 /** Extract a safe, lightweight visual summary from arbitrary user HTML cards. */
 export function extractHtmlPreview(title: string, html: string): BoardPreviewSpec {
-	const cacheKey = `${title}\u0000${html.length}:${html.slice(0, 80)}:${html.slice(-40)}`;
+	const cleanTitle = title.trim() || t("settings.widget");
+	const cacheKey = `${cleanTitle}\u0000${html.length}:${html.slice(0, 80)}:${html.slice(-40)}`;
 	const cached = htmlSummaryCache.get(cacheKey);
 	if (cached) return cached;
 
-	const cleanTitle = title.trim() || "Widget";
 	const lower = html.toLowerCase();
 	let spec: BoardPreviewSpec;
 

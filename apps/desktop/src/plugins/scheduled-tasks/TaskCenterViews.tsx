@@ -1362,9 +1362,9 @@ export function TaskCalendarView({
 								<div className="gui-taskcal-preset-row" role="group">
 									{(
 										[
-											{ id: "icloud", label: "Apple iCloud" },
-											{ id: "fastmail", label: "Fastmail" },
-											{ id: "nextcloud", label: "Nextcloud" },
+											{ id: "icloud", label: t("settings.taskCalFeedPresetIcloud") },
+											{ id: "fastmail", label: t("settings.taskCalFeedPresetFastmail") },
+											{ id: "nextcloud", label: t("settings.taskCalFeedPresetNextcloud") },
 											{ id: "custom", label: t("settings.taskCalFeedPresetCustom") },
 										] as const
 									).map(p => (

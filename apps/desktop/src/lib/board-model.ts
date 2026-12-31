@@ -15,8 +15,7 @@ import {
 	type SeedCardSpec,
 } from "./board-seeds";
 
-export type { BoardPreviewKind, BoardPreviewSpec } from "./board-seeds";
-export { BUILTIN_BOARD_IDS, SEED_BOARD_SPECS } from "./board-seeds";
+export type { BoardPreviewSpec } from "./board-seeds";
 
 export const BOARDS_KEY = "musepi-gui-board:boards";
 export const ACTIVE_KEY = "musepi-gui-board:active";

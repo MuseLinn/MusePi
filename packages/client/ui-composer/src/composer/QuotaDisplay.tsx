@@ -7,11 +7,7 @@
  */
 import { Segmented, t, useLocale } from "@musepi/client-core";
 import { ModelBrandIcon } from "@musepi/client-core/src/components/model-brand-icon";
-import {
-	formatShortEta,
-	inferQuotaWindowMs,
-	QuotaPaceTracker,
-} from "@musepi/client-core/src/lib/usage-insights";
+import { formatShortEta, inferQuotaWindowMs, QuotaPaceTracker } from "@musepi/client-core/src/lib/usage-insights";
 import {
 	fmtQuotaDuration,
 	formatQuotaPercent,

@@ -11,7 +11,7 @@
  *   sharp, zero-iframe, zero-timer pure-DOM miniature thumbnails.
  */
 
-export type BoardPreviewKind =
+type BoardPreviewKind =
 	| "clock"
 	| "fx"
 	| "list"

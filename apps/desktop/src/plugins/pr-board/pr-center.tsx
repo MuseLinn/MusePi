@@ -184,6 +184,7 @@ function trackPrRowPointer(event: ReactPointerEvent<HTMLElement>): void {
 }
 
 const GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+const MUSEPI_BOT_LOGIN = "musepibot[bot]";
 /** Real GitHub App avatar for `musepibot[bot]` (https://github.com/apps/musepibot). */
 const MUSEPI_BOT_AVATAR_URL = "https://avatars.githubusercontent.com/in/6286636?v=4";
 
@@ -219,7 +220,7 @@ function PrAvatar({
 				aria-hidden="true"
 				loading="lazy"
 				referrerPolicy="no-referrer"
-				title={isBot ? "musepibot[bot]" : login}
+				title={isBot ? MUSEPI_BOT_LOGIN : login}
 				className={`${cls} gui-pr-avatar--img${isBot ? " gui-pr-avatar--bot-img" : ""}`}
 				onError={() => setFailed(true)}
 			/>
@@ -227,7 +228,7 @@ function PrAvatar({
 	}
 	if (isBot) {
 		return (
-			<span className={`${cls} gui-pr-avatar--bot`} aria-hidden="true" title="musepibot[bot]">
+			<span className={`${cls} gui-pr-avatar--bot`} aria-hidden="true" title={MUSEPI_BOT_LOGIN}>
 				π
 			</span>
 		);
@@ -241,7 +242,7 @@ function PrAvatar({
 
 function isMusepiBotLogin(login?: string): boolean {
 	const normalized = (login ?? "").trim().toLowerCase();
-	return normalized === "musepibot[bot]" || normalized === "musepibot";
+	return normalized === MUSEPI_BOT_LOGIN || normalized === "musepibot";
 }
 
 function isMusepiMentioned(comments?: unknown[]): boolean {
@@ -1583,6 +1584,18 @@ function formatShortModelRef(ref: string): string {
 	return slash >= 0 ? ref.slice(slash + 1) : ref;
 }
 
+function formatRoleSummaryChip(
+	roleId: "smol" | "tiny",
+	model: { provider: string; id: string },
+): { label: string; title: string; fullRef: string } {
+	const fullRef = `${model.provider}/${model.id}`;
+	return {
+		label: `@${roleId} · ${model.id}`,
+		title: `@${roleId} → ${fullRef} (${t("pr ai summary model follow")})`,
+		fullRef,
+	};
+}
+
 function resolveSummaryModelBadge(info: SummaryModelInfo | null): {
 	label: string;
 	title: string;
@@ -1608,23 +1621,9 @@ function resolveSummaryModelBadge(info: SummaryModelInfo | null): {
 		};
 	}
 	const smol = info.resolvedRoles.smol;
-	if (smol) {
-		const fullRef = `${smol.provider}/${smol.id}`;
-		return {
-			label: `@smol · ${smol.id}`,
-			title: `@smol → ${fullRef} (${t("pr ai summary model follow")})`,
-			fullRef,
-		};
-	}
+	if (smol) return formatRoleSummaryChip("smol", smol);
 	const tiny = info.resolvedRoles.tiny;
-	if (tiny) {
-		const fullRef = `${tiny.provider}/${tiny.id}`;
-		return {
-			label: `@tiny · ${tiny.id}`,
-			title: `@tiny → ${fullRef} (${t("pr ai summary model follow")})`,
-			fullRef,
-		};
-	}
+	if (tiny) return formatRoleSummaryChip("tiny", tiny);
 	const first = info.models[0];
 	if (first) {
 		const fullRef = first.provider ? `${first.provider}/${first.id}` : first.id;

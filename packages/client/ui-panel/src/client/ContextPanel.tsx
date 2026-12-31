@@ -3251,10 +3251,7 @@ export function ContextPanel({
 												: undefined
 										}
 									>
-										<PanelHead
-											strip={renderStrip(primaryTabs, primaryActiveTab)}
-											tools={addButton(0)}
-										/>
+										<PanelHead strip={renderStrip(primaryTabs, primaryActiveTab)} tools={addButton(0)} />
 										{panelTabs.split ? (
 											<>
 												<span className="gui-pane-head-divider" aria-hidden="true" />
@@ -3313,7 +3310,9 @@ export function ContextPanel({
 												)}
 												<PanelColumnZone column={col} share={col === 0 ? splitRatio : 1 - splitRatio}>
 													<div className="gui-pane-col-body">
-														{colTab === null ? renderEmptyState(col) : renderPanelBody(colTab.surface, colTab)}
+														{colTab === null
+															? renderEmptyState(col)
+															: renderPanelBody(colTab.surface, colTab)}
 													</div>
 												</PanelColumnZone>
 											</Fragment>

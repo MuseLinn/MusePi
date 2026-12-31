@@ -302,7 +302,8 @@ function setGlobalPanelMaxVars(rect: BoxRect | null): void {
 	const nextLeft = `${rect.left}px`;
 	const nextWidth = `${rect.width}px`;
 	if (root.getPropertyValue("--gui-panel-max-left") !== nextLeft) root.setProperty("--gui-panel-max-left", nextLeft);
-	if (root.getPropertyValue("--gui-panel-max-width") !== nextWidth) root.setProperty("--gui-panel-max-width", nextWidth);
+	if (root.getPropertyValue("--gui-panel-max-width") !== nextWidth)
+		root.setProperty("--gui-panel-max-width", nextWidth);
 }
 
 function ensurePersistentSpacer(panel: HTMLElement, widthPx: string): HTMLDivElement | null {

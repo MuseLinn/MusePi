@@ -411,19 +411,13 @@ export function MultiPetStage({
 		const slingPulled = slingLaunch ? Math.hypot(slingLaunch.dx, slingLaunch.dy) >= 10 : false;
 		const activeDrag = dragRef.current;
 		const draggedTower =
-			activeDrag && activeDrag.moved && !sling?.pulling
-				? new Set(getTowerMemberIds(list, activeDrag.id))
-				: null;
+			activeDrag && activeDrag.moved && !sling?.pulling ? new Set(getTowerMemberIds(list, activeDrag.id)) : null;
 		const baseTilt = draggedTower ? computeDragTiltDeg(dragSmoothVxRef.current) : 0;
 		for (const actor of list) {
 			const el = actorElsRef.current.get(actor.id);
 			if (!el) continue;
 			const isSlingTarget = Boolean(sling && sling.actorId === actor.id);
-			const tiltDeg = draggedTower?.has(actor.id)
-				? actor.id === activeDrag?.id
-					? baseTilt
-					: baseTilt * 0.65
-				: 0;
+			const tiltDeg = draggedTower?.has(actor.id) ? (actor.id === activeDrag?.id ? baseTilt : baseTilt * 0.65) : 0;
 			el.style.transform = actorTransformString(
 				actor,
 				actor.mode === "carried",
@@ -670,8 +664,7 @@ export function MultiPetStage({
 			const samples = cur.samples;
 			const sTail = samples[samples.length - 1];
 			const sPrev = samples[samples.length - 2];
-			const instantVx =
-				sTail && sPrev && sTail.t > sPrev.t ? ((sTail.x - sPrev.x) / (sTail.t - sPrev.t)) * 1000 : 0;
+			const instantVx = sTail && sPrev && sTail.t > sPrev.t ? ((sTail.x - sPrev.x) / (sTail.t - sPrev.t)) * 1000 : 0;
 			const smoothVx = dragSmoothVxRef.current * 0.4 + instantVx * 0.6;
 			dragSmoothVxRef.current = Math.max(-900, Math.min(900, smoothVx));
 
@@ -749,9 +742,7 @@ export function MultiPetStage({
 			setSlingshot(null);
 			commitActors(prev =>
 				prev.map(a =>
-					a.id === sling.actorId
-						? { ...a, x: sling.anchorX, yOffset: sling.anchorY, vx: 0, vy: 0 }
-						: a,
+					a.id === sling.actorId ? { ...a, x: sling.anchorX, yOffset: sling.anchorY, vx: 0, vy: 0 } : a,
 				),
 			);
 			return;

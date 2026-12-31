@@ -285,7 +285,11 @@ export function GuiHeader({
 								: "";
 					if (text) firstUserTitle = text.slice(0, 40);
 				}
-				firstUserTitleCacheRef.current = { sessionId: snap.sessionId, rev: snap.structureRev, value: firstUserTitle };
+				firstUserTitleCacheRef.current = {
+					sessionId: snap.sessionId,
+					rev: snap.structureRev,
+					value: firstUserTitle,
+				};
 			}
 			return {
 				working: Boolean(snap.working),
@@ -653,7 +657,9 @@ export function GuiHeader({
 			if (!store) return;
 			const { entries } = store.getSnapshot();
 			const text =
-				mode === "all" ? buildSessionMarkdown(title, entries, sessionMarkdownLabels()) : finalAssistantText(entries);
+				mode === "all"
+					? buildSessionMarkdown(title, entries, sessionMarkdownLabels())
+					: finalAssistantText(entries);
 			if (!text) return;
 			void copyToClipboard(text).then(copied => {
 				if (!copied) {

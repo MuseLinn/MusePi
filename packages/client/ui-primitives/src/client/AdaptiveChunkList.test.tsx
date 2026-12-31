@@ -1,25 +1,33 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { Window } from "happy-dom";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { AdaptiveChunkGrid } from "./AdaptiveChunkList";
 
 type ObserverCallback = (entries: Array<{ isIntersecting: boolean; target: Element }>) => void;
 
+let registeredHere = false;
+
+beforeAll(() => {
+	if (typeof document === "undefined") {
+		GlobalRegistrator.register();
+		registeredHere = true;
+	}
+});
+
+afterAll(() => {
+	if (registeredHere) {
+		registeredHere = false;
+		void GlobalRegistrator.unregister();
+	}
+});
+
 function withDom(
 	fn: (ctx: {
-		win: Window;
 		container: HTMLDivElement;
 		observers: Array<{ callback: ObserverCallback; targets: Element[]; disconnected: boolean }>;
 	}) => Promise<void> | void,
 ): Promise<void> {
-	const win = new Window();
-	const prevWindow = globalThis.window;
-	const prevDocument = globalThis.document;
-	const prevHTMLElement = globalThis.HTMLElement;
-	const prevElement = globalThis.Element;
-	const prevNode = globalThis.Node;
-	const prevGetComputedStyle = globalThis.getComputedStyle;
 	const prevIntersectionObserver = globalThis.IntersectionObserver;
 	const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
 
@@ -38,27 +46,16 @@ function withDom(
 		}
 	}
 
-	globalThis.window = win as unknown as typeof window;
-	globalThis.document = win.document as unknown as Document;
-	globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
-	globalThis.Element = win.Element as unknown as typeof Element;
-	globalThis.Node = win.Node as unknown as typeof Node;
-	globalThis.getComputedStyle = win.getComputedStyle.bind(win) as unknown as typeof getComputedStyle;
 	globalThis.IntersectionObserver = FakeIntersectionObserver as unknown as typeof IntersectionObserver;
 	(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
-	const container = win.document.createElement("div") as unknown as HTMLDivElement;
-	win.document.body.appendChild(container as unknown as Node);
+	const container = document.createElement("div");
+	document.body.appendChild(container);
 
 	return Promise.resolve()
-		.then(() => fn({ win, container, observers }))
+		.then(() => fn({ container, observers }))
 		.finally(() => {
-			globalThis.window = prevWindow;
-			globalThis.document = prevDocument;
-			globalThis.HTMLElement = prevHTMLElement;
-			globalThis.Element = prevElement;
-			globalThis.Node = prevNode;
-			globalThis.getComputedStyle = prevGetComputedStyle;
+			container.remove();
 			globalThis.IntersectionObserver = prevIntersectionObserver;
 			(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct;
 		});

@@ -19,7 +19,7 @@ export interface SavedPrView {
 
 export type CommentAudienceFilter = "all" | "human" | "bot";
 
-export type MergeReadinessTone = "ready" | "blocked" | "pending" | "draft" | "merged" | "closed";
+type MergeReadinessTone = "ready" | "blocked" | "pending" | "draft" | "merged" | "closed";
 
 export interface MergeReadiness {
 	tone: MergeReadinessTone;
@@ -42,8 +42,8 @@ export interface StackParentInfo {
 	depth: number;
 }
 
-export const PR_LIST_MIN_WIDTH = 300;
-export const PR_LIST_MAX_WIDTH = 560;
+const PR_LIST_MIN_WIDTH = 300;
+const PR_LIST_MAX_WIDTH = 560;
 export const PR_LIST_DEFAULT_WIDTH = 380;
 
 export function clampPrListWidth(width: number): number {

@@ -96,11 +96,7 @@ const LEADING_THINKING_FENCE_RE = /^\s*```(?:thinking|reasoning)\b[\s\S]*?```\s*
 const LEADING_PROSE_THINKING_PREAMBLE_RE =
 	/^[ \t]*(?:(?:here(?:['’]s| is)[ \t]+(?:a|the|my)[ \t]+)|my[ \t]+)?(?:thinking|thought|reasoning)[ \t]+process[ \t]*:?[ \t]*(?:\r?\n|$)/i;
 
-function getTitleModelCandidates(
-	registry: ModelRegistry,
-	settings: Settings,
-	currentModel?: Model<Api>,
-): Model<Api>[] {
+function getTitleModelCandidates(registry: ModelRegistry, settings: Settings, currentModel?: Model<Api>): Model<Api>[] {
 	const availableModels = registry.getAvailable();
 	if (availableModels.length === 0) return [];
 	return resolveRoleModelCandidates(["tiny", "commit", "smol"], settings, availableModels, {
