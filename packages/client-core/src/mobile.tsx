@@ -12,6 +12,7 @@ import "./styles/composer-editor.css";
 import "./styles/fonts.css";
 import "./styles/base.css";
 import "./styles/mobile.css";
+import "./styles/mobile-ask-card.css";
 import "./styles/fold-posture.css";
 import "./styles/overlay-fallback.css";
 import * as i18n from "./i18n";
@@ -51,7 +52,7 @@ async function setupCapacitorKeyboardInset(): Promise<void> {
 	// (lowercase) is never populated on real Android WebViews.
 	const { Keyboard } = await import("@capacitor/keyboard");
 	await Keyboard.removeAllListeners();
-	Keyboard.addListener("keyboardWillShow", (info: { keyboardHeight: number }) => {
+	const applyKeyboardHeight = (info: { keyboardHeight: number }): void => {
 		setKeyboardInset(info.keyboardHeight);
 		// Lift the focused input above the IME inside the connect guide
 		// (the guide is a scroll container — scrollIntoView scrolls it).
@@ -59,8 +60,15 @@ async function setupCapacitorKeyboardInset(): Promise<void> {
 		if (el instanceof HTMLElement && el.closest(".sh-connect")) {
 			el.scrollIntoView({ block: "center", behavior: "smooth" });
 		}
-	});
+	};
+	// Will events fire before the IME animation; Did events correct the
+	// final height on devices whose Will payload is stale or zero.
+	Keyboard.addListener("keyboardWillShow", applyKeyboardHeight);
+	Keyboard.addListener("keyboardDidShow", applyKeyboardHeight);
 	Keyboard.addListener("keyboardWillHide", () => {
+		setKeyboardInset(0);
+	});
+	Keyboard.addListener("keyboardDidHide", () => {
 		setKeyboardInset(0);
 	});
 }
@@ -223,6 +231,12 @@ async function setupSafeAreaFallback(): Promise<() => void> {
 		// shell that cannot report it (Capacitor) leaves it at env()'s value.
 		css.style.setProperty("--safe-left", `${pick(env.left, native?.left)}px`);
 		css.style.setProperty("--safe-right", `${pick(env.right, native?.right)}px`);
+		// Insets.ime is the IME overlap in dp. Keyboard plugin events remain
+		// the primary source; this covers devices that report insets first
+		// or skip a Will/Did pair during rotation.
+		if (typeof native?.ime === "number") {
+			setKeyboardInset(native.ime);
+		}
 	};
 	apply();
 	try {

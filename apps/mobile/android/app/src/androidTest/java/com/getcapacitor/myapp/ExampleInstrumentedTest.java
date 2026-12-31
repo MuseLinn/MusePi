@@ -21,6 +21,8 @@ public class ExampleInstrumentedTest {
         // Context of the app under test.
         Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
-        assertEquals("com.getcapacitor.app", appContext.getPackageName());
+        String packageName = appContext.getPackageName();
+        assertTrue(
+            "com.musepi.mobile".equals(packageName) || "com.musepi.mobile.debug".equals(packageName));
     }
 }

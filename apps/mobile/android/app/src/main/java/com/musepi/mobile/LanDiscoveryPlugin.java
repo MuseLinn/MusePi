@@ -99,6 +99,11 @@ public class LanDiscoveryPlugin extends Plugin {
 			} catch (Exception ignored) {
 			}
 		}
+		Thread thread = receiveThread;
+		receiveThread = null;
+		if (thread != null) {
+			thread.interrupt();
+		}
 		releaseMulticastLock();
 	}
 
