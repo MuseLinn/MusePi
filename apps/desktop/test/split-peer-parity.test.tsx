@@ -827,6 +827,7 @@ describe("split-pane peer parity", () => {
 			expect(spans[0]?.reference).toEqual({
 				kind: "session",
 				label: "Dragged Conversation Title",
+				refId: "sess-drop-target",
 			});
 		} finally {
 			for (const dispose of disposers) dispose();

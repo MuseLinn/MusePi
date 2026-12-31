@@ -1762,11 +1762,15 @@ export function resolveRoleModelCandidates(
 		}
 	};
 	for (const pattern of options?.extraPatterns ?? []) expandPattern(pattern);
+	// Explicitly configured roles always precede unset built-in priority aliases.
 	for (const role of roles) {
 		const configured = settings.getModelRole(role);
 		if (configured?.trim()) {
 			expandPattern(configured);
-		} else {
+		}
+	}
+	for (const role of roles) {
+		if (!settings.getModelRole(role)?.trim()) {
 			// Unset builtin roles still resolve via `pi/<role>` priority aliases.
 			expandPattern(formatModelRoleAlias(role));
 		}

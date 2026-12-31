@@ -1,21 +1,29 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { type MarketplaceCardEntry, MarketplaceGrid, setLocale, t } from "@musepi/client-core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 /**
- * 市场网格分段与自定义源管理契约（能力中心市场 tab）：
- * 1. 有 RPC client 时出现「已装/目录/自定义源」三段；已装段只列已装插件，
- *    并保留「可更新」徽标 —— 更新状态是渲染契约，不只是数据。
- * 2. 自定义源段按需拉 marketplace.sources.list；添加写入
- *    marketplace.sources.add({source}) 后重拉源与目录；移除发
- *    marketplace.sources.remove({name})。
+ * 市场网格筛选、偏好持久化与自定义源管理契约（能力中心市场 tab）：
+ * 1. 目录视图统一列出可装与已装插件，并保留「可更新」徽标与已装版本。
+ * 2. 分类筛选使用下拉触发器 `[data-mp-category-trigger]`，搜索词、分类筛选
+ *    与自定义源开关在重挂后恢复。
+ * 3. 自定义源面板按需拉 marketplace.sources.list；刷新与移除发对应 RPC
+ *    并重拉目录。
  */
 
 setLocale("zh-CN");
+const mounted: Array<() => Promise<void>> = [];
+
 beforeEach(() => {
 	localStorage.clear();
+});
+afterEach(async () => {
+	while (mounted.length > 0) {
+		await mounted.pop()!();
+	}
+	document.body.innerHTML = "";
 });
 afterAll(() => {
 	setLocale("en-US");
@@ -76,7 +84,7 @@ function makeRpc(entries: MarketplaceCardEntry[]): {
 }
 
 async function renderGrid(
-	entries: MarketplaceCardEntry[],
+	_entries: MarketplaceCardEntry[],
 	client: { rpc<T>(method: string, params?: unknown): Promise<T> },
 ): Promise<{ unmount(): Promise<void> }> {
 	const host = document.createElement("div");
@@ -87,24 +95,21 @@ async function renderGrid(
 	});
 	await flush();
 	await flush();
-	return {
-		async unmount() {
-			await act(async () => {
-				root.unmount();
-			});
-			host.remove();
-		},
+	const unmount = async (): Promise<void> => {
+		const idx = mounted.indexOf(unmount);
+		if (idx >= 0) mounted.splice(idx, 1);
+		await act(async () => {
+			root.unmount();
+		});
+		host.remove();
 	};
+	mounted.push(unmount);
+	return { unmount };
 }
 
-function segmentButton(id: "installed" | "catalog" | "sources"): HTMLButtonElement {
-	const label = {
-		installed: t("peer.marketplaceSegmentInstalled"),
-		catalog: t("peer.marketplaceSegmentCatalog"),
-		sources: t("peer.marketplaceSegmentSources"),
-	}[id];
-	const found = [...document.querySelectorAll<HTMLButtonElement>(".mp-segment")].find(b =>
-		b.textContent?.startsWith(label),
+function sourcesToggleButton(): HTMLButtonElement {
+	const found = [...document.querySelectorAll<HTMLButtonElement>(".mp-grid-toolbar button")].find(
+		b => b.textContent?.trim() === t("marketplace.sourcesToggle"),
 	);
 	expect(found === undefined).toBe(false);
 	return found!;
@@ -114,24 +119,21 @@ function cardNames(): string[] {
 	return [...document.querySelectorAll<HTMLElement>(".mp-card .mp-card-name")].map(n => n.textContent ?? "");
 }
 
-describe("市场网格分段", () => {
-	test("已装段只列已装插件，并渲染可更新徽标与已装版本", async () => {
+describe("市场网格目录与更新徽标", () => {
+	test("统一列出目录插件，并为已装可更新插件渲染徽标与已装版本", async () => {
 		const { client } = makeRpc([INSTALLABLE, OUTDATED]);
 		const { unmount } = await renderGrid([INSTALLABLE, OUTDATED], client);
 
 		expect(cardNames().sort()).toEqual(["hello-plugin", "pdf-toolkit"]);
-		expect(segmentButton("catalog").getAttribute("aria-selected")).toBe("true");
+		expect(document.querySelector(".mp-sources") === null).toBe(true);
 
-		await act(async () => {
-			segmentButton("installed").click();
-		});
-		expect(cardNames()).toEqual(["hello-plugin"]);
-
-		const badge = document.querySelector<HTMLElement>(".mp-card-badge--update");
+		const outdatedCard = document.querySelector<HTMLElement>('[data-marketplace-card="hello-plugin"]');
+		expect(outdatedCard === null).toBe(false);
+		const badge = outdatedCard!.querySelector<HTMLElement>(".mp-card-badge--update");
 		expect(badge === null).toBe(false);
 		expect(badge!.textContent).toContain(t("peer.pluginUpdateBadge"));
-		expect(document.querySelector<HTMLElement>(".mp-card-version")?.textContent).toBe("v1.0.0 → v2.0.0");
-		expect(document.querySelector<HTMLElement>(".mp-card-badge")?.textContent).toContain(
+		expect(outdatedCard!.querySelector<HTMLElement>(".mp-card-version")?.textContent).toBe("v1.0.0 → v2.0.0");
+		expect(outdatedCard!.querySelector<HTMLElement>(".mp-card-badge")?.textContent).toContain(
 			t("peer.pluginInstalledVersionBadge", { version: "1.0.0" }),
 		);
 
@@ -140,29 +142,43 @@ describe("市场网格分段", () => {
 });
 
 describe("市场视图偏好持久化", () => {
-	test("重挂后恢复已安装视图、搜索词和分类筛选", async () => {
+	test("重挂后恢复搜索词与分类筛选，并记住自定义源开关", async () => {
 		const { client } = makeRpc([INSTALLABLE, OUTDATED]);
 		const first = await renderGrid([INSTALLABLE, OUTDATED], client);
-		await act(async () => {
-			segmentButton("installed").click();
-		});
 		const input = document.querySelector<HTMLInputElement>(".mp-search")!;
 		const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"))!;
 		const props = (input as unknown as Record<string, { onChange(event: unknown): void }>)[propsKey]!;
 		await act(async () => {
 			props.onChange({ target: { value: "hello" } });
 		});
-		const category = [...document.querySelectorAll<HTMLButtonElement>(".mp-chip")].find(
-			button => button.textContent === "ai",
-		)!;
-		await act(async () => category.click());
+		const trigger = document.querySelector<HTMLButtonElement>("[data-mp-category-trigger]");
+		expect(trigger === null).toBe(false);
+		await act(async () => {
+			trigger!.click();
+		});
+		const category = [...document.querySelectorAll<HTMLButtonElement>(".mp-filter-menu-item")].find(
+			button => button.textContent?.trim() === "ai",
+		);
+		expect(category === undefined).toBe(false);
+		await act(async () => {
+			category!.click();
+		});
 		await first.unmount();
 
 		const second = await renderGrid([INSTALLABLE, OUTDATED], client);
-		expect(segmentButton("installed").getAttribute("aria-selected")).toBe("true");
 		expect(document.querySelector<HTMLInputElement>(".mp-search")?.value).toBe("hello");
 		expect(cardNames()).toEqual(["hello-plugin"]);
+
+		await act(async () => {
+			sourcesToggleButton().click();
+		});
+		await flush();
+		expect(document.querySelector(".mp-sources") === null).toBe(false);
 		await second.unmount();
+
+		const third = await renderGrid([INSTALLABLE, OUTDATED], client);
+		expect(document.querySelector(".mp-sources") === null).toBe(false);
+		await third.unmount();
 	});
 });
 
@@ -174,7 +190,7 @@ describe("市场自定义源管理", () => {
 		expect(calls.filter(c => c.method === "marketplace.sources.list")).toHaveLength(0);
 
 		await act(async () => {
-			segmentButton("sources").click();
+			sourcesToggleButton().click();
 		});
 		await flush();
 		expect(calls.filter(c => c.method === "marketplace.sources.list")).toHaveLength(1);

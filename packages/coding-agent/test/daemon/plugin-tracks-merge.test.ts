@@ -146,7 +146,7 @@ describe("plugin_manager across both tracks", () => {
 
 	it("refuses to overwrite a built-in preset from the model side", async () => {
 		const handle = makeServer().pluginManagementHandle();
-		const saved = await handle!.presets!.save({ id: "creator", label: "Mine" });
+		const saved = await handle!.presets!.save({ id: "work", label: "Mine" });
 		expect(saved.ok).toBe(false);
 		expect(saved.message ?? "").toContain("built-in");
 	});

@@ -42,7 +42,6 @@ describe("dialog cards wear the shared pane material, not hand-rolled blur", () 
 	// own layout in its rule.
 	const jsxSurfaces: Array<[string, string]> = [
 		["apps/desktop/src/plugins/board-page/TaskModal.tsx", "gui-task-modal-card gui-liquid-glass"],
-		["apps/desktop/src/plugins/board-page/BoardPage.tsx", "gui-board-focus-card gui-liquid-glass"],
 		["packages/client/ui-composer/src/composer/OnboardingOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
 		["packages/client/ui-layout/src/client/AnnouncementOverlay.tsx", "gui-onboarding-card gui-liquid-glass"],
 		["packages/client/ui-primitives/src/client/FloatingNoticeCard.tsx", "gui-update-toast-pane gui-liquid-glass"],

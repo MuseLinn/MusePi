@@ -118,7 +118,7 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 		const { unmount } = await renderCenter(rpc);
 
 		// 点开卡片 → 详情抽屉（body 级 portal）。
-		const card = document.querySelector<HTMLElement>(".gui-cap-card");
+		const card = document.querySelector<HTMLElement>(".gui-skill-pcard");
 		expect(card === null).toBe(false);
 		await act(async () => {
 			card!.click();
@@ -154,7 +154,7 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 		const { rpc, requestSpy } = makeRpc();
 		const { unmount } = await renderCenter(rpc);
 		await act(async () => {
-			document.querySelector<HTMLElement>(".gui-cap-card")!.click();
+			document.querySelector<HTMLElement>(".gui-skill-pcard")!.click();
 		});
 		await act(async () => {
 			document.querySelector<HTMLElement>(".gui-cap-drawer-delete")!.click();
@@ -178,7 +178,7 @@ describe("能力中心卸载确认弹窗 — 层级与类名契约", () => {
 		const { rpc } = makeRpc();
 		const { unmount } = await renderCenter(rpc);
 		await act(async () => {
-			document.querySelector<HTMLElement>(".gui-cap-card")!.click();
+			document.querySelector<HTMLElement>(".gui-skill-pcard")!.click();
 		});
 		await act(async () => {
 			document.querySelector<HTMLElement>(".gui-cap-drawer-delete")!.click();
@@ -200,7 +200,7 @@ describe("能力中心卸载 — 确认回调真实触发卸载 RPC 并刷新列
 		const { rpc, requestSpy } = makeRpc();
 		const { unmount } = await renderCenter(rpc);
 		await act(async () => {
-			document.querySelector<HTMLElement>(".gui-cap-card")!.click();
+			document.querySelector<HTMLElement>(".gui-skill-pcard")!.click();
 		});
 		await act(async () => {
 			document.querySelector<HTMLElement>(".gui-cap-drawer-delete")!.click();

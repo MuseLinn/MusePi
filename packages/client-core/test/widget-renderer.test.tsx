@@ -414,6 +414,8 @@ describe("faces get a ready-made option card and a settled state", () => {
 	});
 
 	it("refuses to queue a second submit from inside the face", () => {
-		expect(srcdoc()).toContain("if (window.musepiWidgetAnswered) return;");
+		expect(srcdoc()).toContain(
+			"if (window.musepiWidgetAnswered &amp;&amp; !window.__MUSEPI_REPEATABLE_SUBMIT__) return;",
+		);
 	});
 });

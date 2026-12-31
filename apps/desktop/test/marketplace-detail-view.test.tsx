@@ -95,7 +95,7 @@ async function renderView(rpc: RpcClient): Promise<void> {
 
 async function openDetails(): Promise<void> {
 	await act(async () => {
-		document.querySelector<HTMLButtonElement>('button[aria-label="modern-web-guidance details"]')?.click();
+		document.querySelector<HTMLElement>('[aria-label="modern-web-guidance details"]')?.click();
 	});
 	await flush();
 }

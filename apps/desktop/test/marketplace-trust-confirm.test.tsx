@@ -1,5 +1,5 @@
 import "./happy-dom-shim"; // MUST be first: component module graphs define HTMLElement subclasses at evaluation time.
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { type MarketplaceCardEntry, setLocale, t } from "@musepi/client-core";
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { MarketplaceView } from "@musepi/client-ui-plugin-market/src/client/MarketplaceView";
@@ -17,9 +17,18 @@ import type { RpcClient } from "../src/lib/rpc";
  *    { all: true }，不逐卡弹窗。
  */
 
+const mounted: Array<() => Promise<void>> = [];
+
 setLocale("zh-CN");
 beforeEach(() => {
 	localStorage.clear();
+});
+afterEach(async () => {
+	while (mounted.length > 0) {
+		await mounted.pop()!();
+	}
+	document.querySelectorAll(".gui-dialog-backdrop").forEach(node => node.remove());
+	document.body.innerHTML = "";
 });
 afterAll(() => {
 	setLocale("en-US");
@@ -86,14 +95,16 @@ async function renderView(rpc: RpcClient): Promise<{ unmount(): Promise<void> }>
 	});
 	await flush();
 	await flush();
-	return {
-		async unmount() {
-			await act(async () => {
-				root.unmount();
-			});
-			host.remove();
-		},
+	const unmount = async (): Promise<void> => {
+		const idx = mounted.indexOf(unmount);
+		if (idx >= 0) mounted.splice(idx, 1);
+		await act(async () => {
+			root.unmount();
+		});
+		host.remove();
 	};
+	mounted.push(unmount);
+	return { unmount };
 }
 
 function card(name: string): HTMLElement {
@@ -106,10 +117,25 @@ function card(name: string): HTMLElement {
 
 function cardButton(name: string, label: string): HTMLButtonElement {
 	const found = [...card(name).querySelectorAll<HTMLButtonElement>(".mp-card-actions button")].find(
-		b => b.textContent === label,
+		b => b.getAttribute("aria-label") === label || b.textContent?.trim() === label,
 	);
 	expect(found === undefined).toBe(false);
 	return found!;
+}
+
+async function openCardMenuItem(name: string, label: string): Promise<void> {
+	const trigger = card(name).querySelector<HTMLButtonElement>('.mp-card-actions button[aria-haspopup="menu"]');
+	expect(trigger === null).toBe(false);
+	await act(async () => {
+		trigger!.click();
+	});
+	const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+		b => b.textContent?.trim() === label,
+	);
+	expect(item === undefined).toBe(false);
+	await act(async () => {
+		item!.click();
+	});
 }
 
 function dialogTitle(): string {
@@ -169,9 +195,7 @@ describe("市场卸载/升级信任确认", () => {
 		const { rpc, requestSpy } = makeRpc([OUTDATED]);
 		const { unmount } = await renderView(rpc);
 
-		await act(async () => {
-			cardButton("hello-plugin", t("peer.pluginRemove")).click();
-		});
+		await openCardMenuItem("hello-plugin", t("peer.pluginRemove"));
 		expect(dialogTitle()).toBe(
 			t("peer.marketplaceRemoveConfirmWithVersion", {
 				name: "hello-plugin",
@@ -211,7 +235,7 @@ describe("市场全部升级确认", () => {
 		const { unmount } = await renderView(rpc);
 
 		const upgradeAll = [...document.querySelectorAll<HTMLButtonElement>(".mp-grid-toolbar button")].find(
-			b => b.textContent === t("peer.pluginUpgradeAll"),
+			b => b.textContent?.trim() === t("peer.pluginUpgradeAll"),
 		);
 		expect(upgradeAll === undefined).toBe(false);
 		await act(async () => {

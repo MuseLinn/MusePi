@@ -486,8 +486,17 @@ describe("UsageSettingsPage", () => {
 		await act(async () => triggers[0]!.click());
 		await flush(10);
 		expect(document.querySelectorAll(".gui-usage-cal-month")).toHaveLength(2);
+		expect(document.querySelector<HTMLButtonElement>(`[data-day-key="${expectedDefault.to}"]`)?.disabled).toBe(false);
 		const tomorrow = addDaysKey(expectedDefault.to, 1);
-		expect(document.querySelector<HTMLButtonElement>(`[data-day-key="${tomorrow}"]`)?.disabled).toBe(true);
+		if (tomorrow.slice(0, 7) === expectedDefault.to.slice(0, 7)) {
+			expect(document.querySelector<HTMLButtonElement>(`[data-day-key="${tomorrow}"]`)?.disabled).toBe(true);
+		} else {
+			// On the last day of a month, the next month is capped out of view so no
+			// fully-future month is stranded, and the next-month nav button stays disabled.
+			expect(document.querySelector<HTMLButtonElement>(`[data-day-key="${tomorrow}"]`) === null).toBe(true);
+			const navBtns = [...document.querySelectorAll<HTMLButtonElement>(".gui-usage-cal-nav .gui-usage-cal-navbtn")];
+			expect(navBtns.at(-1)?.disabled).toBe(true);
+		}
 
 		// A forward pair goes through verbatim.
 		const firstKey = addDaysKey(expectedDefault.from, 2);

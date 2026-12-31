@@ -36,9 +36,10 @@ describe("resolveActiveSection", () => {
 		// 0.5.1: 设置侧「插件」独立 tab 已摘除（插件列表归一级能力中心），
 		// "plugins" 成为能力别名，存量深链落到「扩展与诊断」控制中心。
 		expect(resolveActiveSection("plugins", NAV_IDS)).toBe("skills");
-		// MCP servers are a connector kind: the retired page id must reach the
-		// connector page rather than falling back to the default.
-		expect(resolveActiveSection("mcp", NAV_IDS)).toBe("connectors");
+		// MCP servers and connectors were unified into the Extensions & Plugins
+		// hub (`skills`): the retired page id must land there rather than
+		// falling back to the default.
+		expect(resolveActiveSection("mcp", NAV_IDS)).toBe("skills");
 		// Every alias must land on a real page.
 		for (const target of Object.values(SECTION_ALIAS)) {
 			expect(NAV_IDS.has(target)).toBe(true);

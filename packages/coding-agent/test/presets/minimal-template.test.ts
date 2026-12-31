@@ -38,8 +38,8 @@ const KEEP: readonly string[] = [
 ];
 
 describe("builtin template inventory", () => {
-	it("carries work/chat/ptc/minimal/design/creator in seat order", () => {
-		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design", "creator"]);
+	it("carries work/chat/ptc/minimal/design in seat order", () => {
+		expect(Object.keys(BUILTIN_MODE_TEMPLATES)).toEqual(["work", "chat", "ptc", "minimal", "design"]);
 		expect(BUILTIN_TEMPLATE_REVISION).toBe(24);
 	});
 

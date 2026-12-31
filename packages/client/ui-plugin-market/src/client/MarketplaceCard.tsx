@@ -99,6 +99,9 @@ export function MarketplaceCard({
 			onClick={event => {
 				if (!openable || isBusy) return;
 				const target = event.target as HTMLElement | null;
+				// Portaled menus (MenuPopup) bubble synthetic React clicks to the
+				// card even though their DOM node lives on document.body.
+				if (target && !event.currentTarget.contains(target)) return;
 				if (target?.closest(".gui-plugin-card-actions")) return;
 				fire("open")();
 			}}

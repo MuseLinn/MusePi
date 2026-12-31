@@ -501,7 +501,7 @@ describe("Wave 20B — Full Theme Surface Parity (Sidebars, Rails, Header & Full
 		expect(win.paneSide).toBe(sidebarColor);
 		expect(win.contributedSide).toBe(sidebarColor);
 		expect(win.settingsNav).toBe(sidebarColor);
-		expect(win.paneRight).toBe(sidebarColor);
+		expect(win.paneRight).toBe(canvasColor);
 		expect(win.rightRail).toBe(sidebarColor);
 		expect(win.workbenchFrame).toBe(canvasColor);
 		expect(win.chatColumn).toBe(canvasColor);

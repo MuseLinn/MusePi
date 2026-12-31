@@ -78,11 +78,10 @@ export const SECTION_ALIAS: Record<SectionAlias, SectionId> = {
 	// 会话与记忆 with the other input/session behaviour. The old id stays a
 	// capability name so existing links land on the page that owns it.
 	composer: "session-memory",
-	// MCP servers are a connector kind, not a sibling of the catalog: the
-	// connector page owns discovery, enablement and auth, and shows the
-	// hand-configured servers as one of its sources. The old id keeps
-	// deep links landing on the page that now holds them.
-	mcp: "connectors",
+	// MCP servers and connectors were unified into the Extensions & Plugins hub
+	// (SettingsNav id `skills`); keep the retired page id landing there so
+	// deep links do not fall back to the overview default.
+	mcp: "skills",
 	api: "external-api",
 };
 

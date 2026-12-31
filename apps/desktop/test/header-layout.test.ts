@@ -41,15 +41,16 @@ describe("header layout contract", () => {
 
 	test("the menu is anchored to the window, not to the header flow", () => {
 		const css = read(CHAT_CSS);
-		const rule = css.match(/\.gui-header-menu \{([^}]*)\}/)?.[1] ?? "";
+		const rule = css.match(/(?:^|\n)\.gui-header-menu \{([^}]*)\}/)?.[1] ?? "";
 		expect(rule, ".gui-header-menu rule missing").not.toBe("");
 		// The header lives inside the chat column, so an in-flow button lands
 		// beside the sidebar instead of at the window's corner.
 		expect(rule).toContain("position: fixed;");
-		expect(rule).toContain("left: 84px;");
+		expect(rule).toContain("left: var(--gui-header-menu-left, 84px);");
 		// Windows/Linux have no traffic lights: the menu sits at the window edge.
-		expect(css).toContain(':root[data-platform="win32"] .gui-header-menu');
-		expect(css).toContain(':root[data-platform="linux"] .gui-header-menu');
+		expect(css).toContain(':root[data-platform="win32"]');
+		expect(css).toContain(':root[data-platform="linux"]');
+		expect(css).toContain("--gui-header-menu-left: 16px;");
 	});
 
 	test("the command capsule rides the leading window cluster, not the centre row", () => {

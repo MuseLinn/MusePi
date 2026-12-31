@@ -25,22 +25,20 @@ describe("the background notification replaces rather than stacks", () => {
 		// The lookup that carried the bug.
 		expect(APP).not.toMatch(/id:\s*ts\s*%/);
 		expect(APP).not.toMatch(/id:\s*lastAssistant\.timestamp/);
-		// And the constant it must use instead. It lives in capacitor.ts now
-		// (shared with the notify.ts dispatcher since W145), under the
-		// shell-wide name; the settled-reply watcher still posts under it.
+		// Per-session deterministic id replaces cards within the same session
+		// while falling back to MOBILE_NOTIFICATION_ID when no session is named.
 		expect(CAPACITOR).toMatch(/export const MOBILE_NOTIFICATION_ID = \d+/);
-		expect(APP).toMatch(/id:\s*MOBILE_NOTIFICATION_ID/);
+		expect(APP).toMatch(/nativeNotificationId\(event,\s*sessionId\)\s*:\s*MOBILE_NOTIFICATION_ID/);
 	});
 
 	test("dispatcher events replace per source, never across sources", () => {
-		// Desktop semantics: Web Notification tag `omp-${event}` and toast
-		// dedupe `notify:${event}` — same event replaces, different events
-		// coexist. The native ladder mirrors it with stable per-event ids
-		// instead of one shared id (which let a completion overwrite a
-		// still-waiting approval card).
-		expect(NOTIFY).toMatch(/tag: `omp-\$\{event\}`/);
+		// Desktop semantics: Web Notification tag via notifyOsTag(event, sessionId)
+		// (`omp-${event}` or `omp-${event}-${sessionId}`) and toast dedupe
+		// `notify:${event}` — same event+session replaces, different events coexist.
+		expect(NOTIFY).toMatch(/return sessionId \? `omp-\$\{event\}-\$\{sessionId\}` : `omp-\$\{event\}`;/);
+		expect(NOTIFY).toMatch(/tag:\s*notifyOsTag\(event,\s*sessionId\)/);
 		expect(NOTIFY).toMatch(/NATIVE_NOTIFICATION_IDS/);
-		expect(NOTIFY).toMatch(/id:\s*NATIVE_NOTIFICATION_IDS\[event\]/);
+		expect(NOTIFY).toMatch(/const id = nativeNotificationId\(event,\s*sessionId\);/);
 		expect(NOTIFY).not.toMatch(/id:\s*MOBILE_NOTIFICATION_ID/);
 	});
 

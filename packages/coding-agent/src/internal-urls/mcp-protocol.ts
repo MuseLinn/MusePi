@@ -111,17 +111,14 @@ export interface ResolvedMcpResource {
 	content: string;
 }
 
-/**
- * Resolve a resource URI against the supplied MCPManager, optionally scoped
- * to a session's active connector allowlist (`allowedServers`). Shared by
- * `McpProtocolHandler` and `@mcp://` prompt mention auto-injection so both
- * paths enforce identical lookup and allowlist rules.
- */
-export async function resolveMcpResourceContent(
+type McpResourceOutcome =
+	{ kind: "not_found" } | { kind: "empty"; serverName: string } | { kind: "ok"; resource: ResolvedMcpResource };
+
+async function resolveMcpResourceOutcome(
 	mcpManager: MCPManager,
 	uri: string,
 	options?: { allowedServers?: ReadonlySet<string> },
-): Promise<ResolvedMcpResource | null> {
+): Promise<McpResourceOutcome> {
 	const allowed = options?.allowedServers;
 	const matchServer = (): string | undefined => {
 		const candidate = resolveTargetServer(mcpManager, uri);
@@ -135,10 +132,10 @@ export async function resolveMcpResourceContent(
 		await Promise.allSettled(servers.map(name => mcpManager.ensureServerResources(name)));
 		targetServer = matchServer();
 	}
-	if (!targetServer) return null;
+	if (!targetServer) return { kind: "not_found" };
 
 	const result = await mcpManager.readServerResource(targetServer, uri);
-	if (!result) return null;
+	if (!result) return { kind: "empty", serverName: targetServer };
 
 	const textParts: string[] = [];
 	for (const item of result.contents) {
@@ -149,10 +146,28 @@ export async function resolveMcpResourceContent(
 		}
 	}
 	return {
-		serverName: targetServer,
-		uri,
-		content: textParts.length > 0 ? textParts.join("\n---\n") : "(empty resource)",
+		kind: "ok",
+		resource: {
+			serverName: targetServer,
+			uri,
+			content: textParts.length > 0 ? textParts.join("\n---\n") : "(empty resource)",
+		},
 	};
+}
+
+/**
+ * Resolve a resource URI against the supplied MCPManager, optionally scoped
+ * to a session's active connector allowlist (`allowedServers`). Shared by
+ * `McpProtocolHandler` and `@mcp://` prompt mention auto-injection so both
+ * paths enforce identical lookup and allowlist rules.
+ */
+export async function resolveMcpResourceContent(
+	mcpManager: MCPManager,
+	uri: string,
+	options?: { allowedServers?: ReadonlySet<string> },
+): Promise<ResolvedMcpResource | null> {
+	const outcome = await resolveMcpResourceOutcome(mcpManager, uri, options);
+	return outcome.kind === "ok" ? outcome.resource : null;
 }
 
 /**
@@ -173,19 +188,23 @@ export class McpProtocolHandler implements ProtocolHandler {
 		}
 
 		const uri = extractResourceUri(url);
-		let resolved: ResolvedMcpResource | null;
+		let outcome: McpResourceOutcome;
 		try {
-			resolved = await resolveMcpResourceContent(mcpManager, uri);
+			outcome = await resolveMcpResourceOutcome(mcpManager, uri);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			throw new Error(`MCP resource read error: ${message}`);
 		}
-		if (!resolved) {
+		if (outcome.kind === "empty") {
+			throw new Error(`Server "${outcome.serverName}" returned no content for "${uri}".`);
+		}
+		if (outcome.kind === "not_found") {
 			throw new Error(
 				`No MCP server has resource "${uri}".\n\nAvailable resources:\n${formatAvailableResources(mcpManager)}`,
 			);
 		}
 
+		const resolved = outcome.resource;
 		return {
 			url: url.href,
 			content: resolved.content,
