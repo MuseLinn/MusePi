@@ -821,12 +821,19 @@ describe("changes classifier", () => {
 		) as { with?: { path?: string } } | undefined;
 		const prebuiltSave = nativeSteps.find(step => step.uses?.startsWith("actions/cache/save@")) as
 			{ with?: { path?: string } } | undefined;
+		const uploadStep = nativeSteps.find(step => step.uses?.startsWith("actions/upload-artifact@")) as
+			{ with?: { path?: string } } | undefined;
 		expect(prebuiltRestore).toBeDefined();
 		expect(prebuiltSave).toBeDefined();
-		expect(prebuiltRestore?.with?.path).toContain(".ci-prebuilt-x64/");
+		expect(uploadStep).toBeDefined();
+		expect(prebuiltRestore?.with?.path).toContain("ci-prebuilt-x64/");
+		expect(prebuiltRestore?.with?.path).not.toContain(".ci-prebuilt-x64");
 		expect(prebuiltRestore?.with?.path).not.toContain("bazel-bin/");
-		expect(prebuiltSave?.with?.path).toContain(".ci-prebuilt-x64/");
+		expect(prebuiltSave?.with?.path).toContain("ci-prebuilt-x64/");
+		expect(prebuiltSave?.with?.path).not.toContain(".ci-prebuilt-x64");
 		expect(prebuiltSave?.with?.path).not.toContain("bazel-bin/");
+		expect(uploadStep?.with?.path).toContain("ci-prebuilt-x64/");
+		expect(uploadStep?.with?.path?.startsWith(".")).toBe(false);
 		expect(nativeSteps.some(step => step.id === "prebuilt_ok")).toBe(true);
 
 		const nix = readYaml(".github/workflows/nix.yml");
