@@ -5353,7 +5353,6 @@
   "musepi-memory-tools" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/memory-tools;
   "musepi-notification-tools" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/notifications;
   "musepi-preset-chat" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-chat;
-  "musepi-preset-creator" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-creator;
   "musepi-preset-design" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-design;
   "musepi-preset-minimal" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/preset-minimal;
   "musepi-product-skills" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/product-skills;

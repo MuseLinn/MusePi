@@ -942,13 +942,6 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
-    "packages/coding-agent/src/plugins/prompt/preset-creator": {
-      "name": "musepi-preset-creator",
-      "version": "0.9.1",
-      "peerDependencies": {
-        "@musepi/pi-coding-agent": "workspace:*",
-      },
-    },
     "packages/coding-agent/src/plugins/prompt/preset-design": {
       "name": "musepi-preset-design",
       "version": "0.9.1",
@@ -4172,8 +4165,6 @@
     "musepi-notification-tools": ["musepi-notification-tools@workspace:packages/coding-agent/src/plugins/interaction/notifications"],
 
     "musepi-preset-chat": ["musepi-preset-chat@workspace:packages/coding-agent/src/plugins/prompt/preset-chat"],
-
-    "musepi-preset-creator": ["musepi-preset-creator@workspace:packages/coding-agent/src/plugins/prompt/preset-creator"],
 
     "musepi-preset-design": ["musepi-preset-design@workspace:packages/coding-agent/src/plugins/prompt/preset-design"],
 

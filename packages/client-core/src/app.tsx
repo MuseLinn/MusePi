@@ -3606,6 +3606,10 @@ function Session({
 					</aside>
 				</>
 			)}
+			{/* Docked asks sit above the composer so Submit clears the floating tab bar. */}
+			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && (
+				<MobileInteractiveDock client={client} sessionId={focusedSessionId} />
+			)}
 			{/* The composer stays on chat/welcome drafts and behind adaptive modal
 			 * sheets; the quiet split empty state and full-page Settings hide it. */}
 			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && !directRoom && (
@@ -3615,12 +3619,7 @@ function Session({
 				</>
 			)}
 			{!inWorkspace && directRoom && <DmCloseCapsule onClose={closeDirectRoom} />}
-			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && (
-				<>
-					<MobileInteractiveDock client={client} sessionId={focusedSessionId} />
-					<ApprovalCard client={client} />
-				</>
-			)}
+			{!inWorkspace && !splitQuietEmpty && !inlinePanelOpen && <ApprovalCard client={client} />}
 			{mobileTouch && !inWorkspace && !inlinePanelOpen && (
 				<MobileBtwOverlay client={client} sessionId={focusedSessionId} />
 			)}
