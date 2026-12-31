@@ -1005,17 +1005,27 @@ export function ScheduledTasksPage({
 								title: item.title,
 								notes: item.notes ? `\n${item.notes}` : "",
 							});
+							let createdSessionId: string | undefined;
 							try {
 								const res = (await rpc.request("session.create", botId ? { botId } : {})) as {
 									sessionId?: string;
 								} | null;
-								if (!res?.sessionId) return;
-								await rpc.request("session.send", { sessionId: res.sessionId, text: prompt });
-								onOpenSession?.(res.sessionId);
+								createdSessionId = res?.sessionId || undefined;
+								if (createdSessionId) {
+									await rpc.request("session.send", { sessionId: createdSessionId, text: prompt });
+								}
 							} catch {
-								// Fallback: open a prefilled welcome composer when direct creation fails.
-								window.dispatchEvent(new CustomEvent("musepi-fix-plugin", { detail: { prompt } }));
+								if (createdSessionId) {
+									await rpc.request("session.delete", { sessionId: createdSessionId }).catch(() => {});
+									createdSessionId = undefined;
+								}
 							}
+							if (!createdSessionId) {
+								// Fallback: open a prefilled welcome composer when direct creation or send fails.
+								window.dispatchEvent(new CustomEvent("musepi-fix-plugin", { detail: { prompt } }));
+								return;
+							}
+							onOpenSession?.(createdSessionId);
 						}}
 						onAddFeed={async input => {
 							if (!rpc) return;

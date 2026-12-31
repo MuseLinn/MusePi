@@ -977,22 +977,25 @@ export function BoardPage({
 					if (!alive) return;
 					const feed = res as { rates?: Record<string, number>; error?: string } | null;
 					if (!feed || feed.error) return;
+					const validRate = (value: unknown): value is number =>
+						typeof value === "number" && Number.isFinite(value) && value > 0;
 					const eur = feed.rates?.EUR;
-					if (typeof eur !== "number" || eur <= 0) return;
-					const board = activeRef.current;
-					if (!board) return;
-					const patchById: Record<string, Record<string, unknown>> = {};
 					const usd = feed.rates?.USD;
 					const jpy = feed.rates?.JPY;
 					const gbp = feed.rates?.GBP;
+					const hasEur = validRate(eur);
 					const fxRates: Record<string, number> = {
-						...(typeof usd === "number" && usd > 0 ? { USD: Number((1 / usd).toFixed(4)) } : {}),
-						EUR: Number((1 / eur).toFixed(4)),
-						...(typeof jpy === "number" && jpy > 0 ? { JPY: Number((100 / jpy).toFixed(4)) } : {}),
-						...(typeof gbp === "number" && gbp > 0 ? { GBP: Number((1 / gbp).toFixed(4)) } : {}),
+						...(validRate(usd) ? { USD: Number((1 / usd).toFixed(4)) } : {}),
+						...(hasEur ? { EUR: Number((1 / eur).toFixed(4)) } : {}),
+						...(validRate(jpy) ? { JPY: Number((100 / jpy).toFixed(4)) } : {}),
+						...(validRate(gbp) ? { GBP: Number((1 / gbp).toFixed(4)) } : {}),
 					};
+					if (Object.keys(fxRates).length === 0) return;
+					const board = activeRef.current;
+					if (!board) return;
+					const patchById: Record<string, Record<string, unknown>> = {};
 					for (const w of board.widgets) {
-						if (w.type === "ticker") {
+						if (w.type === "ticker" && hasEur) {
 							patchById[w.id] = tickerFxPatch(w.data, 1 / eur);
 						} else if (sampleTag(w)?.id === "fx") {
 							const prevData =

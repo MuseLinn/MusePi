@@ -378,4 +378,123 @@ describe("bot display and calendar delegation", () => {
 		await act(async () => options[1]?.click());
 		expect(delegated).toEqual([{ id: "a1", botId: "b1" }]);
 	});
+
+	test("ScheduledTasksPage falls back to prefilled composer when session.create returns no sessionId", async () => {
+		const calls: Array<{ method: string; params?: unknown }> = [];
+		const opened: string[] = [];
+		const fallbacks: string[] = [];
+		const onFallback = (event: Event): void => {
+			fallbacks.push((event as CustomEvent<{ prompt?: string }>).detail?.prompt ?? "");
+		};
+		window.addEventListener("musepi-fix-plugin", onFallback);
+		try {
+			const item = { id: "a2", title: "Audit backlog", date: iso, time: "15:00", notes: "Q4 list", done: false };
+			const rpc = {
+				request: async (method: string, params?: unknown) => {
+					calls.push({ method, params });
+					if (method === "cron.list") return { tasks: [], runs: [] };
+					if (method === "agenda.list") return { items: [item], feeds: [] };
+					if (method === "session.create") return {};
+					return {};
+				},
+			};
+			mount(
+				createElement(ScheduledTasksPage, {
+					rpc: rpc as never,
+					onBack: () => {},
+					onOpenSession: (id: string) => opened.push(id),
+				}),
+			);
+			await act(async () => {
+				for (let index = 0; index < 4; index++) await Bun.sleep(10);
+			});
+			const calendarTab = Array.from(host!.querySelectorAll<HTMLButtonElement>(".gui-seg-item")).find(
+				el => el.title === "Calendar" || el.textContent?.includes("Calendar"),
+			);
+			await act(async () => calendarTab?.click());
+			await act(async () => host!.querySelector<HTMLButtonElement>(".gui-taskcal-cell--today")?.click());
+			const trigger = host!.querySelector<HTMLButtonElement>('button[aria-label="Hand off to Agent / Bot"]');
+			expect(trigger !== null).toBe(true);
+			await act(async () => trigger?.click());
+			const option = document.querySelector<HTMLButtonElement>(".gui-taskcal-delegate-item");
+			expect(option !== null).toBe(true);
+			await act(async () => option?.click());
+			await act(async () => {
+				for (let index = 0; index < 4; index++) await Bun.sleep(10);
+			});
+			expect(calls.some(call => call.method === "session.create")).toBe(true);
+			expect(calls.some(call => call.method === "session.send")).toBe(false);
+			expect(calls.some(call => call.method === "session.delete")).toBe(false);
+			expect(opened).toEqual([]);
+			expect(fallbacks.length).toBe(1);
+			expect(fallbacks[0]).toContain("Audit backlog");
+			expect(fallbacks[0]).toContain("Q4 list");
+		} finally {
+			window.removeEventListener("musepi-fix-plugin", onFallback);
+		}
+	});
+
+	test("ScheduledTasksPage deletes orphaned session and falls back when session.send throws", async () => {
+		const calls: Array<{ method: string; params?: unknown }> = [];
+		const opened: string[] = [];
+		const fallbacks: string[] = [];
+		const onFallback = (event: Event): void => {
+			fallbacks.push((event as CustomEvent<{ prompt?: string }>).detail?.prompt ?? "");
+		};
+		window.addEventListener("musepi-fix-plugin", onFallback);
+		try {
+			const item = {
+				id: "a3",
+				title: "Prepare changelog",
+				date: iso,
+				time: "16:30",
+				notes: "Include PR links",
+				done: false,
+			};
+			const rpc = {
+				request: async (method: string, params?: unknown) => {
+					calls.push({ method, params });
+					if (method === "cron.list") return { tasks: [], runs: [] };
+					if (method === "agenda.list") return { items: [item], feeds: [] };
+					if (method === "session.create") return { sessionId: "orphan-sess-1" };
+					if (method === "session.send") throw new Error("send failed");
+					return {};
+				},
+			};
+			mount(
+				createElement(ScheduledTasksPage, {
+					rpc: rpc as never,
+					onBack: () => {},
+					onOpenSession: (id: string) => opened.push(id),
+				}),
+			);
+			await act(async () => {
+				for (let index = 0; index < 4; index++) await Bun.sleep(10);
+			});
+			const calendarTab = Array.from(host!.querySelectorAll<HTMLButtonElement>(".gui-seg-item")).find(
+				el => el.title === "Calendar" || el.textContent?.includes("Calendar"),
+			);
+			await act(async () => calendarTab?.click());
+			await act(async () => host!.querySelector<HTMLButtonElement>(".gui-taskcal-cell--today")?.click());
+			const trigger = host!.querySelector<HTMLButtonElement>('button[aria-label="Hand off to Agent / Bot"]');
+			expect(trigger !== null).toBe(true);
+			await act(async () => trigger?.click());
+			const option = document.querySelector<HTMLButtonElement>(".gui-taskcal-delegate-item");
+			expect(option !== null).toBe(true);
+			await act(async () => option?.click());
+			await act(async () => {
+				for (let index = 0; index < 4; index++) await Bun.sleep(10);
+			});
+			expect(calls.find(call => call.method === "session.delete")).toEqual({
+				method: "session.delete",
+				params: { sessionId: "orphan-sess-1" },
+			});
+			expect(opened).toEqual([]);
+			expect(fallbacks.length).toBe(1);
+			expect(fallbacks[0]).toContain("Prepare changelog");
+			expect(fallbacks[0]).toContain("Include PR links");
+		} finally {
+			window.removeEventListener("musepi-fix-plugin", onFallback);
+		}
+	});
 });

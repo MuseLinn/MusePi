@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+	cancelPendingMaximizeCollapse,
 	collapseMaximizedPanel,
 	computeCollapseSpacerDelayFrac,
 	exitPanelMaximized,
@@ -11,6 +12,7 @@ import {
 	pinMaximizedForClip,
 	releaseMaximizedClipPin,
 	seamAnchorRight,
+	setPanelMaximized,
 	updatePanelMaximized,
 } from "@musepi/client-core/src/lib/panel-maximize";
 import { Window } from "happy-dom";
@@ -225,22 +227,30 @@ describe("single-session maximized header pin & collapse rect pin", () => {
 			expect(panel.style.getPropertyValue("--pane-max-height")).toBe("678px");
 
 			// Simulate React flipping open=false (dropping maximized class & CSS vars)
+			setPanelMaximized(true);
 			panel.classList.remove("gui-pane-right--maximized");
 			panel.style.removeProperty("--pane-max-left");
 			panel.style.removeProperty("--pane-max-top");
 			collapseMaximizedPanel(panel as unknown as HTMLElement);
+			expect(getPanelMaximized()).toBe(false);
+			expect(win.document.documentElement.dataset.rightPanelMaximized).toBeUndefined();
 			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(true);
 			expect(panel.style.left).toBe("260px");
 			expect(panel.style.top).toBe("42px");
 			expect(panel.style.width).toBe("976px");
 			expect(panel.style.height).toBe("678px");
 			expect(panel.style.transform).toBe("translateX(48px)");
+			cancelPendingMaximizeCollapse(panel as unknown as HTMLElement);
+			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
+			expect(panel.style.transform).toBe("");
 			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
 			expect(panel.classList.contains("gui-pane-right--collapsing-max")).toBe(false);
 
 			// Clip-to-anchor collapse prefers the live positive rect over stale
-			// cached geometry and does not mutate transform so WAAPI clip-path
-			// shrinks straight to the top-right collapse button.
+			// cached geometry, clears maximize store state immediately, and does
+			// not mutate transform so WAAPI clip-path shrinks straight to the
+			// top-right collapse button.
+			setPanelMaximized(true);
 			panel.classList.add("gui-pane-right--maximized");
 			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
 			panel.getBoundingClientRect = (() => ({
@@ -252,6 +262,8 @@ describe("single-session maximized header pin & collapse rect pin", () => {
 				height: 678,
 			})) as never;
 			pinMaximizedForClip(panel as unknown as HTMLElement);
+			expect(getPanelMaximized()).toBe(false);
+			expect(win.document.documentElement.dataset.rightPanelMaximized).toBeUndefined();
 			expect(panel.dataset.clipCollapsingMax).toBe("true");
 			expect(panel.style.left).toBe("272px");
 			expect(panel.style.width).toBe("964px");

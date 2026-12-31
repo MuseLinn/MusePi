@@ -49,6 +49,7 @@ import {
 	subscribeHost as subscribeBrowserHost,
 } from "@musepi/client-core/src/lib/managed-browser-host";
 import {
+	cancelPendingMaximizeCollapse,
 	clearPanelMaximizedGeometry,
 	collapseMaximizedPanel,
 	exitPanelMaximized,
@@ -1456,8 +1457,13 @@ export function ContextPanel({
 	// geometry (which leaves the floating capsule dangling and shifts the
 	// expand/collapse animation anchor on re-open).
 	useLayoutEffect(() => {
-		if (open || !maximized) return;
-		collapseMaximizedPanel(panelRef.current);
+		const panel = panelRef.current;
+		if (open) {
+			cancelPendingMaximizeCollapse(panel);
+			return;
+		}
+		if (!maximized) return;
+		collapseMaximizedPanel(panel);
 	}, [open, maximized]);
 	// Reveal glow (dsh parity): re-activating the tab that is ALREADY on screen
 	// (rail click, shortcut) flashes the pane edge once so the click visibly
@@ -1504,9 +1510,10 @@ export function ContextPanel({
 		window.addEventListener("musepi-right-head-slot", sync);
 		return () => window.removeEventListener("musepi-right-head-slot", sync);
 	}, [canPortalHead]);
+	const clipCollapsing = panelRef.current?.dataset.clipCollapsingMax === "true";
 	const panelClass = sheetOpen
 		? `ss-card bm-sheet gui-bot-manage-sheet${className ? ` ${className}` : ""}`
-		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized && open && !asSheet ? " gui-pane-right--maximized" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
+		: `gui-pane-right gui-pane-right--inner${open && !asSheet ? "" : " gui-pane-right--inner--closed"}${maximized && open && !asSheet ? " gui-pane-right--maximized" : ""}${clipCollapsing ? " gui-pane-right--collapsing-max" : ""}${revealFlash ? " gui-pane-right--reveal" : ""}${className ? ` ${className}` : ""}`;
 	useLayoutEffect(() => {
 		const root = document.documentElement;
 		const docked = open && !asSheet;

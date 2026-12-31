@@ -296,6 +296,14 @@ export function readWidgetFaceMessage(
 	return null;
 }
 
+/** Serialize JSON safely for embedding inside an inline `<script>` tag. */
+export function serializeInlineJson(value: unknown): string {
+	return JSON.stringify(value)
+		.replace(/</g, "\\u003c")
+		.replace(/\u2028/g, "\\u2028")
+		.replace(/\u2029/g, "\\u2029");
+}
+
 /**
  * Keep `<!doctype html>` at byte 0 of `srcdoc` so sandboxed widgets render in
  * Standards Mode instead of Quirks Mode. Host styles and boot scripts are
@@ -923,14 +931,15 @@ export function HtmlCard({
 		setAnnotating(false);
 	}, [theme, raw]);
 
-	// Keep the initial payload snapshot per (raw, theme) so live state updates
+	// Keep the initial payload snapshot per (frameKey, theme) so live state updates
 	// flow via postMessage (`musepi-widget-data`) without rebuilding srcdoc and
 	// losing in-frame JS state, focus, or timers.
+	const frameKey = useMemo(() => (raw ? `${raw.length}:${fnv1a(raw)}` : ""), [raw]);
 	const initialPayloadRef = useRef<Record<string, unknown>>({});
 	const latestDataRef = useRef<Record<string, unknown>>({});
 	const dataPayload = (data.data ?? {}) as Record<string, unknown>;
 	latestDataRef.current = dataPayload;
-	const docKey = `${raw ? raw.length : 0}:${theme}:${canvasId ?? ""}:${mountId ?? ""}`;
+	const docKey = `${frameKey}:${theme}:${canvasId ?? ""}:${mountId ?? ""}`;
 	const lastDocKeyRef = useRef<string>("");
 	if (lastDocKeyRef.current !== docKey) {
 		lastDocKeyRef.current = docKey;
@@ -970,7 +979,7 @@ export function HtmlCard({
 		const tokens = readFaceTokens();
 		const boot = bootScript(canvasId ?? "", mountId ?? "", theme, tokens, baseFontPx);
 		const repeatFlag = allowRepeatSubmit ? "window.__MUSEPI_REPEATABLE_SUBMIT__ = true;" : "";
-		const bootData = `<script>window.__WIDGET_DATA__ = ${JSON.stringify(payload)};${repeatFlag}</script>`;
+		const bootData = `<script>window.__WIDGET_DATA__ = ${serializeInlineJson(payload)};${repeatFlag}</script>`;
 		return injectHtmlFaceHead(raw, head + bootData + boot);
 	}, [raw, oversize, canvasId, mountId, theme, baseFontPx, allowRepeatSubmit]);
 
@@ -1119,10 +1128,9 @@ export function HtmlCard({
 	// The sandbox face reports its content height (musepi-widget-resize) so the
 	// iframe grows to fit instead of clamping to the 320px inline floor —
 	// tall faces stop being cut off, short faces stop leaving dead space.
-	// The measured height is remembered per page (keyed by its own bytes), so
+	// The measured height is remembered per page (keyed by `frameKey` above), so
 	// a virtualized transcript that unmounts a card and mounts it again
 	// restores the size instead of growing from the floor under the reader.
-	const frameKey = useMemo(() => (raw ? `${raw.length}:${fnv1a(raw)}` : ""), [raw]);
 	const [frameHeight, setFrameHeight] = useState<number | null>(() =>
 		frameKey ? (rememberedFrameHeights.get(frameKey) ?? null) : null,
 	);
@@ -1252,7 +1260,9 @@ export function HtmlCard({
 						reply({ ok: false, error: error instanceof Error ? error.message : String(error) }),
 					);
 			} else if (msg?.kind === "state") {
-				update({ data: { ...latestDataRef.current, ...msg.data } });
+				const next = { ...latestDataRef.current, ...msg.data };
+				latestDataRef.current = next;
+				update({ data: next });
 			} else if (msg?.kind === "submit") {
 				if (allowRepeatSubmit) {
 					sendPrompt?.(msg.text, msg.data);

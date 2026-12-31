@@ -1003,7 +1003,9 @@ function habitsPage(): string {
     var el=document.getElementById("hlist");el.innerHTML="";
     habits.forEach(function(h){
       var b=document.createElement("button");b.type="button";b.className="hbtn"+(h.done?" is-done":"");
-      b.innerHTML='<span class="hdot">'+(h.done?"✓":"")+'</span><span>'+h.name+'</span>';
+      var dot=document.createElement("span");dot.className="hdot";dot.textContent=h.done?"✓":"";
+      var name=document.createElement("span");name.textContent=h.name;
+      b.appendChild(dot);b.appendChild(name);
       b.addEventListener("click",function(){h.done=!h.done;save();paint()});
       el.appendChild(b);
     });

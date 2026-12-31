@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 
 const source = fs.readFileSync(new URL("../src/widgets/html.tsx", import.meta.url), "utf8");
 
-import { injectHtmlFaceHead, readWidgetFaceMessage } from "../src/widgets/html";
+import { injectHtmlFaceHead, readWidgetFaceMessage, serializeInlineJson } from "../src/widgets/html";
 
 describe("widget sandbox bootstrap", () => {
 	it("never evaluates code (the inherited CSP has no unsafe-eval)", () => {
@@ -38,5 +38,18 @@ describe("widget sandbox bootstrap", () => {
 			kind: "state",
 			data: { cnt: 3 },
 		});
+	});
+
+	it("escapes <, U+2028, and U+2029 in serializeInlineJson so inline scripts stay sealed", () => {
+		const input = { note: "</script><script>alert(1)</script>", sep: "a\u2028b\u2029c" };
+		const serialized = serializeInlineJson(input);
+		expect(serialized).not.toContain("<");
+		expect(serialized).not.toContain("</script>");
+		expect(serialized).not.toContain("\u2028");
+		expect(serialized).not.toContain("\u2029");
+		expect(serialized).toContain("\\u003c/script>");
+		expect(serialized).toContain("\\u2028");
+		expect(serialized).toContain("\\u2029");
+		expect(JSON.parse(serialized)).toEqual(input);
 	});
 });

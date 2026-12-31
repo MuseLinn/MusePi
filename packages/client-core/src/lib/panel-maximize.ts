@@ -588,6 +588,19 @@ export function exitPanelMaximized(
 	if (restoreWidth && dockedWidth) panel.style.width = dockedWidth;
 }
 
+/** Cancel an in-flight slide-right exit animation so a panel reopened
+ *  outside `morphRightCollapsed` never loses maximize or styles mid-use. */
+export function cancelPendingMaximizeCollapse(panel: HTMLElement | null): void {
+	if (!panel) return;
+	const pending = activeCollapses.get(panel);
+	if (!pending) return;
+	pending.cancel();
+	if (!panel.classList.contains(MAXIMIZED_CLASS)) {
+		const dockedWidth = dockedWidths.get(panel);
+		if (dockedWidth) panel.style.width = dockedWidth;
+	}
+}
+
 /** Pin a maximized panel at its last measured overlay rect during an external
  *  WAAPI clip-to-anchor collapse (prevents flex flow/CSS var teardown from
  *  jumping the panel to the top-left corner mid-clip). */
@@ -610,7 +623,7 @@ export function pinMaximizedForClip(panel: HTMLElement | null): void {
 	panel.style.transform = "";
 	panel.style.opacity = "1";
 	setGlobalPanelMaxVars(null);
-	if (typeof document !== "undefined") delete document.documentElement.dataset.rightPanelMaximized;
+	setPanelMaximized(false);
 	// Phase 2 choreography: keep the docked spacer frozen while the retreating
 	// edge sweeps over the chat card, then shrink it smoothly to 0px in lockstep
 	// with the remainder of the one-take clip so the chat column never snaps.
@@ -665,7 +678,6 @@ export function collapseMaximizedPanel(panel: HTMLElement | null): void {
 	const live = panel.getBoundingClientRect();
 	const box = cached && cached.width > 0 && cached.height > 0 ? cached : live;
 	setGlobalPanelMaxVars(null);
-	if (typeof document !== "undefined") delete document.documentElement.dataset.rightPanelMaximized;
 	panel.classList.add(COLLAPSING_MAX_CLASS);
 	panel.style.transition = "none";
 	panel.style.left = `${box.left}px`;
@@ -679,6 +691,7 @@ export function collapseMaximizedPanel(panel: HTMLElement | null): void {
 	panel.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease";
 	panel.style.transform = "translateX(48px)";
 	panel.style.opacity = "0";
+	setPanelMaximized(false);
 	let done = false;
 	const cleanup = (finishExit: boolean): void => {
 		if (done) return;
