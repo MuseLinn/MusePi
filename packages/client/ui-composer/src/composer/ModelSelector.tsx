@@ -1490,21 +1490,20 @@ export function ModelSelector({
 				(() => {
 					const isLocalAcp = current?.provider === "local" || Boolean(modelId?.startsWith("local/"));
 					const disabledReason =
-						orchestrator.disabledReason ??
-						(isLocalAcp ? "本地 ACP 运行时由外部引擎接管模型，暂不支持编排模式" : null);
+						orchestrator.disabledReason ?? (isLocalAcp ? t("settings.orchestratorLocalAcpDisabled") : null);
 					const isDisabled = Boolean(disabledReason);
 					const isOn = !isDisabled && orchestrator.armed;
-					const plannerName = current?.name || label || "当前模型";
+					const plannerName = current?.name || label || t("settings.orchestratorCurrentModel");
 					const rawTarget = (orchestrator.targetLabel || executorRoleModel || "").trim();
 					const hasConcreteExec = Boolean(rawTarget && rawTarget !== "@executor" && rawTarget !== "@smol");
 					const execDisplay = hasConcreteExec
 						? executorFallbackFromSmol
-							? `${executorRoleChip}（回退 @smol · ${rawTarget}）`
+							? t("settings.orchestratorFallbackSmol", { chip: executorRoleChip, target: rawTarget })
 							: `${executorRoleChip} · ${rawTarget}`
 						: executorRoleChip;
 					const routeTitle = isDisabled
 						? disabledReason!
-						: `只读规划：${plannerName} → 调用交接切执行模型 ${execDisplay} → 完成后复审`;
+						: t("settings.orchestratorRouteTitle", { planner: plannerName, executor: execDisplay });
 					return (
 						<div
 							className={`gui-model-menu-orchestrator${isOn ? " gui-model-menu-orchestrator--on" : ""}${isDisabled ? " gui-model-menu-orchestrator--disabled" : ""}`}
@@ -1520,11 +1519,11 @@ export function ModelSelector({
 							<div className="gui-model-menu-orchestrator-info">
 								<div className="gui-model-menu-orchestrator-title">
 									<Icon name="git-branch" className="gui-model-menu-orchestrator-icon h-3.5 w-3.5" />
-									<span>编排模式</span>
+									<span>{t("settings.orchestratorMode")}</span>
 									{isOn && (
 										<span className="gui-model-menu-orchestrator-pill">
 											<span className="gui-model-menu-orchestrator-dot" aria-hidden="true" />
-											<span>已开启</span>
+											<span>{t("settings.orchestratorOn")}</span>
 										</span>
 									)}
 								</div>
@@ -1535,14 +1534,18 @@ export function ModelSelector({
 								) : (
 									<div className="gui-model-menu-orchestrator-route" title={routeTitle}>
 										<span className="gui-model-menu-orchestrator-node">
-											<span className="gui-model-menu-orchestrator-tag">规划</span>
+											<span className="gui-model-menu-orchestrator-tag">
+												{t("settings.orchestratorPlan")}
+											</span>
 											<span className="gui-model-menu-orchestrator-model">{plannerName}</span>
 										</span>
 										<span className="gui-model-menu-orchestrator-arrow" aria-hidden="true">
 											→
 										</span>
 										<span className="gui-model-menu-orchestrator-node">
-											<span className="gui-model-menu-orchestrator-tag">执行</span>
+											<span className="gui-model-menu-orchestrator-tag">
+												{t("settings.orchestratorExecute")}
+											</span>
 											<code className="gui-model-menu-orchestrator-role">{executorRoleChip}</code>
 											{hasConcreteExec ? (
 												<span className="gui-model-menu-orchestrator-model">· {rawTarget}</span>
@@ -1555,7 +1558,7 @@ export function ModelSelector({
 								size="sm"
 								checked={isOn}
 								disabled={isDisabled}
-								ariaLabel="编排模式"
+								ariaLabel={t("settings.orchestratorMode")}
 								stopPropagation
 								onChange={next => {
 									if (isDisabled) return;

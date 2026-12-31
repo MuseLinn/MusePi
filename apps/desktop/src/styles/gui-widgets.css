@@ -5875,11 +5875,24 @@
  * to shed the control chrome a `<button>` brings: a live card must keep looking
  * exactly like the row it becomes, not like a raised control. */
 .gui-action-toast-pane > .gui-notification-face--live {
-	/* The pane is a block, so the button keeps its UA inline-block width and
-	 * shrink-wraps the copy — the trailing stamp hugged the title on short
-	 * cards and the pane's right side was a dead click zone (measured: face
-	 * 245px narrower than the card). Feed rows stretch the same face via
-	 * `flex: 1` in their flex card; the live face claims the pane instead. */
+	/* The pane is a block, so the face claims the pane instead of shrink-wrapping
+	 * the copy — the trailing stamp hugged the title on short cards and the
+	 * pane's right side was a dead click zone. */
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+
+.gui-notification-face-open {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 8px;
 	width: 100%;
 	padding: 0;
 	border: 0;
@@ -5890,7 +5903,7 @@
 	cursor: pointer;
 }
 
-.gui-action-toast-pane > .gui-notification-face--live:focus-visible {
+.gui-notification-face-open:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 	border-radius: var(--radius-md);

@@ -1,4 +1,5 @@
 import type { RpcClient } from "@musepi/client-core";
+import { t } from "@musepi/client-core";
 import { onStreamKind } from "@musepi/client-core/src/lib/daemon-events-hub";
 import { useCallback, useEffect, useState } from "react";
 
@@ -14,10 +15,10 @@ export interface OrchestratorModelInfo {
 
 /** Shared compact label for active Orchestrator phase badges. */
 export function orchestratorBadgeLabel(phase?: OrchestratorPhase, readOnlyLocked?: boolean): string {
-	if (phase === "executor") return "编排 · 执行";
-	if (phase === "review") return "编排 · 复审";
-	if (readOnlyLocked && phase === "planner") return "编排 · 规划";
-	return "编排";
+	if (phase === "executor") return t("settings.orchestratorBadgeExecute");
+	if (phase === "review") return t("settings.orchestratorBadgeReview");
+	if (readOnlyLocked && phase === "planner") return t("settings.orchestratorBadgePlan");
+	return t("settings.orchestratorBadge");
 }
 
 /** Derive the canonical `@executor` chip, fallback flag, and target label for Orchestrator pickers. */

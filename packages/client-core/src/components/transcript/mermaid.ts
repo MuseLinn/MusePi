@@ -1,4 +1,5 @@
 import type { DiagramColors } from "beautiful-mermaid";
+import { t } from "../../i18n/index.js";
 import { escapeHtml } from "./highlight";
 
 /**
@@ -200,7 +201,7 @@ export async function renderMermaidAsyncHtml(source: string): Promise<string> {
 
 /** Wrap a failed fallback render as a plain code block. */
 export function mermaidFallbackHtml(source: string): string {
-	return `<pre class="tr-mermaid-fallback"><code class="language-mermaid">${escapeHtml(source)}</code></pre>`;
+	return `<div class="tr-mermaid-block tr-mermaid-block--failed"><p class="tr-mermaid-failed" role="status">${escapeHtml(t("settings.diagramFailed"))}</p><pre class="tr-mermaid-fallback"><code class="language-mermaid">${escapeHtml(source)}</code></pre></div>`;
 }
 
 /** Official-mermaid fallback render cache (hash → block HTML), bounded. */

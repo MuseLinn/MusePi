@@ -2260,6 +2260,17 @@ button.tr-display-context-source:hover {
 	overflow-x: auto;
 }
 
+.tr-mermaid-failed {
+	margin: 0 0 6px;
+	font-size: var(--ui-font-size-xs);
+	color: var(--color-text-muted);
+}
+
+.tr-mermaid-block--failed .tr-mermaid-bar {
+	opacity: 1;
+	pointer-events: auto;
+}
+
 .tr-mermaid-bar {
 	position: absolute;
 	top: 2px;
@@ -2744,6 +2755,7 @@ button.tr-display-context-source:hover {
 .tr-mermaid-block:has(.tr-mermaid-bar button:focus-visible) .tr-mermaid-bar,
 .tr-table:has(.tr-table-bar button:focus-visible) .tr-table-bar {
 	opacity: 1;
+	pointer-events: auto;
 }
 
 @media (hover: none), (pointer: coarse) {

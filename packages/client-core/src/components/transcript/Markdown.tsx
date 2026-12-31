@@ -2435,6 +2435,8 @@ export const Markdown = memo(function Markdown({
 			zoomOut: t("settings.zoomOut"),
 			resetZoom: t("settings.previewImageZoomToActualSize"),
 			renderingDiagram: t("settings.renderingDiagram"),
+			diagramFailed: t("settings.diagramFailed"),
+			copyFailed: t("general.copyFailed"),
 		}),
 		[widenLabel, resetWideLabel, viewCardsLabel, viewGridLabel, viewModeLabel],
 	);

@@ -81,6 +81,7 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 	const [wrapped, setWrapped] = useState(false);
 	const [folded, setFolded] = useState(false);
 	const [copied, setCopied] = useState(false);
+	const [copyFailed, setCopyFailed] = useState(false);
 	const timer = useRef<number | null>(null);
 
 	useEffect(
@@ -91,11 +92,20 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 	);
 
 	const copy = (): void => {
-		void navigator.clipboard.writeText(code).then(() => {
-			setCopied(true);
-			if (timer.current !== null) window.clearTimeout(timer.current);
-			timer.current = window.setTimeout(() => setCopied(false), 1400);
-		});
+		void navigator.clipboard.writeText(code).then(
+			() => {
+				setCopied(true);
+				setCopyFailed(false);
+				if (timer.current !== null) window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => setCopied(false), 1400);
+			},
+			() => {
+				setCopied(false);
+				setCopyFailed(true);
+				if (timer.current !== null) window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => setCopyFailed(false), 1800);
+			},
+		);
 	};
 
 	const toggleFold = (): void => {
@@ -169,8 +179,8 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 					<button
 						type="button"
 						className="tr-code-btn tr-code-copy"
-						aria-label={copied ? labels.copied : labels.copy}
-						title={copied ? labels.copied : labels.copy}
+						aria-label={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
+						title={copyFailed ? (labels.copyFailed ?? labels.copy) : copied ? labels.copied : labels.copy}
 						onClick={copy}
 					>
 						<MorphIcon icon={copied ? Check : Copy} size={14} spring="snappy" />
