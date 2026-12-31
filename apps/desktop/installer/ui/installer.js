@@ -2,9 +2,10 @@
  * MusePi installer UI controller.
  *
  * The host owns validation, the answers file and the install itself: it starts
- * the installer, polls the phase it publishes (install-status.ini) and the bytes
- * that actually exist under the target. This controller renders exactly those
- * facts — there is no percentage, because a silent NSIS file section has none.
+ * the installer, polls the phase it publishes (install-status.ini), observes
+ * real bytes inside $PLUGINSDIR\7z-out and the target directory, and reports
+ * expectedKB from electron-builder when available. When totalBytes is known,
+ * the bar shows a real monotonic ratio; otherwise it stays indeterminate.
  * Browser preview mode only demonstrates navigation.
  */
 
@@ -166,12 +167,14 @@ function beginInstall(forceClean = false) {
 		language: selectedLanguage,
 	});
 	if (!host) {
-		// Preview-only demo of the two states; no installation is performed.
+		// Preview-only demo of the multi-stage flow; no installation is performed.
 		setTimeout(() => {
-			setPhase(locale.writingFiles);
-			setBytes(18 * 1024 * 1024);
-		}, 500);
-		setTimeout(() => showPage("done"), 1400);
+			handleHostMessage({ type: "progress", phase: "extracting", bytes: 42 * 1024 * 1024, totalBytes: 120 * 1024 * 1024, ratio: 0.25 });
+		}, 450);
+		setTimeout(() => {
+			handleHostMessage({ type: "progress", phase: "installing", bytes: 78 * 1024 * 1024, totalBytes: 120 * 1024 * 1024, ratio: 0.89 });
+		}, 1100);
+		setTimeout(() => handleHostMessage({ type: "installed" }), 1750);
 	}
 }
 
@@ -207,58 +210,274 @@ cancelKeepButton.addEventListener("click", closeCancelConfirm);
 cancelConfirmButton.addEventListener("click", () => {
 	cancelConfirm.hidden = true;
 	cancelButton.disabled = true;
-	setPhase(locale.cancelling);
+	setStageState("cancelling");
 	send("cancel");
 });
 
 // ── Progress rendering ─────────────────────────────────────────────────
 const bar = document.getElementById("bar");
+const barFill = document.getElementById("bar-fill");
 const bytesLabel = document.getElementById("progress-bytes");
+const speedLabel = document.getElementById("progress-speed");
+const elapsedLabel = document.getElementById("progress-elapsed");
+const etaLabel = document.getElementById("progress-eta");
+const ratioLabel = document.getElementById("progress-ratio");
+const stageTextLabel = document.getElementById("progress-stage-text");
+const progressNote = document.getElementById("progress-note");
+const progressTitle = document.getElementById("h-progress");
 const headingStep = document.getElementById("progress-step");
+const stepPrepareLabel = document.getElementById("step-label-prepare");
+const stepperNodes = [...document.querySelectorAll("#phase-stepper .step")];
+const stepperLines = [...document.querySelectorAll("#phase-stepper .step-line")];
 
-/**
- * Bytes written so far, kept as a high-water mark.
- *
- * The number is real: the host reports how much has landed in the target since
- * the install began. What it is NOT is a fraction of a known total — the file
- * section runs silent, so there is no denominator, and the bar stays a sweeping
- * band rather than a percentage. `scripts/check-installer-branding.py` rejects a
- * percentage label for exactly that reason.
- *
- * The counter only moves forward. An installer that replaces a stale file before
- * writing the new one reports a smaller total for a moment, and a readout that
- * ticks backwards mid-install reads as a failure.
- */
+const STEP_INDEX = {
+	preparing: 0,
+	closing: 0,
+	backingUp: 0,
+	awaiting: 1,
+	unpacking: 1,
+	extracting: 1,
+	installing: 2,
+	cancelling: -1,
+	done: 4,
+};
+
+let activePhase = "preparing";
 let shownBytes = 0;
+let lastKnownTotal = 0;
+let maxRatio = 0;
+let installStartMs = 0;
+let phaseStartMs = 0;
+let lastSampleMs = 0;
+let lastSampleBytes = 0;
+let smoothedBytesPerSec = 0;
+let elapsedTimerId = null;
 
-/**
- * The installer cannot report how far its file copy has got. `phase` is the
- * stage the installer published.
- */
+function formatElapsed(ms) {
+	const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatSize(bytes) {
+	if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+	if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatSpeed(bytesPerSec) {
+	if (!bytesPerSec || bytesPerSec <= 1024) return "";
+	if (bytesPerSec < 1024 * 1024) return `${Math.round(bytesPerSec / 1024)} KB/s`;
+	return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+}
+
+function updateStepper(phase) {
+	const index = Object.prototype.hasOwnProperty.call(STEP_INDEX, phase) ? STEP_INDEX[phase] : 0;
+	if (stepPrepareLabel) {
+		stepPrepareLabel.textContent = phase === "backingUp" ? locale.stepBackup : locale.stepPrepare;
+	}
+	if (index < 0) return;
+	for (let i = 0; i < stepperNodes.length; i++) {
+		const node = stepperNodes[i];
+		node.classList.toggle("done", i < index);
+		node.classList.toggle("active", i === index);
+	}
+	for (let i = 0; i < stepperLines.length; i++) {
+		stepperLines[i].classList.toggle("done", i < index);
+	}
+}
+
 function setPhase(text) {
 	headingStep.textContent = text;
 }
 
-function setBytes(bytes) {
+function setStageState(phase) {
+	const phaseChanged = phase !== activePhase;
+	activePhase = phase;
+	if (phaseChanged) {
+		shownBytes = 0;
+		lastSampleBytes = 0;
+		lastSampleMs = 0;
+		smoothedBytesPerSec = 0;
+		phaseStartMs = Date.now();
+		speedLabel.textContent = "";
+		etaLabel.textContent = "";
+		if (phase === "backingUp") {
+			maxRatio = 0;
+		}
+	}
+
+	progressTitle.textContent = upgradeMode ? locale.progressTitleUpgrade : locale.progressTitle;
+	updateStepper(phase);
+
+	switch (phase) {
+		case "preparing":
+			stageTextLabel.textContent = locale.stagePreparing;
+			setPhase(locale.preparing);
+			progressNote.textContent = locale.notePreparing;
+			break;
+		case "closing":
+			stageTextLabel.textContent = locale.stageClosing;
+			setPhase(locale.closing);
+			progressNote.textContent = locale.notePreparing;
+			break;
+		case "backingUp":
+			stageTextLabel.textContent = locale.stageBackingUp;
+			setPhase(locale.backingUp);
+			progressNote.textContent = locale.noteBackingUp;
+			break;
+		case "awaiting":
+			stageTextLabel.textContent = locale.stagePreparing;
+			setPhase(locale.awaitingInstaller);
+			progressNote.textContent = locale.notePreparing;
+			break;
+		case "unpacking":
+			stageTextLabel.textContent = locale.stageUnpacking;
+			setPhase(locale.unpacking);
+			progressNote.textContent = locale.noteExtracting;
+			break;
+		case "extracting":
+			stageTextLabel.textContent = locale.stageExtracting;
+			setPhase(locale.extracting);
+			progressNote.textContent = locale.noteExtracting;
+			break;
+		case "installing":
+			stageTextLabel.textContent = locale.stageInstalling;
+			setPhase(locale.writingFiles);
+			progressNote.textContent = locale.noteWriting;
+			break;
+		case "cancelling":
+			stageTextLabel.textContent = locale.stageCancelling;
+			setPhase(locale.cancelling);
+			progressNote.textContent = "";
+			break;
+		case "done":
+			stageTextLabel.textContent = locale.stageFinishing;
+			progressNote.textContent = "";
+			break;
+	}
+}
+
+function setProgressBar(ratio) {
+	if (typeof ratio !== "number" || !Number.isFinite(ratio) || ratio < 0) {
+		bar.setAttribute("aria-busy", "true");
+		bar.removeAttribute("aria-valuenow");
+		bar.classList.remove("determinate");
+		barFill.style.width = "";
+		ratioLabel.textContent = "";
+		return;
+	}
+	const clamped = Math.max(0, Math.min(1, ratio));
+	if (activePhase !== "backingUp") {
+		if (clamped > maxRatio) maxRatio = clamped;
+	}
+	const effective = activePhase === "backingUp" ? clamped : maxRatio;
+	const whole = Math.round(effective * 100);
+	bar.setAttribute("aria-busy", "false");
+	bar.setAttribute("aria-valuenow", String(whole));
+	bar.classList.add("determinate");
+	barFill.style.width = `${(effective * 100).toFixed(1)}%`;
+	ratioLabel.textContent = `${whole}%`;
+}
+
+function updateThroughput(bytes, totalBytes) {
+	const now = Date.now();
+	if (lastSampleMs > 0 && bytes > lastSampleBytes) {
+		const dt = (now - lastSampleMs) / 1000;
+		if (dt >= 0.4) {
+			const instant = (bytes - lastSampleBytes) / dt;
+			smoothedBytesPerSec = smoothedBytesPerSec > 0
+				? smoothedBytesPerSec * 0.65 + instant * 0.35
+				: instant;
+			lastSampleMs = now;
+			lastSampleBytes = bytes;
+		}
+	} else if (lastSampleMs === 0 && bytes > 0) {
+		lastSampleMs = now;
+		lastSampleBytes = bytes;
+	}
+
+	const speedText = formatSpeed(smoothedBytesPerSec);
+	speedLabel.textContent = speedText;
+
+	const elapsedInPhase = (now - phaseStartMs) / 1000;
+	if (totalBytes > 0 && bytes < totalBytes && smoothedBytesPerSec > 100 * 1024 && elapsedInPhase >= 2.5) {
+		const remainingSeconds = Math.ceil((totalBytes - bytes) / smoothedBytesPerSec);
+		if (remainingSeconds >= 60) {
+			etaLabel.textContent = locale.etaMinutes.replace("{minutes}", String(Math.ceil(remainingSeconds / 60)));
+		} else {
+			etaLabel.textContent = locale.etaSeconds.replace("{seconds}", String(Math.max(1, remainingSeconds)));
+		}
+	} else {
+		etaLabel.textContent = "";
+	}
+}
+
+function setBytes(bytes, totalBytes) {
 	const value = Number(bytes);
+	const total = typeof totalBytes === "number" && totalBytes > 0 ? totalBytes : lastKnownTotal;
+	if (typeof totalBytes === "number" && totalBytes > 0) {
+		lastKnownTotal = totalBytes;
+	}
 	if (!value || value <= 0) {
 		bytesLabel.textContent = "";
+		speedLabel.textContent = "";
+		etaLabel.textContent = "";
 		shownBytes = 0;
 		return;
 	}
 	if (value > shownBytes) shownBytes = value;
+
+	if (activePhase === "unpacking") {
+		bytesLabel.textContent = locale.bytesPackage.replace("{size}", formatSize(shownBytes));
+		updateThroughput(shownBytes, 0);
+		return;
+	}
+
+	if (total > 0 && (activePhase === "extracting" || activePhase === "installing" || activePhase === "backingUp")) {
+		const capped = Math.min(shownBytes, total);
+		bytesLabel.textContent = locale.bytesOfTotal
+			.replace("{written}", formatSize(capped))
+			.replace("{total}", formatSize(total));
+		updateThroughput(capped, total);
+		return;
+	}
+
 	if (shownBytes < 1024 * 1024) {
 		const kilobytes = Math.max(1, Math.round(shownBytes / 1024));
-		bytesLabel.textContent = locale.bytesWrittenKb.replace("{size}", String(kilobytes));
+		const key = activePhase === "extracting"
+			? "bytesExtractedKb"
+			: activePhase === "backingUp"
+				? "bytesBackedUpKb"
+				: "bytesWrittenKb";
+		bytesLabel.textContent = locale[key].replace("{size}", String(kilobytes));
 	} else {
-		bytesLabel.textContent = locale.bytesWritten.replace("{size}", formatSize(shownBytes));
+		const key = activePhase === "extracting"
+			? "bytesExtracted"
+			: activePhase === "backingUp"
+				? "bytesBackedUp"
+				: "bytesWritten";
+		bytesLabel.textContent = locale[key].replace("{size}", formatSize(shownBytes));
 	}
+	updateThroughput(shownBytes, 0);
 }
 
-/** MB with one decimal, or KB below a megabyte — the same shape either way. */
-function formatSize(bytes) {
-	if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function startElapsedTicker() {
+	stopElapsedTicker();
+	installStartMs = Date.now();
+	phaseStartMs = installStartMs;
+	elapsedLabel.textContent = locale.elapsed.replace("{time}", "0:00");
+	elapsedTimerId = setInterval(() => {
+		elapsedLabel.textContent = locale.elapsed.replace("{time}", formatElapsed(Date.now() - installStartMs));
+	}, 500);
+}
+
+function stopElapsedTicker() {
+	if (elapsedTimerId !== null) {
+		clearInterval(elapsedTimerId);
+		elapsedTimerId = null;
+	}
 }
 
 function resetProgress() {
@@ -266,10 +485,18 @@ function resetProgress() {
 	// accepts the answers (the host then also knows whether this is an upgrade).
 	cancelButton.disabled = true;
 	cancelConfirm.hidden = true;
-	bar.setAttribute("aria-busy", "true");
 	shownBytes = 0;
+	lastKnownTotal = 0;
+	maxRatio = 0;
+	lastSampleMs = 0;
+	lastSampleBytes = 0;
+	smoothedBytesPerSec = 0;
 	bytesLabel.textContent = "";
-	setPhase(locale.preparing);
+	speedLabel.textContent = "";
+	etaLabel.textContent = "";
+	setProgressBar(-1);
+	startElapsedTicker();
+	setStageState("preparing");
 }
 
 // ── Host bridge ────────────────────────────────────────────────────────
@@ -305,40 +532,44 @@ function handleHostMessage(message) {
 		case "install-info":
 			applyInstallRelation(message.installedVersion || "", message.installRelation || "fresh");
 			break;
-		case "progress":
-			if (message.phase === "preparing") {
-				setPhase(locale.preparing);
-			} else if (message.phase === "backingUp") {
-				// An upgrade copies the installed app aside before touching it, so
-				// the wait is real work rather than a stall.
-				cancelButton.disabled = false;
-				setPhase(locale.backingUp);
-			} else if (message.phase === "closing") {
-				cancelButton.disabled = true;
-				setPhase(locale.closing);
-			} else if (message.phase === "awaiting") {
-				upgradeMode = message.upgrade === true;
-				cancelButton.disabled = false;
-				setPhase(locale.awaitingInstaller);
-			} else if (message.phase === "installing") {
-				upgradeMode = message.upgrade === true;
-				cancelButton.disabled = false;
-				// No percentage: the file section runs silent, so there is no
-				// denominator to divide by and the bar stays a sweeping band.
-				setPhase(locale.writingFiles);
-			} else if (message.phase === "cancelling") {
-				cancelButton.disabled = true;
-				setPhase(locale.cancelling);
+		case "progress": {
+			if (typeof message.upgrade === "boolean") upgradeMode = message.upgrade;
+			if (typeof message.totalBytes === "number" && message.totalBytes > 0) {
+				lastKnownTotal = message.totalBytes;
 			}
-			if (typeof message.bytes === "number") setBytes(message.bytes);
+			const phase = message.phase;
+			if (phase === "preparing" || phase === "closing" || phase === "cancelling") {
+				cancelButton.disabled = true;
+				setStageState(phase);
+				setProgressBar(-1);
+			} else if (phase === "backingUp") {
+				cancelButton.disabled = false;
+				setStageState("backingUp");
+				setProgressBar(typeof message.ratio === "number" ? message.ratio : -1);
+			} else if (phase === "awaiting") {
+				cancelButton.disabled = false;
+				setStageState("awaiting");
+				setProgressBar(-1);
+			} else if (phase === "unpacking" || phase === "extracting" || phase === "installing") {
+				cancelButton.disabled = false;
+				setStageState(phase);
+				setProgressBar(typeof message.ratio === "number" ? message.ratio : -1);
+			}
+			if (typeof message.bytes === "number") {
+				setBytes(message.bytes, message.totalBytes);
+			}
 			break;
+		}
 		case "installed":
 			installing = false;
-			bar.setAttribute("aria-busy", "false");
+			stopElapsedTicker();
+			setStageState("done");
+			setProgressBar(1);
 			showPage("done");
 			break;
 		case "cancelled":
 			installing = false;
+			stopElapsedTicker();
 			showFinished(
 				locale.cancelledTitle,
 				message.restored
@@ -350,6 +581,7 @@ function handleHostMessage(message) {
 			break;
 		case "failed":
 			installing = false;
+			stopElapsedTicker();
 			showFinished(
 				locale.failedTitle,
 				message.reason === "installerExited"
@@ -365,6 +597,7 @@ function handleHostMessage(message) {
 			break;
 		case "error":
 			installing = false;
+			stopElapsedTicker();
 			showRetryable(message.reason === "clientRunning"
 				? locale.clientRunning
 				: message.message || locale.unknownError);

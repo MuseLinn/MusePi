@@ -55,6 +55,7 @@
 
 !include "LogicLib.nsh"
 !include "TextFunc.nsh"
+!include "x64.nsh"
 
 ; ── 调色板（与客户端 tokens.css 同源）────────────────────────────────
 !define MUSE_BG   "17151A"
@@ -90,6 +91,7 @@
       ; 安装前的目标目录体量。宿主用它作增量基线，因此用户选了一个已有内容的
       ; 目录时，"已写入"也只算本次真正写下的部分。
       Call MusePublishBaseline
+      Call MusePublishExpectedSize
       ${If} $MuseCleanInstall == "1"
         Call MusePerformCleanPrepare
       ${EndIf}
@@ -191,7 +193,7 @@ Function MuseStartInstallerHost
 
   ClearErrors
   ; 每个路径都加引号：用户名带空格时 %LOCALAPPDATA% 也一样带空格。
-  Exec '"$PLUGINSDIR\${HOST_RELATIVE_PATH}\MusePiInstallerHost.exe" --ui "$PLUGINSDIR\${HOST_RELATIVE_PATH}\ui\index.html" --install-root "$INSTDIR" --answers "$MuseAnswersFile" --status "$MuseStatusFile" --host-status "$MuseHostStatusFile" --installer-pid $MuseInstallerPid --shortcut-name "${SHORTCUT_NAME}" --app-exe "${PRODUCT_FILENAME}.exe"'
+  Exec '"$PLUGINSDIR\${HOST_RELATIVE_PATH}\MusePiInstallerHost.exe" --ui "$PLUGINSDIR\${HOST_RELATIVE_PATH}\ui\index.html" --install-root "$INSTDIR" --plugins-dir "$PLUGINSDIR" --answers "$MuseAnswersFile" --status "$MuseStatusFile" --host-status "$MuseHostStatusFile" --installer-pid $MuseInstallerPid --shortcut-name "${SHORTCUT_NAME}" --app-exe "${PRODUCT_FILENAME}.exe"'
   ${If} ${Errors}
     StrCpy $MuseHostDecision "error"
   ${EndIf}
@@ -304,11 +306,50 @@ Function MusePublishBaseline
     IntOp $R1 $R1 * 1024
     FileOpen $R3 "$MuseStatusFile" a
     ${If} $R3 != ""
+      FileSeek $R3 0 END
       FileWrite $R3 "baseline=$R1$\r$\n"
       FileClose $R3
     ${EndIf}
   ${EndIf}
   Pop $R3
+  Pop $R2
+  Pop $R1
+FunctionEnd
+
+; 写出 electron-builder 计算的真实解压后总大小（KB），避免 32 位 NSIS IntOp
+; 在产物超过 2 GB 时溢出；宿主用 64 位整数乘以 1024 得到字节总数。
+; 预览 harness 未定义 APP_*_UNPACKED_SIZE 时不写入，宿主自动退回不确定态。
+Function MusePublishExpectedSize
+  Push $R1
+  Push $R2
+  StrCpy $R1 "0"
+  !ifdef APP_ARM64_UNPACKED_SIZE
+    !ifdef APP_64_UNPACKED_SIZE
+      ${If} ${IsNativeARM64}
+        StrCpy $R1 "${APP_ARM64_UNPACKED_SIZE}"
+      ${Else}
+        StrCpy $R1 "${APP_64_UNPACKED_SIZE}"
+      ${EndIf}
+    !else
+      StrCpy $R1 "${APP_ARM64_UNPACKED_SIZE}"
+    !endif
+  !else
+    !ifdef APP_64_UNPACKED_SIZE
+      StrCpy $R1 "${APP_64_UNPACKED_SIZE}"
+    !else
+      !ifdef APP_32_UNPACKED_SIZE
+        StrCpy $R1 "${APP_32_UNPACKED_SIZE}"
+      !endif
+    !endif
+  !endif
+  ${If} $R1 != "0"
+    FileOpen $R2 "$MuseStatusFile" a
+    ${If} $R2 != ""
+      FileSeek $R2 0 END
+      FileWrite $R2 "expectedKB=$R1$\r$\n"
+      FileClose $R2
+    ${EndIf}
+  ${EndIf}
   Pop $R2
   Pop $R1
 FunctionEnd
@@ -420,6 +461,7 @@ FunctionEnd
     ${If} $MuseStatusFile != ""
       FileOpen $R1 "$MuseStatusFile" a
       ${If} $R1 != ""
+        FileSeek $R1 0 END
         FileWrite $R1 "uninstallFallback=$R0$\r$\n"
         FileClose $R1
       ${EndIf}

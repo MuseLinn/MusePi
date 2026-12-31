@@ -56,6 +56,7 @@ const CACHE_DIR = join(INSTALLER_DIR, ".cache");
 const HOST_SOURCE = join(INSTALLER_DIR, "InstallerHost.cs");
 const MANIFEST = join(INSTALLER_DIR, "InstallerHost.manifest");
 const VERSION_SOURCE = join(INSTALLER_DIR, "AutoVersion.cs");
+const APP_ICON_ICO = join(APP_DIR, "build/icon.ico");
 
 const TOKENS_SOURCE = join(REPO_ROOT, "packages/client-core/src/styles/tokens.css");
 
@@ -200,6 +201,9 @@ function compileHost(sdkDir) {
 	if (!existsSync(MANIFEST)) {
 		fail(`DPI/manifest file missing: ${MANIFEST} (the host would render blurry on scaled displays)`);
 	}
+	if (!existsSync(APP_ICON_ICO)) {
+		fail(`application icon missing: ${APP_ICON_ICO} (installer taskbar icon would fall back to the default WinForms icon)`);
+	}
 	writeFileSync(
 		join(INSTALLER_DIR, "AutoVersion.cs"),
 		[
@@ -240,6 +244,11 @@ function compileHost(sdkDir) {
 		// and Windows bitmap-stretches the window on scaled displays, which is
 		// visible as blurry text and a blurry WebView2 surface.
 		`/win32manifest:${MANIFEST}`,
+		// Embed the app icon both as the Win32 executable icon (Explorer,
+		// taskbar, Alt+Tab) and as a managed resource so InstallerWindow loads
+		// every frame size cleanly at any DPI.
+		`/win32icon:${APP_ICON_ICO}`,
+		`/resource:${APP_ICON_ICO},AppIcon`,
 		...references.map(r => `/r:${r}`),
 		"/r:System.Windows.Forms.dll",
 		"/r:System.Drawing.dll",

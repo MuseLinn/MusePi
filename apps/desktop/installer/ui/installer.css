@@ -96,10 +96,13 @@ body {
 }
 .brandline { display: flex; align-items: center; gap: 8px; }
 .brandline .mark {
-    width: 16px; height: 16px;
-    border-radius: var(--radius-sm);
-    background: var(--brand-mark-gradient);
-    box-shadow: 0 0 12px oklch(0.7507 0.1295 79.85 / 28%);
+    width: 20px; height: 20px;
+    flex-shrink: 0;
+    border-radius: 5px;
+    background-image: url("assets/brand-mark.png");
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 .brandline .name {
     font-size: 12.5px;
@@ -374,70 +377,200 @@ body {
 .checkline input { accent-color: var(--accent); width: 14px; height: 14px; }
 
 /* ── 进度页 ───────────────────────────────────────────────────────── */
-.progress-wrap {
-    margin: 34px 0 0;
+.phase-stepper {
+    list-style: none;
+    margin: 28px 0 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: 0;
+}
+.phase-stepper .step {
     display: flex;
     flex-direction: column;
     align-items: center;
-    text-align: center;
-    gap: 18px;
+    gap: 7px;
+    flex-shrink: 0;
+    min-width: 48px;
 }
-.progress-orb {
-    width: 86px; height: 86px;
-    border-radius: 24px;
-    /* 与左侧品牌栏共用同一张真实图标，避免进度页出现"金色方块"这种
-       与产品无关的占位符号 */
-    background-image: url("assets/brand-mark.png");
-    background-size: cover;
-    background-position: center;
-    box-shadow:
-        inset 0 1px 0 oklch(1 0 0 / 32%),
-        0 14px 34px oklch(0 0 0 / 44%),
-        0 0 46px oklch(0.7507 0.1295 79.85 / 26%);
-    animation: breathe 2.6s ease-in-out infinite;
+.phase-stepper .step-dot {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border-strong);
+    background: oklch(1 0 0 / 3%);
+    color: var(--fg-faint);
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition:
+        background 240ms var(--spring-liquid),
+        border-color 240ms var(--spring-liquid),
+        color 240ms var(--spring-liquid),
+        box-shadow 240ms var(--spring-liquid);
 }
-.track {
-    width: 100%;
-    max-width: 320px;
-    height: 5px;
+.phase-stepper .step-check {
+    width: 12px;
+    height: 12px;
+    display: none;
+}
+.phase-stepper .step.active .step-dot {
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 18%, transparent);
+    color: var(--accent);
+    box-shadow: 0 0 0 4px oklch(0.7507 0.1295 79.85 / 14%);
+}
+.phase-stepper .step.done .step-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-fg);
+}
+.phase-stepper .step.done .step-num { display: none; }
+.phase-stepper .step.done .step-check { display: block; }
+.phase-stepper .step-label {
+    font-size: 11.5px;
+    color: var(--fg-faint);
+    white-space: nowrap;
+    transition: color 200ms var(--spring-liquid);
+}
+.phase-stepper .step.active .step-label {
+    color: var(--fg);
+    font-weight: 600;
+}
+.phase-stepper .step.done .step-label {
+    color: var(--fg-muted);
+}
+.phase-stepper .step-line {
+    flex: 1;
+    height: 1.5px;
+    margin: 0 6px 20px;
     border-radius: 999px;
-    background: oklch(1 0 0 / 9%);
+    background: oklch(1 0 0 / 10%);
+    transition: background 280ms var(--spring-liquid);
+}
+.phase-stepper .step-line.done {
+    background: color-mix(in oklab, var(--accent) 75%, transparent);
+}
+
+.progress-card {
+    margin-top: 24px;
+    padding: 18px 20px;
+    border-radius: var(--radius-xl);
+    border: 1px solid var(--glass-border);
+    background: oklch(1 0 0 / 4%);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.progress-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+.progress-stage-text {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fg);
+}
+.progress-ratio {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    min-height: 18px;
+}
+
+.track {
+    position: relative;
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: oklch(1 0 0 / 10%);
     overflow: hidden;
 }
-/* Indeterminate on purpose: a silent NSIS file section has no percentage to
-   report, and a moving band says "working" without inventing a number. The byte
-   counter beside it is the real, measured quantity; a fraction of an unknown
-   total would not be. */
 .track > .fill {
     height: 100%;
-    width: 38%;
+    width: 36%;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--accent) 0%, var(--accent-hover) 100%);
     box-shadow: 0 0 12px oklch(0.7507 0.1295 79.85 / 55%);
-    animation: track-sweep 1.7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+    animation: track-sweep 1.65s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+.track.determinate > .fill {
+    animation: none;
+    transform: none;
+    width: 0%;
+    transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    position: relative;
+}
+.track.determinate > .fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        oklch(1 0 0 / 32%) 50%,
+        transparent 100%
+    );
+    animation: track-shimmer 1.8s ease-in-out infinite;
 }
 @keyframes track-sweep {
     from { transform: translateX(-110%); }
-    to   { transform: translateX(285%); }
+    to   { transform: translateX(300%); }
+}
+@keyframes track-shimmer {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(100%); }
 }
 .progress-meta {
     display: flex;
-    justify-content: flex-end;
-    width: 100%;
-    max-width: 320px;
-    min-height: 15px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 17px;
     font-size: 11.5px;
-    color: var(--fg-faint);
+    color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
+}
+.progress-meta-left,
+.progress-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+}
+.progress-meta-right {
+    color: var(--fg-faint);
+}
+.progress-sep:empty {
+    display: none;
+}
+.progress-sep:not(:empty)::before {
+    content: "·";
+    margin-right: 6px;
+    color: var(--fg-faint);
+}
+.progress-note {
+    margin: 14px 2px 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--fg-faint);
+    min-height: 19px;
 }
 .progress-actions {
     margin-top: auto;
-    padding: 18px 0 22px;
+    padding: 16px 0 22px;
     display: flex;
     justify-content: center;
 }
 .cancel-confirm {
-    margin: 0 0 8px;
+    margin: 14px 0 4px;
     padding: 14px 16px;
     border-radius: var(--radius-lg);
     border: 1px solid var(--border);
@@ -559,8 +692,9 @@ body {
 
 /* ── 无障碍 ───────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-    .orb, .progress-orb { animation: none; }
+    .orb { animation: none; }
     .page.active { animation: none; }
     .track > .fill { animation: none; width: 100%; opacity: 0.55; }
+    .track.determinate > .fill::after { animation: none; }
     * { transition-duration: 0.01ms !important; }
 }
