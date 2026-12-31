@@ -15197,6 +15197,7 @@ body.gui-resizing {
 	z-index: 0;
 	display: flex;
 	background: var(--color-surface-sunken);
+	contain: layout paint;
 }
 .gui-browser-slot {
 	flex: 1 1 auto;
@@ -15211,6 +15212,7 @@ body.gui-resizing {
 	border-radius: var(--radius);
 	border: 1px solid var(--border);
 	background: #fff;
+	contain: layout paint;
 }
 /* Blank tab: the start page covers the about:blank peer. The peer stays
  * mounted (the agent keeps driving the same tab) and the host hides itself
@@ -15777,14 +15779,16 @@ body.gui-window-resizing .gui-browser-control-line {
 	z-index: 2;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	width: max-content;
 	max-width: calc(100% - 24px);
-	padding: 8px 10px;
-	border-radius: 999px;
+	min-height: 32px;
+	padding: 4px 6px 4px 8px;
+	border-radius: var(--radius-full);
 	color: var(--color-text);
 	transform: translateX(-50%);
-	pointer-events: none;
+	pointer-events: auto;
+	overflow: visible;
 }
 
 .gui-browser-control-leading {
@@ -15792,6 +15796,21 @@ body.gui-window-resizing .gui-browser-control-line {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--color-accent);
+}
+
+.gui-browser-control-favicon {
+	width: 14px;
+	height: 14px;
+	border-radius: var(--radius-xs);
+	object-fit: contain;
+}
+
+.gui-browser-control-kind {
+	display: inline-flex;
 	flex: none;
 	color: var(--color-accent);
 }
@@ -15802,7 +15821,7 @@ body.gui-window-resizing .gui-browser-control-line {
 	bottom: -2px;
 	width: 6px;
 	height: 6px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--color-accent);
 	box-shadow: 0 0 0 1.5px var(--color-surface-raised);
 }
@@ -15811,25 +15830,62 @@ body.gui-window-resizing .gui-browser-control-line {
 	animation: gui-browser-control-pulse 1.4s ease-out infinite;
 }
 
-.gui-browser-control-copy {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	line-height: 1.25;
+.gui-browser-control-cue {
+	max-width: 112px;
+	overflow: hidden;
+	color: var(--color-text);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.gui-browser-control-title {
-	font-size: 11px;
+.gui-browser-control-live {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.gui-browser-control-detail {
+	position: absolute;
+	left: 50%;
+	bottom: calc(100% + 6px);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	max-width: min(280px, calc(100vw - 32px));
+	padding: 5px 8px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-surface-raised) 92%, transparent);
+	box-shadow: 0 8px 24px color-mix(in oklab, var(--color-text) 12%, transparent);
+	color: var(--color-text-muted);
+	font-size: 10.5px;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	transform: translateX(-50%) translateY(4px);
+	transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.gui-browser-control-card:hover .gui-browser-control-detail,
+.gui-browser-control-card:has(:focus-visible) .gui-browser-control-detail {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+.gui-browser-control-token {
+	color: var(--color-text);
 	font-weight: 650;
 }
 
 .gui-browser-control-summary {
-	max-width: 180px;
+	max-width: 140px;
 	overflow: hidden;
-	color: var(--color-text-muted);
-	font-size: 9.5px;
 	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .gui-browser-control-time {
@@ -15845,10 +15901,11 @@ body.gui-window-resizing .gui-browser-control-line {
 	align-items: center;
 	justify-content: center;
 	gap: 5px;
+	min-width: 28px;
 	min-height: 28px;
-	padding: 3px 10px;
+	padding: 3px 7px;
 	border: 1px solid color-mix(in oklab, var(--color-accent) 34%, transparent);
-	border-radius: 999px;
+	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-accent) 15%, transparent);
 	color: var(--color-accent);
 	font-size: 11px;
@@ -15856,6 +15913,10 @@ body.gui-window-resizing .gui-browser-control-line {
 	white-space: nowrap;
 	pointer-events: auto;
 	transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.gui-browser-control-action-label {
+	white-space: nowrap;
 }
 
 .gui-browser-control-takeover:hover:not(:disabled) {
@@ -15871,8 +15932,10 @@ body.gui-window-resizing .gui-browser-control-line {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	padding: 3px 8px;
-	border-radius: 999px;
+	min-width: 28px;
+	min-height: 28px;
+	padding: 3px 7px;
+	border-radius: var(--radius-full);
 	color: var(--color-text-muted);
 	white-space: nowrap;
 	pointer-events: auto;
@@ -15905,13 +15968,20 @@ body.gui-window-resizing .gui-browser-control-line {
 }
 
 .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-leading,
-.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-title {
+.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-cue,
+.gui-browser-control-frame[data-blocked="true"] .gui-browser-control-kind {
 	color: var(--color-danger);
 }
 
 .gui-browser-control-frame[data-blocked="true"] .gui-browser-control-pulse {
 	background: var(--color-danger);
 	animation: none;
+}
+
+.gui-browser-control-frame[data-paused="true"] .gui-browser-control-spectrum,
+.gui-browser-control-frame[data-paused="true"] .gui-browser-control-pulse,
+.gui-browser-control-frame[data-paused="true"] .gui-browser-control-scan {
+	animation-play-state: paused;
 }
 
 .gui-browser-control-frame[data-browser-control="closing"] {
@@ -15996,24 +16066,20 @@ body.gui-window-resizing .gui-browser-control-line {
 	}
 }
 
-@container (max-width: 480px) {
-	.gui-browser-control-summary {
-		display: none;
-	}
-}
-
 @container (max-width: 360px) {
-	.gui-browser-control-time,
-	.gui-browser-control-copy {
-		display: none;
+	.gui-browser-control-cue {
+		max-width: 72px;
 	}
 }
 
 .gui-motion-off .gui-browser-control-frame,
 .gui-motion-off .gui-browser-control-spectrum,
 .gui-motion-off .gui-browser-control-scan,
-.gui-motion-off .gui-browser-control-pulse {
+.gui-motion-off .gui-browser-control-pulse,
+.gui-motion-off .gui-browser-control-detail,
+.gui-motion-off .gui-browser-control-time {
 	animation: none;
+	transition: none;
 }
 
 .gui-motion-off .gui-browser-control-scan {
@@ -16027,8 +16093,11 @@ body.gui-window-resizing .gui-browser-control-line {
 @media (prefers-reduced-motion: reduce) {
 	.gui-browser-control-frame,
 	.gui-browser-control-spectrum,
-	.gui-browser-control-pulse {
+	.gui-browser-control-pulse,
+	.gui-browser-control-detail,
+	.gui-browser-control-time {
 		animation: none;
+		transition: none;
 	}
 
 	.gui-browser-control-scan {

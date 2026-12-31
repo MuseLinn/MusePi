@@ -2,17 +2,20 @@ import {
 	attachElement,
 	entrySrc,
 	getHostState,
+	getPaneGeometry,
+	type HostRect,
 	type HostWebview,
 	persistTabs,
 	restoreTabs,
 	subscribeHost,
+	subscribePaneGeometry,
 	unwireHost,
 	wireHost,
 } from "@musepi/client-core/src/lib/managed-browser-host";
 import { managedTabIsBlank } from "@musepi/client-core/src/lib/managed-browser-visibility";
 import { getFloatingMenuOpen, subscribeFloatingMenuOpen } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** Guest partition — every managed tab shares it, so logins persist here. */
 const MANAGED_BROWSER_PARTITION = "persist:musepi-managed-browser";
@@ -20,6 +23,8 @@ const MANAGED_BROWSER_PARTITION = "persist:musepi-managed-browser";
 /** Event dispatched by portaled overlays (such as right-panel anti-clip tooltips)
  *  so the OOPIF `<webview>` yields pointer hit-testing while hovered. */
 export const PORTAL_OVERLAY_EVENT = "musepi-portal-overlay";
+
+const HIDDEN_RECT: HostRect = { x: 0, y: 0, width: 720, height: 480 };
 
 function readModalOpen(): boolean {
 	if (typeof document === "undefined") return false;
@@ -56,6 +61,21 @@ function usePortalOverlayOpen(): boolean {
 	return open;
 }
 
+/** Apply slot geometry without going through React, so a split-pane drag does
+ *  not recommit every `<webview>` on each animation frame. */
+export function applyManagedHostGeometry(el: HTMLElement, rect: HostRect | null): void {
+	const box = rect ?? HIDDEN_RECT;
+	el.style.left = `${box.x}px`;
+	el.style.top = `${box.y}px`;
+	el.style.width = `${box.width}px`;
+	el.style.height = `${box.height}px`;
+	el.style.transform = rect?.scale && rect.scale !== 1 ? `scale(${rect.scale})` : "";
+	el.style.transformOrigin = "top left";
+	el.style.clipPath = rect?.clip
+		? `inset(${rect.clip.top}px ${rect.clip.right}px ${rect.clip.bottom}px ${rect.clip.left}px)`
+		: "";
+}
+
 /**
  * 托管浏览器宿主(常驻单例,挂载在 App 根).
  *
@@ -74,6 +94,7 @@ export function ManagedBrowserHost(): ReactNode {
 	const menuOpen = useSyncExternalStore(subscribeFloatingMenuOpen, getFloatingMenuOpen, getFloatingMenuOpen);
 	const modalOpen = useDocumentModalOpen();
 	const portalOverlayOpen = usePortalOverlayOpen();
+	const hostRef = useRef<HTMLDivElement | null>(null);
 
 	useEffect(() => {
 		wireHost();
@@ -85,26 +106,31 @@ export function ManagedBrowserHost(): ReactNode {
 		persistTabs();
 	}, [state.tabs]);
 
+	useLayoutEffect(() => {
+		const apply = (): void => {
+			const el = hostRef.current;
+			if (!el) return;
+			applyManagedHostGeometry(el, getPaneGeometry().rect);
+		};
+		apply();
+		return subscribePaneGeometry(apply);
+	}, []);
+
 	// Blank (about:blank) tab: the pane layers its React start page over the
 	// slot, and the host sits at the root stacking level — so it must step aside.
 	const activeBlank = managedTabIsBlank(state.tabs.find(tab => tab.id === state.activeId) ?? null);
 	const baseVisible = state.paneVisible && state.rect !== null && !activeBlank;
 	const visible = baseVisible && !modalOpen;
 	const yieldPointer = modalOpen || menuOpen || portalOverlayOpen;
-	// Hidden: keep a real, on-screen box (the guest needs a composited surface).
-	const rect = state.rect ?? { x: 0, y: 0, width: 720, height: 480 };
 
 	return (
 		<div
+			ref={hostRef}
 			className="gui-managed-host"
 			aria-hidden={!visible}
 			data-overlay-yield={modalOpen ? "modal" : yieldPointer ? "popover" : undefined}
 			style={{
 				position: "fixed",
-				left: rect.x,
-				top: rect.y,
-				width: rect.width,
-				height: rect.height,
 				opacity: visible ? 1 : 0,
 				pointerEvents: visible && !modalOpen ? "auto" : "none",
 				borderRadius: "var(--radius)",
@@ -113,11 +139,6 @@ export function ManagedBrowserHost(): ReactNode {
 				// dropdowns (1000), modals (3000), command palette (4000), menus (4100),
 				// and tooltips (10000). Drops to 0 whenever a modal covers the shell.
 				zIndex: visible ? 880 : 0,
-				transform: state.rect?.scale && state.rect.scale !== 1 ? `scale(${state.rect.scale})` : undefined,
-				transformOrigin: "top left",
-				clipPath: state.rect?.clip
-					? `inset(${state.rect.clip.top}px ${state.rect.clip.right}px ${state.rect.clip.bottom}px ${state.rect.clip.left}px)`
-					: undefined,
 			}}
 		>
 			{state.tabs.map(tab => {

@@ -58,4 +58,30 @@ describe("managed browser folded visibility", () => {
 		expect(getHostState().paneVisible).toBe(true);
 		expect(getHostState().rect?.width).toBe(500);
 	});
+
+	it("skips slot measurement while the document is hidden and remeasures when it returns", async () => {
+		const previous = Object.getOwnPropertyDescriptor(Document.prototype, "visibilityState");
+		Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+		act(() => root.render(<ManagedBrowserPane open={true} />));
+		expect(getHostState().paneVisible).toBe(false);
+		Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		await act(async () => {
+			await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+		});
+		expect(getHostState().paneVisible).toBe(true);
+		expect(getHostState().rect?.width).toBe(500);
+		if (previous) Object.defineProperty(Document.prototype, "visibilityState", previous);
+	});
+
+	it("clears overlay geometry when the pane folds", async () => {
+		const { getBrowserControlFrame } = await import("../src/plugins/browser-ui/browser-control-action");
+		act(() => root.render(<ManagedBrowserPane open={true} />));
+		expect(getBrowserControlFrame() !== null).toBe(true);
+		act(() => root.render(<ManagedBrowserPane open={false} />));
+		expect(getHostState().paneVisible).toBe(false);
+		expect(getBrowserControlFrame() === null).toBe(true);
+	});
 });
