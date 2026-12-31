@@ -370,6 +370,17 @@ export function WelcomeStatsCard({
 		restingOpacity: 0,
 	});
 	useWelcomeStatsSurfaceMorph(surfaceRef, `${mode}:${tab}`);
+	useEffect(() => {
+		const node = surfaceRef.current;
+		if (!node || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver(entries => {
+			const visible = entries.some(entry => entry.isIntersecting);
+			if (visible) delete node.dataset.offscreen;
+			else node.dataset.offscreen = "true";
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, []);
 
 	useEffect(() => {
 		const syncMode = (): void => setMode(readWelcomeStatsMode());
@@ -895,12 +906,9 @@ export function WelcomeStatsCard({
 										</div>
 										<button
 											type="button"
-											className="gui-welcome-stats__kpi gui-welcome-stats__eng-only"
+											className="gui-welcome-stats__kpi gui-welcome-stats__kpi-button gui-welcome-stats__eng-only"
 											aria-pressed={cacheScope === "top" && topModelCacheHit !== null}
-											style={{
-												textAlign: "left",
-												cursor: topModelCacheHit !== null ? "pointer" : "default",
-											}}
+											data-interactive={topModelCacheHit !== null ? "true" : undefined}
 											title={
 												isZh
 													? "点击切换全局平均 / 主力模型缓存命中率"
@@ -1045,7 +1053,7 @@ export function WelcomeStatsCard({
 													<span className="gui-welcome-stats__model-bar">
 														<span
 															style={{
-																width: `${Math.max(4, (row.tokens / breakdownPeak) * 100)}%`,
+																transform: `scaleX(${Math.max(0.04, row.tokens / breakdownPeak)})`,
 																background: color,
 															}}
 														/>
@@ -1076,7 +1084,7 @@ export function WelcomeStatsCard({
 																		<span className="gui-welcome-stats__model-bar">
 																			<span
 																				style={{
-																					width: `${Math.max(4, (variant.tokens / Math.max(1, row.tokens)) * 100)}%`,
+																					transform: `scaleX(${Math.max(0.04, variant.tokens / Math.max(1, row.tokens))})`,
 																					background: tierColor,
 																				}}
 																			/>
@@ -1121,6 +1129,7 @@ export function WelcomeStatsCard({
 					mode === "expanded" ? " gui-welcome-stats-surface--expanded" : " gui-welcome-stats-surface--compact"
 				}`}
 				data-mode={mode}
+				data-scene={scene}
 			>
 				{content}
 			</div>

@@ -2506,13 +2506,13 @@ export function SessionComposer({
 									// lights under a hover lift reads as two things
 									// happening at once.
 									state={hovered ? null : (companionState ?? null)}
-									// The docked pet is clamped to 34–46px
-									// (.gui-composer-pet) — the bottom of the "full"
-									// tier, where every effect still resolves (the
-									// smallest ribbon is ~2.4px tall there).
+									// The docked pet is clamped to 48–64px
+									// (.gui-composer-pet). `size` is only the fallback
+									// box; pixel art snaps to an integer scale of that
+									// clamp.
 									tier="full"
 									art={pet.art}
-									size={30}
+									size={48}
 									gloss={pet.decor.gloss}
 									accessory={pet.decor.accessory}
 									body={pet.decor.body}

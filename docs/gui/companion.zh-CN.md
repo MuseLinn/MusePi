@@ -121,6 +121,8 @@ Agent 设计是不可信提案：内置`companion-design`技能（`pack-companio
 
 停在输入卡上的小球是 `.gui-composer-pet`，由上面的容器 clamp 定尺寸。它是可交互的：这个座位历史上是一个 `pointer-events: none` 的装饰物，而当前契约给它命中区、hover 与按压反应，以及第 12 节的戳弄轴。
 
+输入卡或欢迎页聚焦时，停靠伙伴隐藏，打字、附件和底栏操作保持畅通。像素形象填满该 clamp，并按自身网格的整数倍缩放（`image-rendering: pixelated`），由 `pixelFrameFromCompanion` 映射到 `idle` / `working` / `happy` / `sleep`：戳弄与悬停为 `happy`，进行中的工作为 `working`，困倦为 `sleep`，等待或出错保持清醒的 `idle`。欢迎页、会话、Bot 与工作台输入卡共用这一停靠位。停靠盒不带投影或悬停滤镜；动效只用 transform 与 opacity，并在 `gui-motion-off` 或 `prefers-reduced-motion` 下停止。
+
 **显示位置（W551）。** `musepi-gui-pet-mode` 存储 `input`、`desktop` 或 `both`（输入框伙伴与悬浮伙伴同时在；旧值含义不变，未知值回退 `input`）。`companionPlacementShowsComposer`（`input` | `both`）决定输入框伙伴的可见性；`companionPlacementShowsDesktop`（`desktop` | `both`）决定桌面窗口、活动与关闭推送、拖拽/挂靠、胶囊样式与设置预览。缺少 Electron 伙伴桥时，`both` 经 `resolveCompanionPlacement` 退化为 `input`；`desktop` 保持既有行为。设置提供三值，形象类型选项为「矢量形象」/「雪碧图」。
 
 ## 11. 桌面伙伴窗口

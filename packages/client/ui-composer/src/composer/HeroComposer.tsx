@@ -2403,15 +2403,19 @@ export function HeroComposer({
 							}
 							pet={
 								showPets && pet.enabled && !petStageConfig.enabled && companionPlacementShowsComposer(pet.mode)
-									? ({ hovered, hopping }) => (
+									? ({ hovered, hopping, reaction }) => (
 											<CompanionArt
 												mood={hopping ? "dragging" : hovered ? "hover" : "rest"}
 												art={pet.art}
-												size={34}
+												size={48}
 												hovering={hovered}
 												dragging={hopping}
 												gloss={pet.decor.gloss}
 												accessory={pet.decor.accessory}
+												body={pet.decor.body}
+												bead={pet.decor.bead}
+												beadSize={pet.decor.beadSize}
+												interaction={reaction}
 											/>
 										)
 									: null

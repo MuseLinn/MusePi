@@ -5135,9 +5135,7 @@ textarea.gui-input,
 .gui-composer-pet-anchor[data-pet] > .gui-composer-pet {
 	right: 16px;
 	z-index: 4;
-	transition:
-		transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-		filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* When the inline queue collapses into its left-aligned compact pill, drop the

@@ -102,8 +102,8 @@ import { projectFaceRing, projectOpenPolyline, toOpenPath } from "@musepi/client
 import {
 	BUILTIN_PIXEL_PETS,
 	findPixelPetById,
+	pixelFrameFromCompanion,
 	type PixelPetDefinition,
-	type PixelPetFrameName,
 } from "@musepi/client-core/src/lib/pixel-pets";
 import {
 	type AnimationEvent as ReactAnimationEvent,
@@ -2198,20 +2198,18 @@ export function CompanionArt({
 	if (art.mode === "pixel") {
 		const pixelPet = findPixelPetById(art.pkg.id);
 		if (pixelPet) {
-			const pixelState: PixelPetFrameName =
-				mood === "working" || mood === "analyzing" || mood === "dragging"
-					? "working"
-					: mood === "waiting" || mood === "error"
-						? "sleep"
-						: mood === "hover"
-							? "happy"
-							: "idle";
+			const pixelState = pixelFrameFromCompanion({
+				mood,
+				state,
+				interaction: interaction ?? microReaction,
+			});
 			return (
 				<span
-					className="gui-pet-react-wrap gui-pet-react-wrap--pixel"
+					className="gui-pet gui-pet-react-wrap gui-pet-react-wrap--pixel"
+					data-pixel-frame={pixelState}
 					data-micro-reaction={microReaction ?? undefined}
 				>
-					<AnimatedPixelPet pet={pixelPet} state={pixelState} size={size} paused={frozen} />
+					<AnimatedPixelPet pet={pixelPet} state={pixelState} size={size} fill paused={frozen} />
 				</span>
 			);
 		}

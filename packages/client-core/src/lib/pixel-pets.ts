@@ -20,6 +20,56 @@ export const PIXEL_PET_MAX_SIZE = 24;
 export const PIXEL_PET_FRAMES = ["idle", "working", "happy", "sleep"] as const;
 export type PixelPetFrameName = (typeof PIXEL_PET_FRAMES)[number];
 
+const PIXEL_SLEEP_STATES = new Set(["drowsy", "powering-down"]);
+const PIXEL_HAPPY_STATES = new Set(["happy", "celebrate", "proud", "playful", "excited", "bouncing"]);
+const PIXEL_WORKING_MOODS = new Set(["working", "analyzing", "dragging"]);
+const PIXEL_WORKING_STATES = new Set([
+	"thinking",
+	"working",
+	"searching",
+	"writing",
+	"sending",
+	"receiving",
+	"uploading",
+	"loading",
+	"progress",
+	"orbit",
+	"radar",
+	"thinking-dots",
+	"dictating",
+]);
+
+/**
+ * Project the companion session/gesture axes onto the four pixel-pet frames.
+ * Waiting and error stay awake (`idle`) so an AskCard or failure never reads
+ * as sleep; poke/hover play `happy`; live work plays `working`.
+ */
+export function pixelFrameFromCompanion(input: {
+	mood?: string | null;
+	state?: string | null;
+	interaction?: string | null;
+}): PixelPetFrameName {
+	if (input.interaction) return "happy";
+	if (input.mood === "hover") return "happy";
+	if (input.mood === "waiting" || input.mood === "error") return "idle";
+	if (input.state && PIXEL_SLEEP_STATES.has(input.state)) return "sleep";
+	if (input.state && PIXEL_HAPPY_STATES.has(input.state)) return "happy";
+	if (input.mood && PIXEL_WORKING_MOODS.has(input.mood)) return "working";
+	if (input.state && PIXEL_WORKING_STATES.has(input.state)) return "working";
+	return "idle";
+}
+
+/** Snap a host box to an integer multiple of the pet's pixel grid so HiDPI
+ *  scaling stays crisp (`image-rendering: pixelated`). */
+export function integerPixelPetSize(
+	pet: { width: number; height: number },
+	box: number,
+): { width: number; height: number; scale: number } {
+	const grid = Math.max(1, pet.width, pet.height);
+	const scale = Math.max(1, Math.floor(Math.max(1, box) / grid));
+	return { scale, width: pet.width * scale, height: pet.height * scale };
+}
+
 export type PixelPetSource = "musepi" | "mit" | "custom";
 
 export interface PixelPetDefinition {

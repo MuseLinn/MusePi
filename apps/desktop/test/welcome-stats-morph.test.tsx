@@ -82,6 +82,7 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 			const surfaceAfterExpand = host.querySelector<HTMLDivElement>(".gui-welcome-stats-surface");
 			expect(surfaceAfterExpand).toBe(surface);
 			expect(surface?.dataset.mode).toBe("expanded");
+			expect(surface?.dataset.scene).toBe(scene);
 			expect(surface?.dataset.morphing).toBe("true");
 			expect(surface?.style.width).toBe("260px");
 			expect(surface?.style.height).toBe("28px");
@@ -118,6 +119,7 @@ describe("WelcomeStatsCard shared-surface bidirectional pill <-> card morph", ()
 		expect(surface.dataset.morphing).toBeUndefined();
 		expect(surface.style.width).toBe("");
 		expect(surface.style.height).toBe("");
+		expect(surface.style.transform).toBe("");
 	});
 
 	it("uses shared surface classes and token-based radii in gui-welcome-stats.css", () => {

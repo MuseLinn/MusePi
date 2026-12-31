@@ -320,6 +320,9 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 				hovered ? " gui-composer-pet--hover" : ""
 			}${hopping ? " gui-composer-pet--hop" : ""}`}
 			aria-hidden
+			data-hovered={hovered ? "true" : undefined}
+			data-hopping={hopping ? "true" : undefined}
+			data-reaction={reaction ?? undefined}
 			onPointerEnter={() => setHovered(true)}
 			onPointerLeave={() => setHovered(false)}
 			onPointerDown={e => {
@@ -340,7 +343,9 @@ function ComposerPet({ children }: { children: ReactNode | ((s: ComposerPetState
 			onAnimationEnd={e => {
 				// Only the hop's own animation should clear the flag; the
 				// ambient antenna/beacon keyframes bubble here too.
-				if (e.animationName === "gui-pet-composer-hop") setHopping(false);
+				if (e.animationName === "gui-pet-composer-hop" || e.animationName === "gui-pet-composer-hop-pixel") {
+					setHopping(false);
+				}
 			}}
 		>
 			{typeof children === "function" ? children({ hovered, hopping, reaction }) : children}
