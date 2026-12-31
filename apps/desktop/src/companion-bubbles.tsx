@@ -62,6 +62,7 @@ interface CompanionBubblesBridge {
 	onPetApprovalResolved?(cb: (payload: { requestId: string; approved: boolean }) => void): () => void;
 	petReply?(text: string, sessionId?: string): Promise<unknown>;
 	petApprove?(requestId: string, approved: boolean): Promise<unknown>;
+	petAskAnswer?(requestId: string, answer: string | null): Promise<unknown>;
 	/** ■ on a working session card → abort that session (main window owns
 	 *  the RPC; fires session.abort on the target session). */
 	petStopSession?(sessionId: string): Promise<unknown>;
@@ -115,8 +116,12 @@ interface Bubble {
 	/** Session this notification belongs to — click opens it directly and
 	 *  回复 routes to it. */
 	sessionId?: string;
-	/** Tool-approval request — ✓/✗ on the hover actions decide it. */
+	/** Tool-approval or AskCard request — ✓/✗ on the hover actions decide it. */
 	requestId?: string;
+	/** AskCard request. Select options answer in place; other modes open the session. */
+	ask?: boolean;
+	askMode?: "select" | "input" | "dialog";
+	options?: string[] | null;
 	/** The bot that produced this notification, when the session is a bot
 	 *  chat (stamped by the main window from the session's agentRole). */
 	bot?: CompanionBotIdentity;
@@ -393,6 +398,40 @@ export function CompanionBubbles(): ReactNode {
 					return leaving.length > 0 ? [...next, ...leaving] : next;
 				});
 			}
+			if (payload.ask?.requestId) {
+				const ask = payload.ask;
+				const { requestId } = ask;
+				if (!dismissedRequestIdsRef.current.has(requestId) && !notifiedRequestIdsRef.current.has(requestId)) {
+					notifiedRequestIdsRef.current.add(requestId);
+					const id = nextBubbleIdRef.current++;
+					promote(`b:${id}`);
+					setBubbles(prev =>
+						prev.some(b => b.requestId === requestId)
+							? prev
+							: [
+									...prev,
+									{
+										id,
+										kind: "question",
+										text: t("settings.petAskWithTitle", { title: ask.title }),
+										requestId,
+										sessionId: ask.sessionId,
+										bot: ask.bot,
+										ask: true,
+										askMode: ask.mode,
+										options: ask.options,
+										visible: "",
+									},
+								].slice(-MAX_VISIBLE_BUBBLES),
+					);
+				}
+			}
+			if (typeof payload.dismissAsk === "string" && payload.dismissAsk) {
+				const requestId = payload.dismissAsk;
+				dismissedRequestIdsRef.current.add(requestId);
+				const ids = bubblesRef.current.filter(b => b.requestId === requestId).map(b => b.id);
+				if (ids.length > 0) exitItemsRef.current(ids.map(id => `b:${id}`));
+			}
 			if (payload.approval?.requestId) {
 				const approval = payload.approval;
 				const { requestId } = approval;
@@ -510,6 +549,12 @@ export function CompanionBubbles(): ReactNode {
 				document.documentElement.dataset.theme = payload.theme;
 				document.documentElement.dataset.colorScheme = payload.theme;
 				document.documentElement.style.colorScheme = payload.theme;
+			}
+			if (typeof payload.accent === "string" && payload.accent) {
+				document.documentElement.style.setProperty("--accent", payload.accent);
+			}
+			if (payload.motion === "full" || payload.motion === "reduced" || payload.motion === "off") {
+				document.documentElement.classList.toggle("gui-motion-off", payload.motion !== "full");
 			}
 		});
 		// Ask the main window for the latest state — it re-pushes mood,
@@ -885,6 +930,17 @@ export function CompanionBubbles(): ReactNode {
 	 *  批准'd, anything else just closes (completion/error live on the
 	 *  session cards now). */
 	const confirmBubble = (b: Bubble): void => {
+		if (b.ask && b.requestId) {
+			if (b.askMode === "select" && b.options && b.options.length === 1) {
+				dismissedRequestIdsRef.current.add(b.requestId);
+				void bridge?.petAskAnswer?.(b.requestId, b.options[0] ?? null);
+				exitItems([`b:${b.id}`]);
+				return;
+			}
+			if (b.sessionId) void bridge?.petOpenSession?.(b.sessionId);
+			else void bridge?.focusMainWindow?.();
+			return;
+		}
 		if (b.requestId) {
 			dismissedRequestIdsRef.current.add(b.requestId);
 			void bridge?.petApprove?.(b.requestId, true);
@@ -897,7 +953,15 @@ export function CompanionBubbles(): ReactNode {
 	const denyBubble = (b: Bubble): void => {
 		if (!b.requestId) return;
 		dismissedRequestIdsRef.current.add(b.requestId);
-		void bridge?.petApprove?.(b.requestId, false);
+		if (b.ask) void bridge?.petAskAnswer?.(b.requestId, null);
+		else void bridge?.petApprove?.(b.requestId, false);
+		exitItems([`b:${b.id}`]);
+	};
+
+	const answerAskOption = (b: Bubble, option: string): void => {
+		if (!b.requestId) return;
+		dismissedRequestIdsRef.current.add(b.requestId);
+		void bridge?.petAskAnswer?.(b.requestId, option);
 		exitItems([`b:${b.id}`]);
 	};
 
@@ -1017,7 +1081,7 @@ export function CompanionBubbles(): ReactNode {
 					<button
 						type="button"
 						className="pet-bubble__dismiss"
-						aria-label="dismiss"
+						aria-label={t("settings.petBubbleDismiss")}
 						onClick={e => {
 							e.stopPropagation();
 							runAction(() => dismissCard(c));
@@ -1129,7 +1193,7 @@ export function CompanionBubbles(): ReactNode {
 					<button
 						type="button"
 						className="pet-bubble__dismiss"
-						aria-label="dismiss"
+						aria-label={t("settings.petBubbleDismiss")}
 						onClick={e => {
 							e.stopPropagation();
 							dismissBubble(b);
@@ -1140,6 +1204,23 @@ export function CompanionBubbles(): ReactNode {
 					{b.bot && <BotSender bot={b.bot} />}
 					{bubbleKindLabel(b.kind) && <span className="pet-bubble__kind">{bubbleKindLabel(b.kind)}</span>}
 					<div className="pet-bubble__text">{b.visible}</div>
+					{b.ask && b.askMode === "select" && b.options && b.options.length > 0 && (
+						<div className="pet-bubble__ask-options">
+							{b.options.map(option => (
+								<button
+									key={option}
+									type="button"
+									className="pet-bubble__ask-option"
+									onClick={e => {
+										e.stopPropagation();
+										runAction(() => answerAskOption(b, option));
+									}}
+								>
+									{option}
+								</button>
+							))}
+						</div>
+					)}
 					<div className="pet-bubble__actions">
 						<button
 							type="button"

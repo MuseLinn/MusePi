@@ -378,6 +378,8 @@ dictationSync: () => ipcRenderer.invoke("dictation:sync"),
 	petSessionContent: (payload) => ipcRenderer.invoke("pet-session-content", payload),
 	/** Pet window: answer a tool approval (bubble hover 批准/拒绝). */
 	petApprove: (requestId, approved) => ipcRenderer.invoke("pet-approve", { requestId, approved }),
+	/** Pet window: answer or cancel a pending AskCard request. */
+	petAskAnswer: (requestId, answer) => ipcRenderer.invoke("pet-ask-answer", { requestId, answer }),
 	/** Pet window: report the height it needs (bubbles grow the
 	 *  window upward, bottom edge fixed). LEGACY after the 2026-09-21
 	 *  bubbles-window split — nothing calls it anymore; the bubbles

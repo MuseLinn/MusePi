@@ -8,6 +8,7 @@ import {
 import {
 	AORA_STATE_SOURCE,
 	AORA_STATES,
+	aoraSignalsFromCompanionHost,
 	type AoraState,
 	aoraStateFromSignals,
 } from "@musepi/client-core/src/lib/aora-state";
@@ -168,5 +169,64 @@ describe("avatar interaction wiring", () => {
 			"celebrate",
 		);
 		expect(aoraStateFromSignals({ outcome: { kind: "failure", at: 0 } }, "avatar")).toBe("alerting");
+	});
+});
+
+describe("aoraSignalsFromCompanionHost", () => {
+	test("companionState searching reaches the assistant surface", () => {
+		const signals = aoraSignalsFromCompanionHost({ companionState: "searching" });
+		expect(aoraStateFromSignals(signals, "assistant")).toBe("searching");
+	});
+
+	test("hostSignals win over a stale companionState", () => {
+		const signals = aoraSignalsFromCompanionHost({
+			hostSignals: { phase: "tool", activity: "writing" },
+			companionState: "idle",
+		});
+		expect(aoraStateFromSignals(signals, "assistant")).toBe("writing");
+	});
+
+	test("drag overlay outranks the live session reading", () => {
+		const signals = aoraSignalsFromCompanionHost({
+			hostSignals: { phase: "tool", activity: "searching" },
+			dragging: true,
+		});
+		expect(aoraStateFromSignals(signals, "assistant")).toBe("dragging");
+	});
+
+	test("sleep overlay reaches sleeping on the assistant surface", () => {
+		const signals = aoraSignalsFromCompanionHost({
+			hostSignals: { phase: "idle" },
+			sleeping: true,
+		});
+		expect(aoraStateFromSignals(signals, "assistant")).toBe("sleeping");
+	});
+
+	test("avatar surface still drops drag", () => {
+		const signals = aoraSignalsFromCompanionHost({ dragging: true });
+		expect(aoraStateFromSignals(signals, "avatar")).not.toBe("dragging");
+	});
+
+	test("hover, questions, and dictation reach their assistant states", () => {
+		expect(aoraStateFromSignals(aoraSignalsFromCompanionHost({ hovering: true }), "assistant")).toBe("curious");
+		expect(aoraStateFromSignals(aoraSignalsFromCompanionHost({ hostSignals: { questions: 1 } }), "assistant")).toBe(
+			"curious",
+		);
+		expect(aoraStateFromSignals(aoraSignalsFromCompanionHost({ dictating: true }), "assistant")).toBe("dictating");
+	});
+
+	test("a closed daemon alerts unless sleep or drag already owns the face", () => {
+		expect(
+			aoraStateFromSignals(
+				aoraSignalsFromCompanionHost({ hostSignals: { phase: "idle" }, disconnected: true }),
+				"assistant",
+			),
+		).toBe("alerting");
+		expect(
+			aoraStateFromSignals(aoraSignalsFromCompanionHost({ disconnected: true, sleeping: true }), "assistant"),
+		).toBe("sleeping");
+		expect(
+			aoraStateFromSignals(aoraSignalsFromCompanionHost({ disconnected: true, dragging: true }), "assistant"),
+		).toBe("dragging");
 	});
 });

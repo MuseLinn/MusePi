@@ -25,6 +25,8 @@ import {
 	DROWSY_AFTER_MS,
 	SLEEPING_AFTER_MS,
 } from "@musepi/client-core/src/lib/agent-signals";
+import type { CompanionState } from "@musepi/client-core/src/lib/companion";
+import type { CompanionInteraction } from "@musepi/client-core/src/lib/companion-face";
 
 export const AORA_STATES = [
 	"idle",
@@ -357,4 +359,131 @@ function gateForSurface(state: AoraState, surface: AoraSurface): AoraState {
 		}
 	}
 	return state;
+}
+
+/** Sprite-mood fallback when the host has not yet pushed companionState or
+ *  AgentSignals. Hover and dragging are pointer rows the mood-only Aora path
+ *  previously dropped onto idle. */
+function signalsFromSpriteMood(mood: string | undefined): AgentSignals {
+	switch (mood) {
+		case "waiting":
+			return { phase: "awaiting-user", approvals: 1 };
+		case "working":
+			return { phase: "tool", working: true, activity: "working" };
+		case "analyzing":
+			return { phase: "thinking" };
+		case "error":
+			return { phase: "error", toolFailed: true };
+		case "hover":
+			return { interaction: "hover" };
+		case "dragging":
+			return { dragging: true, interaction: "drag" };
+		default:
+			return { phase: "idle" };
+	}
+}
+
+/** Reconstruct AgentSignals from the 31-state companion axis so an Aora host
+ *  that only received `companionState` still reaches searching/writing/etc. */
+const COMPANION_STATE_SIGNALS: Record<CompanionState, AgentSignals> = {
+	idle: { phase: "idle" },
+	listening: { interaction: "listening" },
+	thinking: { phase: "thinking" },
+	working: { phase: "tool", working: true, activity: "working" },
+	searching: { phase: "tool", working: true, activity: "searching" },
+	writing: { phase: "streaming", streaming: true },
+	sending: { sending: true },
+	receiving: { receiving: true },
+	uploading: { phase: "tool", working: true, activity: "uploading" },
+	loading: { historyLoading: true },
+	progress: { phase: "tool", working: true, activity: "working" },
+	orbit: { phase: "tool", working: true, subagents: { running: 2, parked: 0, completed: 0, failed: 0 } },
+	radar: { phase: "tool", working: true, activity: "connecting" },
+	"thinking-dots": { phase: "thinking" },
+	humming: { interaction: "hum" },
+	notifying: { unread: 1 },
+	alerting: { phase: "error", toolFailed: true },
+	dictating: { phase: "tool", working: true, activity: "dictating" },
+	excited: { personaMood: "excited" },
+	happy: { outcome: { kind: "success", at: 0 } },
+	celebrate: { outcome: { kind: "success", at: 0 }, justFinished: true },
+	confused: { ambiguous: true },
+	curious: { questions: 1 },
+	proud: { goal: { enabled: true, done: 1, total: 1 } },
+	shy: { interaction: "praise" },
+	playful: { interaction: "play" },
+	spawning: { presence: "starting", spawning: true },
+	"powering-down": { presence: "closing" },
+	bouncing: { interaction: "bounce" },
+	dragging: { dragging: true, interaction: "drag" },
+	drowsy: { idleMs: DROWSY_AFTER_MS },
+};
+
+const INTERACTION_SIGNALS: Record<CompanionInteraction, AgentSignals> = {
+	startled: { interaction: "poke" },
+	delighted: { interaction: "play" },
+	curious: { interaction: "hover" },
+	dozing: { idleMs: DROWSY_AFTER_MS },
+	peek: { interaction: "hover" },
+	starstruck: { interaction: "praise" },
+	thinking: { phase: "thinking" },
+	greeting: { interaction: "poke" },
+	celebrate: { outcome: { kind: "success", at: 0 }, justFinished: true },
+	confused: { ambiguous: true },
+	shy: { interaction: "praise" },
+	excited: { personaMood: "excited" },
+	suspicious: { personaMood: "suspicious" },
+	dizzy: { interaction: "poke" },
+};
+
+export interface AoraCompanionHostInput {
+	hostSignals?: AgentSignals | null;
+	companionState?: CompanionState | null;
+	mood?: string;
+	interaction?: CompanionInteraction | null;
+	hovering?: boolean;
+	dragging?: boolean;
+	sleeping?: boolean;
+	dictating?: boolean;
+	disconnected?: boolean;
+}
+
+/**
+ * Merge the desktop companion's local presence with the session facts the
+ * main window already computed. Gesture overlays win in `aoraStateFromSignals`
+ * (drag / poke), then sleep, then the live session reading.
+ */
+export function aoraSignalsFromCompanionHost(input: AoraCompanionHostInput): AgentSignals {
+	const base: AgentSignals = input.hostSignals
+		? { ...input.hostSignals }
+		: input.companionState
+			? { ...COMPANION_STATE_SIGNALS[input.companionState] }
+			: signalsFromSpriteMood(input.mood);
+
+	if (input.dictating) {
+		base.activity = "dictating";
+		if (!base.phase || base.phase === "idle") base.phase = "tool";
+		base.working = true;
+	}
+	if (input.disconnected) {
+		base.phase = "error";
+		base.toolFailed = true;
+	}
+	if (input.sleeping) {
+		base.presence = "hidden";
+		base.idleMs = SLEEPING_AFTER_MS;
+	} else if (input.interaction === "dozing") {
+		base.idleMs = Math.max(base.idleMs ?? 0, DROWSY_AFTER_MS);
+	}
+	if (input.hovering && !input.dragging && !base.interaction) {
+		base.interaction = "hover";
+	}
+	if (input.interaction && input.interaction !== "dozing") {
+		Object.assign(base, INTERACTION_SIGNALS[input.interaction]);
+	}
+	if (input.dragging) {
+		base.dragging = true;
+		base.interaction = "drag";
+	}
+	return base;
 }

@@ -10,6 +10,7 @@
  */
 
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
+import { aoraSignalsFromCompanionHost } from "@musepi/client-core/src/lib/aora-state";
 import {
 	activeCompanionArt,
 	type CompanionArtDescriptor,
@@ -885,6 +886,7 @@ function Mascot({
 	bead,
 	beadSize,
 	still = false,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	/** Session state (companion.ts CompanionState). Optional — without it the sprite
@@ -908,6 +910,8 @@ function Mascot({
 	beadSize?: number;
 	/** Static thumbnail mode: paints rest pose once with no rAF loop or effects. */
 	still?: boolean;
+	/** Pause the live silhouette (accessories stay) without the still thumbnail. */
+	paused?: boolean;
 }): ReactNode {
 	const bodyName = resolveBodyName(body);
 	const glossOn = finish ? finish === "metallic" || finish === "fluffy" : gloss;
@@ -941,6 +945,7 @@ function Mascot({
 			bodyName={bodyName}
 			bead={bead}
 			beadSize={beadSize}
+			paused={paused}
 		/>
 	);
 }
@@ -1088,6 +1093,7 @@ function LiveCompanionArt({
 	bodyName,
 	bead,
 	beadSize,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	state?: CompanionState | null;
@@ -1102,10 +1108,12 @@ function LiveCompanionArt({
 	bodyName: string;
 	bead?: boolean;
 	beadSize?: number;
+	/** Rest pose with no rAF; accessories stay on the live silhouette. */
+	paused?: boolean;
 }): ReactNode {
 	const gradientSeed = useId().replace(/[^a-zA-Z0-9]/g, "");
 	const gradients = useMemo(() => petGradientIds(gradientSeed), [gradientSeed]);
-	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, false);
+	const refs = useMascotEngine(mood, gazeRef, interaction, state, tier, gestureRef, bodyName, paused);
 	const bodyRef = useRef<SVGGElement | null>(null);
 	return (
 		<svg
@@ -1133,7 +1141,7 @@ function LiveCompanionArt({
 				bead={bead}
 				beadSize={beadSize}
 				gradients={gradients}
-				still={false}
+				still={paused}
 			/>
 		</svg>
 	);
@@ -1622,6 +1630,7 @@ export function BuiltinCompanionArt({
 	bead,
 	beadSize,
 	still = false,
+	paused = false,
 }: {
 	mood: SpriteMood;
 	/** Session state — see Mascot. Omit for legacy 7-mood rendering. */
@@ -1642,6 +1651,8 @@ export function BuiltinCompanionArt({
 	beadSize?: number;
 	/** Static thumbnail mode: paints rest pose once with no rAF loop. */
 	still?: boolean;
+	/** Pause the live silhouette while keeping accessories. */
+	paused?: boolean;
 }): ReactNode {
 	return (
 		<Mascot
@@ -1658,6 +1669,7 @@ export function BuiltinCompanionArt({
 			bead={bead}
 			beadSize={beadSize}
 			still={still}
+			paused={paused}
 		/>
 	);
 }
@@ -1765,6 +1777,11 @@ function SpriteStateStage({
 	const shellGradientId = `gui-pet-g-${useId().replace(/[^a-zA-Z0-9]/g, "")}-shell`;
 
 	useEffect(() => {
+		if (frozen) {
+			const m = motionRef.current;
+			if (m) m.style.transform = "";
+			return;
+		}
 		let raf = 0;
 		let last = performance.now();
 		entryRef.current = 0;
@@ -1782,7 +1799,7 @@ function SpriteStateStage({
 		};
 		raf = requestAnimationFrame(tick);
 		return () => cancelAnimationFrame(raf);
-	}, [state, tier]);
+	}, [state, tier, frozen]);
 
 	const artStyle: CSSProperties = {
 		position: "absolute",
@@ -2007,25 +2024,6 @@ export function SpriteSheetArt({
  *  the seed is fixed: the body must not change shape between launches. */
 const AORA_PET_SEED = "musepi";
 
-/** The one fact the pet window holds about the agent is its mood (the same
- *  five-row axis the spritesheets use). Project that onto the shared signals
- *  rather than inventing a second state enum: Aora then draws its own reading
- *  of "working"/"analyzing"/"waiting" and keeps one vocabulary with the app. */
-function aoraPetSignals(mood: SpriteMood): AgentSignals {
-	switch (mood) {
-		case "waiting":
-			return { phase: "awaiting-user", approvals: 1 };
-		case "working":
-			return { phase: "tool", working: true, activity: "working" };
-		case "analyzing":
-			return { phase: "thinking" };
-		case "error":
-			return { phase: "error", toolFailed: true };
-		default:
-			return { phase: "idle" };
-	}
-}
-
 export function CompanionArt({
 	mood,
 	state,
@@ -2037,6 +2035,12 @@ export function CompanionArt({
 	gazeRef,
 	gestureRef,
 	interaction,
+	hovering = false,
+	dragging = false,
+	sleeping = false,
+	dictating = false,
+	disconnected = false,
+	hostSignals = null,
 	gloss,
 	finish,
 	accessory,
@@ -2073,6 +2077,19 @@ export function CompanionArt({
 	 *  packaged pet keeps its own frame instead of remapping to a row it does
 	 *  not have. */
 	interaction?: CompanionInteraction | null;
+	/** Pointer is over the companion. Aora maps this to curious when no louder
+	 *  session fact is live; the builtin sphere already owns hover on its
+	 *  gesture rig. */
+	hovering?: boolean;
+	dragging?: boolean;
+	sleeping?: boolean;
+	dictating?: boolean;
+	/** Daemon link is down. Aora maps this to alerting unless sleep or drag
+	 *  already owns the face. */
+	disconnected?: boolean;
+	/** Full session facts from the main window. When present they outrank the
+	 *  mood/state fallback so Aora can show searching, writing, composing. */
+	hostSignals?: AgentSignals | null;
 	/** Vector-builtin only surface shading (companion-decor.ts). Pass the live pref
 	 *  from useCompanionArt()/useCompanionDecor(); an explicit value previews an option in
 	 *  settings. (Omitting does NOT read storage — there is no subscription
@@ -2120,13 +2137,30 @@ export function CompanionArt({
 	if (art.mode === "vector" && art.kind === "builtin" && art.renderer === "aora") {
 		// Aora is its own body engine: one state per signal, no sphere. The
 		// host's box owns the footprint, as it does for the sphere.
+		const signals = aoraSignalsFromCompanionHost({
+			hostSignals,
+			companionState: state,
+			mood,
+			interaction,
+			hovering: hovering || mood === "hover",
+			dragging: dragging || mood === "dragging",
+			sleeping,
+			dictating,
+			disconnected,
+		});
 		return (
 			<span
 				className="gui-pet gui-pet--aora"
 				data-micro-reaction={microReaction ?? undefined}
 				style={{ "--gui-pet-fallback": `${size}px`, "--gui-pet-ratio": "1" } as CSSProperties}
 			>
-				<AoraAvatar signals={aoraPetSignals(mood)} size={size} seed={AORA_PET_SEED} still={frozen} />
+				<AoraAvatar
+					signals={signals}
+					size={size}
+					seed={AORA_PET_SEED}
+					still={frozen || sleeping}
+					surface="assistant"
+				/>
 			</span>
 		);
 	}
@@ -2155,6 +2189,7 @@ export function CompanionArt({
 					body={body}
 					bead={bead}
 					beadSize={beadSize}
+					paused={sleeping || frozen}
 				/>
 			</div>
 		);

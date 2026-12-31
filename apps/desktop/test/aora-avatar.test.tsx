@@ -55,6 +55,15 @@ describe("AoraAvatar", () => {
 		}
 	});
 
+	it("keeps drag and persona states on the assistant surface", async () => {
+		const drag = await mount(
+			<AoraAvatar signals={{ dragging: true, interaction: "drag" }} size={48} surface="assistant" />,
+		);
+		expect(drag.querySelector("[data-aora-state]")?.getAttribute("data-aora-state")).toBe("dragging");
+		const sad = await mount(<AoraAvatar signals={{ personaMood: "sad" }} size={48} surface="assistant" />);
+		expect(sad.querySelector("[data-aora-state]")?.getAttribute("data-aora-state")).toBe("sad");
+	});
+
 	it("sizes the wrapper and forwards still to the engine", async () => {
 		const container = await mount(<AoraAvatar size={48} still />);
 		const wrapper = container.querySelector<HTMLElement>("[data-aora-state]");

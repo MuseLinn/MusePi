@@ -43,7 +43,7 @@ const { createTrayController } = require("./tray.cjs");
 const { GlobalDictation } = require("./global-dictation.cjs");
 const { createSpatialContinuity } = require("./spatial-continuity.cjs");
 const { trayMenuPosition } = require("./tray-position.cjs");
-const { anchoredPetFrame, createPetFrameAnchor } = require("./pet-frame.cjs");
+const { anchoredPetFrame, createPetFrameAnchor, placeBubblesStackY } = require("./pet-frame.cjs");
 const {
 	checkForUpdates,
 	downloadUpdate,
@@ -511,8 +511,17 @@ let petCapsuleContentSize = null;
 let petVisible = false;
 /** Last pet:activity payload — replayed to the pet window when it loads
  *  (the first bubble can arrive before the window's renderer subscribed;
- *  without the replay it is silently dropped). */
+ *  without the replay it is silently dropped). One-shot fields are stripped
+ *  so a reload does not re-raise a bubble, approval, or ask. */
 let lastPetActivity = null;
+const PET_ACTIVITY_ONESHOT = ["bubble", "approval", "ask", "dismissAsk", "dismissSessions"];
+
+function rememberPetActivity(payload) {
+	if (!payload || typeof payload !== "object") return;
+	const next = { ...(lastPetActivity && typeof lastPetActivity === "object" ? lastPetActivity : {}), ...payload };
+	for (const key of PET_ACTIVITY_ONESHOT) delete next[key];
+	lastPetActivity = next;
+}
 /** Dissolve before hiding: setPetVisible(false) tells the renderer first and
  *  hides the window only after the exit animation has played. */
 const PET_HIDE_DELAY_MS = 280;
@@ -555,9 +564,9 @@ function loadPetPosition() {
 			// stored h was base or grown.
 			const storedBottom =
 				Number.isFinite(pos.bottom) && pos.bottom > 0 ? pos.bottom : pos.y + (Number.isFinite(pos.h) ? pos.h : 0);
-			const y = storedBottom - PET_WINDOW_SIZE.height;
-			const w = PET_WINDOW_SIZE.width;
-			const h = PET_WINDOW_SIZE.height;
+			const w = Number.isFinite(pos.w) && pos.w > 0 ? pos.w : PET_WINDOW_SIZE.width;
+			const h = Number.isFinite(pos.h) && pos.h > 0 ? pos.h : PET_WINDOW_SIZE.height;
+			const y = storedBottom - h;
 			const visible = screen.getAllDisplays().some(d => {
 				const b = d.workArea;
 				return (
@@ -575,6 +584,18 @@ function loadPetPosition() {
 	// Default: bottom-right of the primary display's work area (DIP).
 	const work = screen.getPrimaryDisplay().workArea;
 	return { x: work.x + work.width - PET_WINDOW_SIZE.width - 16, y: work.y + work.height - PET_WINDOW_SIZE.height - 16 };
+}
+
+function loadPetWindowSize() {
+	try {
+		const pos = JSON.parse(fs.readFileSync(petPosFile(), "utf8"));
+		if (Number.isFinite(pos.w) && pos.w > 0 && Number.isFinite(pos.h) && pos.h > 0) {
+			return { width: Math.round(pos.w), height: Math.round(pos.h) };
+		}
+	} catch {
+		// first run — classic box below
+	}
+	return { ...PET_WINDOW_SIZE };
 }
 
 function attachVisibilityThrottling(win, throttleAfterInitialLoad = false) {
@@ -597,11 +618,16 @@ function attachVisibilityThrottling(win, throttleAfterInitialLoad = false) {
 function createPetWindow() {
 	if (petWindow && !petWindow.isDestroyed()) return petWindow;
 	const pos = loadPetPosition();
+	const restoredSize = loadPetWindowSize();
+	petWindowDesiredSize = { ...restoredSize };
+	if (restoredSize.width !== PET_WINDOW_SIZE.width || restoredSize.height !== PET_WINDOW_SIZE.height) {
+		petCapsuleContentSize = { ...restoredSize };
+	}
 	// Stored coordinates are DIP; convert into the environment's position
 	// space (measured at the last drag / restored from pet-pos.json).
 	const dipToPos = petPosPhysical ? petPosScaleF : 1;
 	petWindow = new BrowserWindow({
-		...PET_WINDOW_SIZE,
+		...restoredSize,
 		x: Math.round(pos.x * dipToPos),
 		y: Math.round(pos.y * dipToPos),
 		title: "MusePi Pet",
@@ -789,7 +815,8 @@ function createBubblesWindow() {
  *  through drags, settle bounces, dock snaps and display changes. */
 function layoutBubblesWindow() {
 	if (!bubblesWindow || bubblesWindow.isDestroyed()) return;
-	if (!petVisible || !petWindow || petWindow.isDestroyed() || !bubblesVisible || !bubblesHasSized) {
+	const petShowing = petWindow && !petWindow.isDestroyed() && petWindow.isVisible();
+	if (!petShowing || !bubblesVisible || !bubblesHasSized) {
 		if (bubblesWindow.isVisible()) bubblesWindow.hide();
 		return;
 	}
@@ -799,20 +826,33 @@ function layoutBubblesWindow() {
 	// space, then convert to DIP (this window is a plain DIP window).
 	const cssK = petPosPhysical ? petPosScaleF : 1;
 	const posToDip = petPosPhysical ? 1 / petPosScaleF : 1;
+	const dipToPos = petPosPhysical ? petPosScaleF : 1;
 	const charCx = pb.x + (petRect ? (petRect.x + petRect.width / 2) * cssK : (pb.width / 2) * cssK);
 	const petTop = pb.y + (petRect ? petRect.y * cssK : 0);
 	const w = Math.max(40, Math.ceil(bubblesContentSize.width));
 	const h = Math.max(24, Math.ceil(bubblesContentSize.height));
 	// Centre on the CHARACTER, not the window — the sprite sits centred in
 	// the 320px window; a window-centre anchor drifts ~90px off on dock.
-	let x = charCx - w / 2;
-	let y = petTop - BUBBLES_GAP_ABOVE_PET - h;
-	// Work-area clamp: the old merged window just grew past the top; the
-	// split window must not poke above the work area or off the sides
-	// (multi-monitor included — match the display holding the character).
+	// Work-area values arrive in DIP; clamp in the pet's position space so
+	// a physical-pixel drag does not park the stack against the wrong edge.
+	const stackW = w * dipToPos;
+	const stackH = h * dipToPos;
+	const gap = BUBBLES_GAP_ABOVE_PET * dipToPos;
+	let x = charCx - stackW / 2;
 	const wa = screen.getDisplayMatching({ x: charCx * posToDip, y: petTop * posToDip, width: 1, height: 1 }).workArea;
-	x = Math.min(Math.max(x, wa.x), Math.max(wa.x, wa.x + wa.width - w));
-	y = Math.max(y, wa.y);
+	const waX = wa.x * dipToPos;
+	const waY = wa.y * dipToPos;
+	const waRight = (wa.x + wa.width) * dipToPos;
+	const waBottom = (wa.y + wa.height) * dipToPos;
+	x = Math.min(Math.max(x, waX), Math.max(waX, waRight - stackW));
+	const y = placeBubblesStackY({
+		petTop,
+		petBottom: pb.y + pb.height,
+		stackHeight: stackH,
+		workAreaY: waY,
+		workAreaBottom: waBottom,
+		gap,
+	});
 	setPetBounds(bubblesWindow, { x: Math.round(x * posToDip), y: Math.round(y * posToDip), width: w, height: h });
 	if (!bubblesWindow.isVisible()) bubblesWindow.showInactive();
 }
@@ -1512,10 +1552,23 @@ function updatePetClickThrough(cursorScreenPoint = null) {
 			petIgnoreState = ignore;
 			petWindow.setIgnoreMouseEvents(ignore);
 		}
-		// Push hover to the pet window on change: it must switch to the hover
-		// mood row even when the window flips click-through (pointerleave may
-		// never fire once the window stops receiving events).
-		const hovering = !ignore;
+		// Hover is the cursor-vs-hitbox test, not the inverse of click-through.
+		// Composer focus keeps the window interactive while the cursor is
+		// elsewhere, and that must not pin the hover face.
+		let hovering = false;
+		if (petHitbox) {
+			const cursor = cursorToPos(cursorRaw);
+			const [wx, wy] = petWindow.getPosition();
+			const hx = wx + cssToPos(petHitbox.x);
+			const hy = wy + cssToPos(petHitbox.y);
+			hovering =
+				cursor.x >= hx &&
+				cursor.x <= hx + cssToPos(petHitbox.width) &&
+				cursor.y >= hy &&
+				cursor.y <= hy + cssToPos(petHitbox.height);
+		} else if (!ignore && !petComposerOpen) {
+			hovering = true;
+		}
 		if (hovering !== petHoverState && !petWindow.isDestroyed()) {
 			petHoverState = hovering;
 			petWindow.webContents.send("pet:hover", hovering);
@@ -1673,6 +1726,9 @@ function hidePetWindow() {
 	petWindow.hide();
 	stopPetClickThroughPoll();
 	stopPetTopmostWatchdog();
+	// layoutBubblesWindow keys off the live pet window, so the stack stays
+	// through the dissolve and only hides once the pet window is gone.
+	layoutBubblesWindow();
 }
 
 function setPetVisible(visible) {
@@ -2548,6 +2604,7 @@ ipcMain.handle("pet-composer-focus", (_event, focusable) => {
 	petWindow.setFocusable(petComposerOpen);
 	if (petComposerOpen) petWindow.focus();
 	petIgnoreState = null; // force a refresh on the next poll
+	updatePetClickThrough();
 	return { ok: true };
 });
 // Quick-bar composer text → a NEW chat in the main window. This is not the
@@ -2632,7 +2689,7 @@ ipcMain.handle("pet-set-rect", (_event, rect) => {
 });
 ipcMain.handle("pet-activity", (_event, payload) => {
 	// Cache for replay when the pet/bubbles window loads after this push.
-	lastPetActivity = payload;
+	rememberPetActivity(payload);
 	// Switching back to the classic style restores the fixed 320×290 box even
 	// before the renderer's next size report lands.
 	if (payload && payload.capsuleStyle === "classic" && petCapsuleContentSize !== null) {
@@ -2660,7 +2717,8 @@ ipcMain.handle("pet-activity", (_event, payload) => {
 	const hasBubblesContent =
 		(Array.isArray(payload.sessions) && payload.sessions.length > 0) ||
 		!!payload.bubble?.text ||
-		!!payload.approval?.requestId;
+		!!payload.approval?.requestId ||
+		!!payload.ask?.requestId;
 	if (hasBubblesContent && petVisible) createBubblesWindow();
 	if (petWindow && !petWindow.isDestroyed() && petVisible) {
 		petWindow.webContents.send("pet:activity", payload);
@@ -2694,6 +2752,14 @@ ipcMain.handle("pet-context-menu", () => {
 		{
 			label: "打开主窗口",
 			click: () => focusMainFromPet(),
+		},
+		{
+			label: "打开迷你聊天",
+			click: () => {
+				if (mainWindow && !mainWindow.isDestroyed()) {
+					mainWindow.webContents.send("pet:command", { type: "mini-chat" });
+				}
+			},
 		},
 		{ type: "separator" },
 		{
@@ -3024,6 +3090,17 @@ ipcMain.handle("pet-get-session-content", (_event, sessionId) => {
 ipcMain.handle("pet-session-content", (_event, payload) => {
 	if (petWindow && !petWindow.isDestroyed() && payload && typeof payload.sessionId === "string") {
 		petWindow.webContents.send("pet:session-content", payload);
+	}
+	return { ok: true };
+});
+ipcMain.handle("pet-ask-answer", (_event, payload) => {
+	const requestId = payload && typeof payload.requestId === "string" ? payload.requestId : null;
+	if (mainWindow && !mainWindow.isDestroyed() && requestId) {
+		mainWindow.webContents.send("pet:command", {
+			type: "ask-answer",
+			requestId,
+			text: typeof payload.answer === "string" ? payload.answer : null,
+		});
 	}
 	return { ok: true };
 });

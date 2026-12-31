@@ -15,12 +15,14 @@
  */
 
 import { t } from "@musepi/client-core";
+import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	BUILTIN_AORA_ART_ID,
 	BUILTIN_VECTOR_ART_ID,
 	type CompanionArtDescriptor,
 	companionCapsuleName,
 	type CompanionCapsuleStyle,
+	type CompanionInteraction,
 	type CompanionSessionCard,
 	type CompanionState,
 	type SpriteMood,
@@ -188,6 +190,14 @@ export function CompanionCapsule({
 	name,
 	mood = "rest",
 	state,
+	interaction,
+	hovering,
+	dragging,
+	sleeping,
+	frozen,
+	dictating,
+	disconnected,
+	hostSignals,
 	gloss,
 	finish,
 	accessory,
@@ -206,6 +216,14 @@ export function CompanionCapsule({
 	/** Session state (31-state axis), forwarded so multi-state SVG packages
 	 *  (`svgset`) pick the same working/waiting/failed face as the main pet. */
 	state?: CompanionState | null;
+	interaction?: CompanionInteraction | null;
+	hovering?: boolean;
+	dragging?: boolean;
+	sleeping?: boolean;
+	frozen?: boolean;
+	dictating?: boolean;
+	disconnected?: boolean;
+	hostSignals?: AgentSignals | null;
 	gloss?: boolean;
 	finish?: CompanionFinish;
 	accessory?: CompanionAccessory;
@@ -230,6 +248,14 @@ export function CompanionCapsule({
 					art={art}
 					mood={mood}
 					state={state}
+					interaction={interaction}
+					hovering={hovering}
+					dragging={dragging}
+					sleeping={sleeping}
+					frozen={frozen}
+					dictating={dictating}
+					disconnected={disconnected}
+					hostSignals={hostSignals}
 					tier="micro"
 					size={avatar}
 					scale={avatar / 100}
@@ -269,6 +295,14 @@ export interface CompanionCapsuleWindowProps {
 	/** Session state forwarded to the avatar so multi-state SVG packages switch
 	 *  faces inside the capsule as well. */
 	state?: CompanionState | null;
+	interaction?: CompanionInteraction | null;
+	hovering?: boolean;
+	dragging?: boolean;
+	sleeping?: boolean;
+	frozen?: boolean;
+	dictating?: boolean;
+	disconnected?: boolean;
+	hostSignals?: AgentSignals | null;
 	gloss?: boolean;
 	accessory?: CompanionAccessory;
 	body?: string;
@@ -298,6 +332,14 @@ export function CompanionCapsuleWindow({
 	onHide,
 	mood = "rest",
 	state,
+	interaction,
+	hovering,
+	dragging,
+	sleeping,
+	frozen,
+	dictating,
+	disconnected,
+	hostSignals,
 	gloss,
 	accessory,
 	body,
@@ -346,6 +388,14 @@ export function CompanionCapsuleWindow({
 					name={name}
 					mood={mood}
 					state={state}
+					interaction={interaction}
+					hovering={hovering}
+					dragging={dragging}
+					sleeping={sleeping}
+					frozen={frozen}
+					dictating={dictating}
+					disconnected={disconnected}
+					hostSignals={hostSignals}
 					gloss={gloss}
 					body={body}
 					bead={bead}
