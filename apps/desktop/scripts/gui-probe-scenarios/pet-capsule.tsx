@@ -163,8 +163,6 @@ function Host({ section, rpc }: { section: string; rpc: never }): React.ReactNod
 				onToggleTerminal={() => {}}
 				project={null}
 				onAddProject={() => {}}
-				sessions={[]}
-				onSelectSession={() => {}}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}
@@ -173,11 +171,7 @@ function Host({ section, rpc }: { section: string; rpc: never }): React.ReactNod
 			<div style={{ display: "flex", flex: 1, minHeight: 0 }}>
 				<div id="gui-settings-nav-slot" className="gui-settings-nav-slot" style={{ width: 248, height: "100%" }} />
 				<div style={{ display: "flex", flex: 1, minWidth: 0, flexDirection: "column", minHeight: 0 }}>
-					<SettingsView
-						rpc={rpc}
-						sessionId={null}
-						settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: section }}
-					/>
+					<SettingsView rpc={rpc} sessionId={null} settingsShell={{ onBack: () => {}, initialSection: section }} />
 				</div>
 			</div>
 		</div>

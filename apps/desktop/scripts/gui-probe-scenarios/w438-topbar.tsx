@@ -3,7 +3,6 @@ import { GuiSessionStore } from "@musepi/client-core/src/lib/session-store";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { InstanceButton } from "@musepi/client-ui-connection/src/client/InstanceButton";
 import { GuiHeader } from "@musepi/client-ui-layout/src/client/GuiHeader";
-import type { SessionTabRow } from "@musepi/client-ui-sidebar/src/client/SessionTabsStrip";
 /**
  * #W438 top-bar audit: session chrome only on the Sessions destination,
  * bot-lane switcher removed, command capsule beside the leading cluster,
@@ -48,37 +47,14 @@ const instance = (
 
 const store = new GuiSessionStore("session-w438", { entries: [], cursor: 0 }, "C:/Projects/MusePi Projects");
 
-const plainRow = (id: string, label: string): SessionTabRow => ({ id, label, working: false, unread: false });
-
-function botRow(id: string, label: string, tint: string, preset: string): SessionTabRow {
-	return {
-		id,
-		label,
-		working: false,
-		unread: false,
-		bot: {
-			tint,
-			face: <AgentAvatar size={16} preset={preset} seed={id} tint={tint} />,
-		},
-	};
-}
-
-const BOT_ROWS = [
-	botRow("s-whale", "鲸娘", "#4c8dff", "pet"),
-	botRow("s-poet", "砥柱", "#e0688a", "orbs"),
-	botRow("s-fox", "阿狐", "#57b56a", "aora"),
-];
-
 function stage({
 	destination,
-	tabs = [],
 	botLane = false,
 	sideCollapsed = false,
 	botIdentity,
 	pageCard = false,
 }: {
 	destination?: "sessions" | "board" | "settings" | "bot";
-	tabs?: SessionTabRow[];
 	botLane?: boolean;
 	sideCollapsed?: boolean;
 	botIdentity?: ReactNode;
@@ -149,22 +125,10 @@ function stage({
 					onToggleTerminal={() => {}}
 					project={null}
 					onAddProject={() => {}}
-					sessions={[{ id: "s-old", label: "早前的会话", timestamp: 1 }]}
-					onSelectSession={() => {}}
 					onRenameSession={() => {}}
 					sessionLabel={undefined}
 					onOpenCollab={() => {}}
 					onDeleteSession={async () => true}
-					tabs={tabs}
-					previewTabId={null}
-					onSelectTab={() => {}}
-					onKeepOpenTab={() => {}}
-					onCloseTab={() => {}}
-					onCloseOtherTabs={() => {}}
-					onArchiveTab={() => {}}
-					onExportSession={async () => true}
-					onOpenMiniChat={() => {}}
-					onReorderTabs={() => {}}
 					instanceControl={instance}
 				/>
 				<div
@@ -326,7 +290,6 @@ export default {
 			await mount(
 				stage({
 					destination: "sessions",
-					tabs: [plainRow("s-a", "重构模型选择器"), plainRow("s-b", "发布说明")],
 				}),
 				root,
 			);
@@ -346,7 +309,7 @@ export default {
 	"sessions header no tabs": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(stage({ destination: "sessions", tabs: [] }), root);
+			await mount(stage({ destination: "sessions" }), root);
 			await sleep(500);
 		},
 		measure: stageMetrics,
@@ -361,7 +324,7 @@ export default {
 	"bot header tabs": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(stage({ destination: "bot", botLane: true, tabs: BOT_ROWS }), root);
+			await mount(stage({ destination: "bot", botLane: true }), root);
 			await sleep(500);
 		},
 		measure: stageMetrics,
@@ -378,7 +341,7 @@ export default {
 	"bot header minimal": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(stage({ destination: "bot", botLane: true, tabs: [], botIdentity }), root);
+			await mount(stage({ destination: "bot", botLane: true, botIdentity }), root);
 			await sleep(500);
 		},
 		measure: stageMetrics,
@@ -396,7 +359,6 @@ export default {
 			await mount(
 				stage({
 					destination: "board",
-					tabs: [plainRow("s-a", "重构模型选择器")],
 					pageCard: true,
 				}),
 				root,
@@ -422,7 +384,7 @@ export default {
 	"settings destination": {
 		capture: "viewport",
 		async render(root: HTMLElement) {
-			await mount(stage({ destination: "settings", tabs: [] }), root);
+			await mount(stage({ destination: "settings" }), root);
 			await sleep(500);
 		},
 		measure: stageMetrics,
@@ -439,7 +401,6 @@ export default {
 				stage({
 					destination: "sessions",
 					sideCollapsed: true,
-					tabs: [plainRow("s-a", "重构模型选择器"), plainRow("s-b", "发布说明")],
 				}),
 				root,
 			);

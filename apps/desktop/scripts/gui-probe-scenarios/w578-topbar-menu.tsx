@@ -93,8 +93,6 @@ function Stage({ hosts }: { hosts: RemoteHost[] }): ReactNode {
 				onToggleTerminal={() => {}}
 				project={null}
 				onAddProject={() => {}}
-				sessions={[]}
-				onSelectSession={() => {}}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}

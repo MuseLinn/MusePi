@@ -129,7 +129,7 @@ async function mountAppearance(components: unknown[]): Promise<HTMLElement> {
 			<SettingsView
 				rpc={rpcWith(components) as never}
 				sessionId={null}
-				settingsShell={{ providerEvent: null, onBack: () => {}, initialSection: "appearance" }}
+				settingsShell={{ onBack: () => {}, initialSection: "appearance" }}
 			/>,
 		),
 	);

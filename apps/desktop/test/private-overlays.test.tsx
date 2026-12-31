@@ -61,7 +61,7 @@ describe("private desktop overlays", () => {
 		let dialogCloseCount = 0;
 		mount(
 			<>
-				<OnboardingOverlay rpc={null} providerEvent={null} />
+				<OnboardingOverlay rpc={null} />
 				<DialogFrame open onClose={() => dialogCloseCount++} label="Nested dialog">
 					<button type="button">Nested action</button>
 				</DialogFrame>

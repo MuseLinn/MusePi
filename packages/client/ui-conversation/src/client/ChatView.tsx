@@ -659,10 +659,6 @@ export function ChatView({
 	/** Open a forked session (session.forkAt result) — switches the UI to
 	 *  the new branch and refreshes the tree. */
 	onForkSession?(sessionId: string): Promise<void> | void;
-	/** @deprecated The session composer no longer seeds a model — a live
-	 *  session reads its own model and the agent info tab owns the switch.
-	 *  Kept on the prop surface for the app's handoff wiring. */
-	presetModelId?: string | null;
 	/** Welcome 预设(mode)chip(welcome 场景;modes 未传则不渲染,见 Composer)。 */
 	modes?: { id: string; label: string }[] | null;
 	agentPreset?: string | null;
@@ -672,8 +668,8 @@ export function ChatView({
 	/** M3.7a design 模式内联形态(§2.4):session.create + projectMetadata 管线。 */
 	onDesignSubmit?(metadata: Record<string, unknown>, message?: CreationMessage): Promise<boolean>;
 	/** The DEFAULT-role model (modelRoles.default): the welcome composer's
-	 *  resting preselect for NEW sessions. Separate from presetModelId so
-	 *  opening/switching sessions never changes what the welcome shows. */
+	 *  resting preselect for NEW sessions. Opening or switching sessions
+	 *  never changes what the welcome shows. */
 	defaultModelId?: string | null;
 	/** Daemon thinking default (boot snapshot) for the welcome composer. */
 	presetThinkingLevel?: ThinkingLevel | null | undefined;

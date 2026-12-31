@@ -113,8 +113,6 @@ const header = (connected: boolean, sideCollapsed = false): ReactNode => (
 		onToggleTerminal={() => {}}
 		project={null}
 		onAddProject={() => {}}
-		sessions={[]}
-		onSelectSession={() => {}}
 		onRenameSession={() => {}}
 		onOpenCollab={() => {}}
 		onDeleteSession={async () => true}
@@ -264,8 +262,6 @@ const scenarios = {
 						onToggleTerminal={() => {}}
 						project={null}
 						onAddProject={() => {}}
-						sessions={[]}
-						onSelectSession={() => {}}
 						onRenameSession={() => {}}
 						onOpenCollab={() => {}}
 						onDeleteSession={async () => true}
@@ -285,11 +281,7 @@ const scenarios = {
 						}
 					/>
 					<div id="gui-settings-nav-slot" style={{ width: 256 }} />
-					<SettingsView
-						rpc={settingsRpc}
-						sessionId={null}
-						settingsShell={{ providerEvent: null, onBack: () => {} }}
-					/>
+					<SettingsView rpc={settingsRpc} sessionId={null} settingsShell={{ onBack: () => {} }} />
 				</div>,
 				root,
 			);

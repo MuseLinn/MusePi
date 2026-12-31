@@ -1,8 +1,8 @@
 /**
  * 能力缝声明（索引：docs/capability-seams.md；形态同 panel 外壳）：
  * - 名称+ns：`settings-shell` 桌面 Cordis 插件、`settings.shell` 单槽位。
- * - 输入：宿主 rpc/session/cwd 与 settingsShell 通道（provider 事件流、
- *   返回、初始分区/行跳转 nonce、开会话、建会话、实例 pill 元素）。
+ * - 输入：宿主 rpc/session/cwd 与 settingsShell 通道（返回、初始分区/行跳转
+ *   nonce、开会话、建会话、实例 pill 元素）。
  * - 输出：设置壳本体 —— 导航列（槽位面板）、分区内容出口、窗口拖拽条；
  *   分区页面仍由各 settings.section 插件贡献，本包只拥有壳。
  * - 生命周期：随插件 fiber 与槽位挂载/卸载；访问过的分区在本壳实例

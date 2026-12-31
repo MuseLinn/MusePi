@@ -239,11 +239,6 @@ export function useProviderCatalog({
 }: {
 	rpc: RpcClient | null;
 	sessionId: string | null;
-	/**
-	 * @deprecated Login envelopes are consumed by useProviderLogin's own
-	 * subscription now; kept in the type so existing callers compile.
-	 */
-	providerEvent?: StreamEvent | null;
 }): ProviderCatalog {
 	const [providers, setProviders] = useState<ProviderInfo[] | null>(null);
 	const [apiProviders, setApiProviders] = useState<ApiProviderInfo[]>([]);
@@ -341,17 +336,4 @@ export function useProviderCatalog({
 		cancelLogin,
 		reload: loadProviders,
 	};
-}
-
-/** Subscribe to the daemon's provider auth envelopes, for a surface that is
- *  mounted on its own and receives no `providerEvent` prop from a parent. */
-export function useProviderEvents(rpc: RpcClient | null): StreamEvent | null {
-	const [event, setEvent] = useState<StreamEvent | null>(null);
-	useEffect(() => {
-		if (!rpc) return;
-		return rpc.addEventListener(next => {
-			if (next.kind.startsWith("provider-")) setEvent(next);
-		});
-	}, [rpc]);
-	return event;
 }

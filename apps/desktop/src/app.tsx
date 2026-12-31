@@ -4529,13 +4529,8 @@ function AppInner(): ReactNode {
 	) : null;
 	// Recent-sessions menu (visible while the sidebar is collapsed).
 	// Run the project dev server in the bottom terminal dock.
-	const [providerEvent, setProviderEvent] = useState<StreamEvent | null>(null);
-	/** Model chosen in the welcome composer — applied to the new session and
-	 *  reflected in the in-chat selector (preset). */
-	const [presetModelId, setPresetModelId] = useState<string | null>(null);
 	/** 预设(mode)选择(欢迎页 chip):welcome 创建会话时随 create RPC 传入。
-	 *  默认 Work(全量,= 未启用预设时的行为);与 presetModelId 同语义:
-	 *  一次选择应用到下一次新建,不随会话回写。 */
+	 *  默认 Work(全量,= 未启用预设时的行为);一次选择应用到下一次新建,不随会话回写。 */
 	const [welcomeModeId, setWelcomeModeId] = useState<string | null>(
 		() => localStorage.getItem("musepi-gui-default-mode") ?? "work",
 	);
@@ -4556,12 +4551,11 @@ function AppInner(): ReactNode {
 		name: string;
 	} | null>(null);
 	/** The DEFAULT-role model (modelRoles.default) — the welcome composer's
-	 *  resting preselect for new sessions. Kept SEPARATE from presetModelId:
-	 *  opening a session must not clobber the welcome default with that
-	 *  session's model (a pick in one session must not leak into the next
-	 *  new task). Updated by the boot settings snapshot and the
-	 *  musepi-gui-default-model-changed event (selector target button +
-	 *  settings DEFAULT row). */
+	 *  resting preselect for new sessions. Opening a session must not clobber
+	 *  the welcome default with that session's model (a pick in one session
+	 *  must not leak into the next new task). Updated by the boot settings
+	 *  snapshot and the musepi-gui-default-model-changed event (selector
+	 *  target button + settings DEFAULT row). */
 	const [defaultModelId, setDefaultModelId] = useState<string | null>(null);
 	/** Boot snapshot of the session thinking default (modelRoles.default suffix,
 	 *  else settings.defaultThinkingLevel incl. auto) — replaces the old
@@ -5505,7 +5499,6 @@ function AppInner(): ReactNode {
 					return;
 				}
 				if (event.kind.startsWith("provider-")) {
-					setProviderEvent(event);
 					return;
 				}
 				// Auto-generated session title landed (async after the first user
@@ -5850,13 +5843,11 @@ function AppInner(): ReactNode {
 						// feeds the thinking preselect (null → inherit → falls back
 						// to the configured defaultThinkingLevel; "off" → off).
 						if (role) {
-							setPresetModelId(role.model);
 							setDefaultModelId(role.model);
 							setPresetThinkingLevel(
 								role.level === null ? dfltLevel : role.level === "off" ? null : (role.level as ThinkingLevel),
 							);
 						} else {
-							setPresetModelId(res.modelRoles.default);
 							setDefaultModelId(res.modelRoles.default);
 						}
 					} else {
@@ -7455,15 +7446,6 @@ function AppInner(): ReactNode {
 					typeof (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd === "string"
 						? (initial as { header: { cwd: string } }).header.cwd
 						: "";
-				const header = (initial as { header?: { model?: string; title?: string } } | null)?.header;
-				const state = (
-					initial as {
-						state?: { model?: { id?: string; provider?: string } };
-					} | null
-				)?.state;
-				const sessionModel =
-					header?.model ?? (state?.model?.id ? `${state.model.provider}/${state.model.id}` : null);
-				if (sessionModel) setPresetModelId(sessionModel);
 				return new GuiSessionStore(
 					sessionId,
 					{
@@ -7619,12 +7601,6 @@ function AppInner(): ReactNode {
 				if (previous) retainedStoresRef.current.retain(previous);
 				storeRef.current = retainedHit;
 				setStore(retainedHit);
-				const retainedModel = retainedHit.getSnapshot().state?.model;
-				if (retainedModel?.id) {
-					setPresetModelId(
-						retainedModel.provider ? `${retainedModel.provider}/${retainedModel.id}` : retainedModel.id,
-					);
-				}
 				retainedHit.requestCatchupReplay();
 				return finishOpen(retainedHit);
 			}
@@ -8270,11 +8246,6 @@ function AppInner(): ReactNode {
 					// 侧,失败即语义报错走下方 fmtError 横幅。
 					...(opts?.projectMetadata ? { projectMetadata: opts.projectMetadata } : {}),
 				});
-				// Carry the welcome-composer model seed so the composer never
-				// flashes a stale model from a previous session while
-				// contextUsage (the authoritative live model) loads. No explicit
-				// model → the daemon resolves the DEFAULT role; seed with it.
-				setPresetModelId(opts?.modelId ?? defaultModelId);
 				// Welcome plan/goal: apply the mode right after creation so
 				// the new session opens in that mode (chip in the status row).
 				if (opts?.planMode === true) {
@@ -9071,7 +9042,6 @@ function AppInner(): ReactNode {
 					{},
 				);
 				provisionalStore.optimisticEcho(text, opts?.images, resolvedDisplayContext, null, requestIdentity);
-				setPresetModelId(opts?.modelId ?? defaultModelId);
 				storeRef.current = provisionalStore;
 				setStore(provisionalStore);
 				setSelectedId(pendingSessionId);
@@ -10358,8 +10328,8 @@ function AppInner(): ReactNode {
 		// DEFAULT-role model changed via the selector's "set as DEFAULT"
 		// target or the settings role tab: refresh the welcome preselect (a
 		// boot-time snapshot would otherwise keep showing the OLD default on
-		// the next new task). Deliberately NOT presetModelId — the in-chat
-		// selector shows each session's OWN model, never the global default.
+		// the next new task). The in-chat selector shows each session's OWN
+		// model, never the global default.
 		const onDefaultModelChanged = (e: Event): void => {
 			const ref = (e as CustomEvent<string>).detail;
 			if (ref) setDefaultModelId(ref);
@@ -12058,7 +12028,6 @@ function AppInner(): ReactNode {
 			: isPendingRemoteTarget
 				? pendingRemoteTargetRpc
 				: rpc;
-	const effectivePresetModelId = isPendingRemoteTarget ? null : presetModelId;
 	const effectiveDefaultModelId = isPendingRemoteTarget ? null : defaultModelId;
 	const effectivePresetThinkingLevel = isPendingRemoteTarget ? undefined : presetThinkingLevel;
 	const targetHostRow = activeRemoteProbeHostId
@@ -12227,7 +12196,6 @@ function AppInner(): ReactNode {
 									await refreshSessions(rpc);
 									await openSession(forkId);
 								},
-								presetModelId,
 								modes: welcomeModes,
 								agentPreset: welcomeModeId,
 								onModeChange: setWelcomeModeId,
@@ -13128,7 +13096,6 @@ function AppInner(): ReactNode {
 														await refreshSessions(rpc);
 														await openSession(forkId);
 													},
-													presetModelId: effectivePresetModelId,
 													modes: welcomeModes,
 													agentPreset: welcomeModeId,
 													onModeChange: id => setWelcomeModeId(id),
@@ -14145,7 +14112,6 @@ function AppInner(): ReactNode {
 											sessionId={store?.sessionId ?? null}
 											cwd={sessionMeta.get(store?.sessionId ?? "")?.cwd}
 											settingsShell={{
-												providerEvent,
 												onBack: () => closeSettings(true),
 												initialSection: settingsSection,
 												initialRow: settingsRow,
@@ -14410,7 +14376,7 @@ function AppInner(): ReactNode {
 				{/* Zero-video procedural comic-poof cold-start splash (plays once per version). */}
 				<SplashCurtain />
 				{/* First-launch primer (settings footer 引导 reopens it via event). */}
-				<OnboardingOverlay rpc={rpc} providerEvent={providerEvent} slotHost={SlotComponentHost} />
+				<OnboardingOverlay rpc={rpc} slotHost={SlotComponentHost} />
 				{/* Single-step non-blocking contextual spotlight cue (first-run hand-off & GettingStarted). */}
 				<OnboardingSpotlight />
 				{/* What's-new release notes (daemon changelog.startup; settings

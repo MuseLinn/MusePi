@@ -20,9 +20,8 @@ All exports live under `@musepi/pi-ai/utils/schema`:
 - `normalizeSchemaForMCP(value)` — MCP inputSchemas before they enter the
   custom-tool registry. `tool-bridge.ts` runs every MCP `inputSchema` through
   this dispatcher.
-- `sanitizeSchemaForOpenAIResponses(schema)` (alias
-  `normalizeSchemaForOpenAIResponses`) — rewrites `oneOf` → `anyOf` for the
-  Responses family.
+- `sanitizeSchemaForOpenAIResponses(schema)` — rewrites `oneOf` → `anyOf` for
+  the Responses family.
 - `sanitizeSchemaForStrictMode(schema)` and
   `enforceStrictSchema(schema)` / `tryEnforceStrictSchema(schema)` — the
   OpenAI strict-mode pipeline (sanitize → enforce). All three are exported
@@ -47,7 +46,7 @@ Removed in the unified-flow refactor:
 | Provider transport(s)                                              | Dispatcher                                  |
 | ------------------------------------------------------------------ | ------------------------------------------- |
 | `openai-completions`, `openai-responses`, `openai-codex-responses` | `adaptSchemaForStrict` (sanitize + enforce) |
-| `openai-responses` family (`oneOf` → `anyOf` only)                 | `normalizeSchemaForOpenAIResponses`         |
+| `openai-responses` family (`oneOf` → `anyOf` only)                 | `sanitizeSchemaForOpenAIResponses`          |
 | `google-generative-ai`, `google-vertex`, Gemini CLI                | `normalizeSchemaForGoogle`                  |
 | Cloud Code Assist Claude (Antigravity + GCA, `claude-*` model ids) | `normalizeSchemaForCCA`                     |
 | MCP `inputSchema` ingestion                                        | `normalizeSchemaForMCP`                     |

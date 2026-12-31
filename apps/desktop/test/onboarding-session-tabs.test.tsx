@@ -29,7 +29,7 @@ afterEach(() => {
 
 function mountOnboarding(step?: number): void {
 	act(() => {
-		root.render(<OnboardingOverlay rpc={null} providerEvent={null} />);
+		root.render(<OnboardingOverlay rpc={null} />);
 	});
 	if (step !== undefined) {
 		act(() => {

@@ -73,7 +73,6 @@ export function SettingsView({
 }: SlotComponentProps): ReactNode {
 	const rpc = rpcProp ?? null;
 	const sessionId = sessionIdProp ?? null;
-	const providerEvent = settingsShell?.providerEvent ?? null;
 	const onBack = settingsShell?.onBack ?? (() => {});
 	const initialSection = settingsShell?.initialSection;
 	const initialRow = settingsShell?.initialRow;
@@ -339,7 +338,7 @@ export function SettingsView({
 		submitLoginInput,
 		cancelLogin,
 		reload: loadProviders,
-	} = useProviderCatalog({ rpc, sessionId, providerEvent });
+	} = useProviderCatalog({ rpc, sessionId });
 	// Content-boundary feather (transcript parity): the section content
 	// scrolls inside the settings surface — the shared hook flips its
 	// data-top-scroll / data-bottom-scroll mask attrs. (The nav column owns

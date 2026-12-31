@@ -79,7 +79,6 @@ async function renderHeader() {
 	hosts.push(host);
 	const root = createRoot(host);
 	mounted.push(root);
-	const selected: string[] = [];
 	let newSessions = 0;
 	const rpc = {
 		request: () => Promise.resolve(null),
@@ -99,16 +98,13 @@ async function renderHeader() {
 				onToggleTerminal={() => {}}
 				project={null}
 				onAddProject={() => {}}
-				sessions={[{ id: "recent", label: "Recent session", timestamp: Date.now() }]}
-				onSelectSession={id => selected.push(id)}
 				onRenameSession={() => {}}
 				onOpenCollab={() => {}}
 				onDeleteSession={async () => true}
-				tabs={tabs}
 			/>,
 		);
 	});
-	return { host, selected, newSessions: () => newSessions };
+	return { host, newSessions: () => newSessions };
 }
 
 function menuLabels(host: HTMLElement): string[] {

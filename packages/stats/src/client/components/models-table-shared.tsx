@@ -13,7 +13,7 @@ import type { ChartTheme } from "./chart-shared";
 
 // Detail-table charts share the exact MusePi chart chrome as the timeline charts;
 // re-export rather than duplicate so the palette has a single source of truth.
-export { CHART_THEMES as TABLE_CHART_THEMES, MODEL_COLORS } from "./chart-shared";
+export { CHART_THEMES as TABLE_CHART_THEMES } from "./chart-shared";
 export type TableChartTheme = ChartTheme;
 
 /** Style defaults for one line in a non-stacked detail chart. */

@@ -1475,11 +1475,6 @@ export function sanitizeSchemaForOpenAIResponses(schema: JsonObject): JsonObject
 	return normalizeOpenAIResponsesSchemaNode(schema, new WeakMap()) as JsonObject;
 }
 
-/**
- * Alias for {@link sanitizeSchemaForOpenAIResponses} matching the
- * `normalizeSchemaFor*` dispatcher naming used elsewhere in this module.
- */
-export const normalizeSchemaForOpenAIResponses: (schema: JsonObject) => JsonObject = sanitizeSchemaForOpenAIResponses;
 const OPENAI_UNSUPPORTED_REGEX_LOOKAROUNDS = new Set(["=", "!", "<=", "<!"]);
 const OPENAI_RESPONSES_PATTERN_PROPERTIES_FALLBACK = ".*";
 
