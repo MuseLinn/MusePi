@@ -258,15 +258,19 @@ export function manageablePluginCount(
 	// 扣住条目在能力中心以「更多官方插件」区照样可见，计数随之计入（管理面，
 	// 不是主列表面）；设置库存面里它们本就在 official 里，不重复计。
 	const heldBack = variant === "list" ? heldBackPluginsFor(modules).length : 0;
-	const packageBases = packages.map(p => normalizePathForCompare(p.path));
+	const packageBases = packages
+		.map(p => (typeof p.path === "string" ? normalizePathForCompare(p.path) : ""))
+		.filter(Boolean);
 	const packaged = new Set(
-		modules
-			.filter(e => {
-				if (e.builtin) return false;
-				const target = normalizePathForCompare(e.path);
-				return packageBases.some(base => target.length > base.length && target.startsWith(`${base}/`));
-			})
-			.map(e => e.id),
+		packageBases.length === 0
+			? []
+			: modules
+					.filter(e => {
+						if (e.builtin || typeof e.path !== "string" || !e.path) return false;
+						const target = normalizePathForCompare(e.path);
+						return packageBases.some(base => target.length > base.length && target.startsWith(`${base}/`));
+					})
+					.map(e => e.id),
 	);
 	const standalone = modules.filter(e => !e.builtin && !packaged.has(e.id)).length;
 	return official.length + heldBack + packages.length + standalone;
