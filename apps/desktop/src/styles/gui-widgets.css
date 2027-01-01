@@ -4508,13 +4508,35 @@
 	top: 0;
 	right: 0;
 	bottom: 0;
-	left: -80px;
+	left: -120px;
 	pointer-events: none;
-	background: color-mix(in oklab, var(--bg-base, #0e0e11) 36%, transparent);
-	backdrop-filter: blur(8px);
-	-webkit-backdrop-filter: blur(8px);
-	mask-image: linear-gradient(to right, transparent, black 80px);
-	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
+	background: linear-gradient(
+		to right,
+		transparent 0%,
+		color-mix(in oklab, var(--bg-base, #0e0e11) 14%, transparent) 32%,
+		color-mix(in oklab, var(--bg-base, #0e0e11) 38%, transparent) 68%,
+		color-mix(in oklab, var(--bg-base, #0e0e11) 48%, transparent) 100%
+	);
+	backdrop-filter: blur(2px);
+	-webkit-backdrop-filter: blur(2px);
+	/* Eased multi-stop alpha curve grades both the dim and the child progressive
+	 * blur layer smoothly from 0 -> full across the 120px left apron. */
+	mask-image: linear-gradient(
+		to right,
+		transparent 0%,
+		rgb(0 0 0 / 0.08) 20%,
+		rgb(0 0 0 / 0.28) 46%,
+		rgb(0 0 0 / 0.68) 74%,
+		black 100%
+	);
+	-webkit-mask-image: linear-gradient(
+		to right,
+		transparent 0%,
+		rgb(0 0 0 / 0.08) 20%,
+		rgb(0 0 0 / 0.28) 46%,
+		rgb(0 0 0 / 0.68) 74%,
+		black 100%
+	);
 	opacity: 0;
 	/* It rides the SAME transform as the panel, so the strip arrives with the
 	 * cards instead of appearing where the panel will land. The opacity is here
@@ -4523,6 +4545,14 @@
 	transition:
 		transform var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1),
 		opacity var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gui-notification-sheet-scrim-blur {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
+	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3, 14px));
 }
 
 /* `data-entered` is the layer's own two-phase flag, set on the frame AFTER the
@@ -4719,7 +4749,76 @@
 	cursor: default;
 }
 
+.gui-notification-feed-shell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+}
+
+.gui-notification-feed-fade {
+	position: absolute;
+	inset-inline: 0;
+	z-index: 6;
+	height: 28px;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 150ms ease;
+}
+
+.gui-notification-feed-fade-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	backdrop-filter: blur(var(--gui-blur-progressive-3, 10px));
+	-webkit-backdrop-filter: blur(var(--gui-blur-progressive-3, 10px));
+}
+
+.gui-notification-feed-fade--top {
+	top: 0;
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.68) 32%,
+		rgb(0 0 0 / 0.28) 64%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.68) 32%,
+		rgb(0 0 0 / 0.28) 64%,
+		transparent 100%
+	);
+}
+
+.gui-notification-feed-fade--bottom {
+	bottom: 0;
+	-webkit-mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.68) 32%,
+		rgb(0 0 0 / 0.28) 64%,
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to top,
+		rgb(0 0 0 / 1) 0%,
+		rgb(0 0 0 / 0.68) 32%,
+		rgb(0 0 0 / 0.28) 64%,
+		transparent 100%
+	);
+}
+
+.gui-notification-feed[data-top-scroll="true"] ~ .gui-notification-feed-fade--top,
+.gui-notification-feed[data-bottom-scroll="true"] ~ .gui-notification-feed-fade--bottom {
+	opacity: 1;
+}
+
 .gui-notification-feed {
+	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
 	/* Declared, not inferred: the spec computes `overflow-x: auto` beside an
@@ -4732,23 +4831,8 @@
 	 * the clip edge and the lower edge is half cut — the "shaved shadow" the
 	 * cards were showing. Padding (not margin) so the scrollable area includes
 	 * it and the last card is still reachable. */
-	padding-bottom: 10px;
-	/* A scroll box that changes width while it is being animated is a bug the
-	 * user sees: folding a group open is a height animation, and a bar appearing
-	 * mid-fold narrowed the list for a frame — the cards jumped left, then back
-	 * when the bar went away. Both halves are needed:
-	 *
-	 *  - `stable` reserves the thumb's column whether or not the box overflows,
-	 *    so the bar appearing changes nothing about the content box;
-	 *  - the thumb is transparent at rest (the reveal rule below paints it), so
-	 *    the reserved column is never a visible empty strip.
-	 *
-	 * This is KiroCrew's rule (docs/decisions/2026-10-23-scrollbars-are-never-
-	 * always-visible.md): the column is always there, the thumb only while
-	 * scrolling. With `stable` the reservation is exact, so no pixel is guessed. */
+	padding-bottom: 14px;
 	scrollbar-gutter: stable;
-	/* The base sheet's thumb recipe is tuned for tall panes; here the bar is a
-	 * thin overlay inside the reserved column. */
 	--mp-scrollbar-width: 5px;
 }
 
@@ -4781,12 +4865,14 @@
 	list-style: none;
 }
 
+/* Left/right inset exceeds the card's tight pane shadow radius (8px) so
+ * card shadows are never hard-clipped along the scroller's left edge. */
 .gui-notification-groups {
-	padding: 4px;
+	padding: 6px 6px 8px 10px;
 }
 
 .gui-notification-group + .gui-notification-group {
-	margin-top: 6px;
+	margin-top: 10px;
 }
 
 .gui-notification-group-label {
@@ -4838,15 +4924,22 @@
 	display: grid;
 	flex: 1;
 	min-width: 0;
+	min-height: 64px;
 	grid-template-columns: 16px minmax(0, 1fr) auto;
 	align-items: start;
-	gap: 8px;
+	gap: 9px;
 	padding: 10px 12px;
 	border: 0;
 	border-radius: inherit;
 	--gui-liquid-glass-blur: var(--glass-blur-regular, 8px);
 	--gui-glass-saturate: 118%;
-	background: color-mix(in oklab, var(--glass-card-bg) 72%, transparent);
+	/* Tight shadow fits cleanly inside the feed's 10px left inset so edges
+	 * never get sheared at the overflow-x: clip boundary. */
+	--glass-pane-shadow: 0 2px 8px color-mix(in oklab, var(--bg-base, #000) 24%, transparent);
+	background: color-mix(in oklab, var(--glass-card-bg) 84%, transparent);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-border) 55%, transparent),
+		var(--glass-pane-shadow);
 	color: inherit;
 	font: inherit;
 	text-align: left;
@@ -4855,105 +4948,111 @@
 	 * clip: a long unbroken token in the title is wider than any track, and the
 	 * feed promotes the least overflow to a horizontal scrollbar. */
 	overflow: hidden;
-	transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+	transition:
+		background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1),
+		transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Subtle semantic edge accents so error/warning/success notices are scannable
  * at a glance without loud fills. */
 .gui-notification-row-open[data-kind="error"]:not([data-active="true"]) {
-	background: color-mix(in oklab, var(--color-danger) 7%, color-mix(in oklab, var(--glass-card-bg) 78%, transparent));
+	background: color-mix(in oklab, var(--color-danger) 7%, color-mix(in oklab, var(--glass-card-bg) 86%, transparent));
 	box-shadow:
-		inset 2.5px 0 0 color-mix(in oklab, var(--color-danger) 70%, transparent),
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-danger) 75%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-danger) 20%, var(--color-border)),
 		var(--glass-pane-shadow);
 }
 
 .gui-notification-row-open[data-kind="warning"]:not([data-active="true"]) {
-	background: color-mix(in oklab, var(--color-warning, var(--color-accent)) 6%, color-mix(in oklab, var(--glass-card-bg) 78%, transparent));
+	background: color-mix(
+		in oklab,
+		var(--color-warning, var(--color-accent)) 6%,
+		color-mix(in oklab, var(--glass-card-bg) 86%, transparent)
+	);
 	box-shadow:
-		inset 2.5px 0 0 color-mix(in oklab, var(--color-warning, var(--color-accent)) 70%, transparent),
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-warning, var(--color-accent)) 75%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-warning, var(--color-accent)) 20%, var(--color-border)),
 		var(--glass-pane-shadow);
 }
 
 .gui-notification-row-open[data-kind="success"]:not([data-active="true"]) {
 	box-shadow:
-		inset 2.5px 0 0 color-mix(in oklab, var(--color-success, #30a46c) 65%, transparent),
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-success, #30a46c) 70%, transparent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-border) 55%, transparent),
 		var(--glass-pane-shadow);
 }
 
+/* Selected state keeps high-opacity frosted card backing so text stays 100%
+ * legible even directly over bright wallpaper illustrations. */
 .gui-notification-row-open[data-active="true"] {
-	background: color-mix(in oklab, var(--color-accent) 14%, transparent);
-	/* The ring COMPOSES with the shared pane glow instead of replacing it:
-	 * the reference centre's selected card is a tint step over the same
-	 * `0 0 18px` shadow every other card wears (its `.glass-shadow` never
-	 * comes off for selection). Replacing the whole shadow here dropped
-	 * the glow on exactly the selected row. */
+	background: color-mix(
+		in oklab,
+		var(--color-accent) 14%,
+		color-mix(in oklab, var(--glass-card-bg) 94%, var(--bg-base, #121216))
+	);
 	box-shadow:
-		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 30%, transparent),
+		inset 3px 0 0 var(--color-accent),
+		inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 52%, transparent),
 		var(--glass-pane-shadow);
 }
 
-/* Feed rows keep the shared pane glow (`0 0 18px`, the reference centre's
- * `.glass-shadow` verbatim) — verified against the reference: its cards
- * carry the same glow at the same 12px sheet inset (parent `px-3`), and
- * the selected state is a tint step over it, never a shadow removal. The
- * glow's falloff past the inset is the token's designed soft edge, not a
- * clipped defect. What the reference does reserve is list inset on the
- * PAGE surface (`px-4`): the page variant below matches it, where our
- * inset was only the groups' 4px. */
-.gui-notification-feed[data-variant="page"] .gui-notification-groups {
-	padding: 4px 16px;
+.gui-notification-row-open[data-active="true"] .gui-notification-title {
+	color: var(--color-text);
+	font-weight: 600;
 }
 
-/* Hover and press.
- *
- * A row used to change only for selection and focus, so pointing at a note gave
- * no feedback at all — on a surface where the whole row is a button, that reads
- * as "this is not clickable". The tint is a wash on the glass, never an opacity
- * change: opacity below 1 would make the row a backdrop root and void the pane's
- * own blur.
- *
- * The press compresses the row by a hair (`scale`) rather than moving it, so the
- * card's box and its neighbours do not shift; `transition` covers the release,
- * which is the half a reader actually sees. */
+.gui-notification-row-open[data-active="true"] .gui-notification-message {
+	color: color-mix(in oklab, var(--color-text) 82%, var(--color-text-muted));
+}
+
+.gui-notification-feed[data-variant="page"] .gui-notification-groups {
+	padding: 6px 16px 10px;
+}
+
+/* Hover keeps the frosted card surface intact while brightening subtly and
+ * giving a crisp inset highlight + micro-lift. */
 .gui-notification-row-open:hover:not([data-active="true"]) {
-	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	background: color-mix(
+		in oklab,
+		var(--color-text) 6%,
+		color-mix(in oklab, var(--glass-card-bg) 90%, var(--bg-base, #121216))
+	);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in oklab, var(--color-text) 18%, transparent),
+		var(--glass-pane-shadow);
 }
 
 .gui-notification-row-open:active {
-	transform: scale(0.994);
-	transition-duration: 60ms;
+	transform: scale(0.992);
+	transition-duration: 70ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.gui-notification-row-open:active {
+	.gui-notification-row-open:active,
+	.gui-notification-item:hover > .gui-notification-card {
 		transform: none;
 	}
 }
 
-.gui-motion-off .gui-notification-row-open:active {
+.gui-motion-off .gui-notification-row-open:active,
+.gui-motion-off .gui-notification-item:hover > .gui-notification-card {
 	transform: none;
 }
 
-/* The card lifts on hover so the whole pane reads as one target, not just the
- * text column inside it. A translate (not a scale) keeps the type crisp at the
- * edges. */
+/* The card lifts subtly on hover so the whole pane reads as one interactive
+ * target without shifting sibling geometry. */
 .gui-notification-card {
 	transition:
+		transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
 		background-color 140ms ease,
 		box-shadow 140ms ease;
 }
 
-/* The lift is an INSET ring, not an outward shadow.
- *
- * The list is a scroll container (`overflow-y: auto` computes `overflow-x: auto`
- * too), so an outward shadow on a card was painted inside a clipping box: its
- * lower half was cut off at the card's own edge and the blur that survived read
- * as a smudge rather than a lift. Growing an inset ring cannot be clipped,
- * cannot change layout, and says the same thing: this card is under the
- * pointer. KiroCrew reaches for the same shape — its glass panes carry a
- * `0 0 18px` rest shadow and an inset accent/hairline when raised. */
+/* The lift is an INSET ring (cannot be clipped by overflow-x: clip). */
 .gui-notification-item:hover > .gui-notification-card {
-	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 14%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-text) 18%, transparent);
+	transform: translateY(-1px);
 }
 
 .gui-notification-row-open:focus-visible {
@@ -4989,7 +5088,8 @@
 	color: var(--color-text-faint);
 	cursor: pointer;
 	opacity: 0;
-	transition: opacity 120ms ease;
+	transform: scale(0.9);
+	transition: opacity 140ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms ease, background-color 120ms ease;
 	/* An absolutely positioned box with visible overflow leaks its content's
 	 * scroll extent into every ancestor, and the sheet's list promotes that to a
 	 * horizontal scrollbar. Measured: the svg sprite inside this 20px button
@@ -5001,6 +5101,7 @@
 .gui-notification-item:hover .gui-notification-row-dismiss,
 .gui-notification-row-dismiss:focus-visible {
 	opacity: 1;
+	transform: scale(1);
 }
 
 .gui-notification-row-dismiss:hover {
@@ -5094,23 +5195,25 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-	margin: 6px 2px 0;
+	margin: 5px 4px 2px;
 }
 
 /* A collapsed stack's deepest shell peeks 12px below its card, so an action
- * row under a collapsed head starts below the peek plus the usual 6px gap —
- * without this the shell's bottom edge printed across the pill's top. Keyed
- * on the face's collapsed marker, not `data-stack`: an expanded stack's
- * rows carry `data-stack` too but mount no shells, and must keep the 6px. */
+ * row under a collapsed head starts below the peek plus the usual gap. */
 .gui-notification-item:has(> .gui-notification-card > .gui-notification-row-open[data-collapsed-stack="true"])
 	> .gui-notification-row-actions {
-	margin-top: 18px;
+	margin-top: 17px;
 }
 
 .gui-notification-row-action {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
+	gap: 5px;
+	height: 24px;
+	padding: 0 9px;
+	border: 1px solid color-mix(in oklab, var(--color-border) 62%, transparent);
+	background: color-mix(in oklab, var(--glass-card-bg) 82%, transparent);
+	color: var(--color-text-muted);
 	text-decoration: none;
 }
 
@@ -5286,21 +5389,21 @@
 /* The open group's own header: who sent it, then the two controls the group
  * owns. It sits above the head card rather than below the last note, which is
  * where macOS names the app a stack came from. */
+/* Locked exact 28px height so toggling collapsed count <-> expanded actions
+ * produces 0.0px vertical height jump on the header or cards below. */
 .gui-notification-stack-head {
 	position: relative;
 	z-index: 3;
 	display: flex;
 	align-items: center;
 	gap: 6px;
+	height: 28px;
+	min-height: 28px;
+	box-sizing: border-box;
 	margin: 0 2px 6px;
-	padding: 2px 6px;
+	padding: 0 8px;
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--bg-base, #121216) 44%, transparent);
-	/* Opacity only. A translate here moved the text while the card underneath
-	 * jumped by the row's height in the same frame, and two motions on one line
-	 * read as the text twitching — the row is what moves, so the label must not.
-	 * It also keeps the line on whole pixels, which is what stops a 4px slide
-	 * from re-rasterising CJK glyphs twice on the way in. */
 	animation: gui-notification-stack-head-in 160ms ease both;
 }
 
@@ -5314,8 +5417,9 @@
 	flex: 1;
 	min-width: 0;
 	color: var(--color-text);
-	font-size: var(--ui-font-size-sm);
+	font-size: 12px;
 	font-weight: 600;
+	line-height: 1;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -5323,14 +5427,20 @@
 
 .gui-notification-stack-action {
 	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 20px;
+	box-sizing: border-box;
 	border: 1px solid transparent;
-	padding: 2px 8px;
+	padding: 0 8px;
 	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--color-text-muted);
 	font: inherit;
-	font-size: var(--ui-font-size-xs);
+	font-size: 11px;
 	font-weight: 500;
+	line-height: 1;
 	white-space: nowrap;
 	cursor: pointer;
 	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
@@ -5359,14 +5469,16 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 16px;
-	height: 16px;
-	padding: 0 5px;
+	min-width: 20px;
+	height: 20px;
+	box-sizing: border-box;
+	padding: 0 6px;
 	border-radius: var(--radius-full);
 	background: color-mix(in oklab, var(--color-text) 9%, transparent);
 	color: var(--color-text-muted);
-	font-size: 10px;
+	font-size: 10.5px;
 	font-weight: 600;
+	line-height: 1;
 	font-variant-numeric: tabular-nums;
 }
 
@@ -6175,21 +6287,22 @@
 
 .gui-notification-title {
 	color: var(--color-text);
-	font-size: var(--note-title-size);
-	font-weight: var(--note-title-weight);
-	line-height: var(--note-title-line);
+	font-size: var(--note-title-size, 13px);
+	font-weight: var(--note-title-weight, 600);
+	line-height: var(--note-title-line, 1.35);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
-/* One line of body under the heading, so a long error still reads as a row
- * rather than pushing every sibling off screen; the detail carries the rest. */
 .gui-notification-message {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
 	color: var(--color-text-muted);
-	font-size: var(--note-body-size);
-	line-height: var(--note-body-line);
+	font-size: var(--note-body-size, 12px);
+	line-height: var(--note-body-line, 1.45);
 }
 
 .gui-notification-time {

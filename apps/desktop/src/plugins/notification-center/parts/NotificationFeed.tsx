@@ -136,6 +136,24 @@ function stackLabelOf(entry: NotificationHistoryEntry): string {
 	return kindLabelOf(entry);
 }
 
+/** Resolve a scannable card title: when the note only carries the generic
+ *  placeholder ("通知" / "Notification") but has a named source (retry,
+ *  compaction, plugin, scheduled task), promote that source label instead. */
+function cardTitleOf(entry: NotificationHistoryEntry, rawTitle: string): string {
+	const trimmed = rawTitle.trim();
+	const genericUntitled = t("shell.notificationUntitled");
+	const isGeneric =
+		!trimmed ||
+		trimmed === UNTITLED_NOTE_TITLE ||
+		trimmed === genericUntitled ||
+		trimmed === "Notification" ||
+		trimmed === "通知";
+	if (!isGeneric) return trimmed;
+	const sourceLabel = stackLabelOf(entry);
+	if (sourceLabel && sourceLabel !== kindLabelOf(entry)) return sourceLabel;
+	return genericUntitled;
+}
+
 /**
  * Flatten one day into rows, collapsing notes that share a grouping identity.
  *
@@ -1004,253 +1022,262 @@ export function NotificationFeed({
 	}
 
 	return (
-		// The list scrolls; its thumb stays hidden until it is actually scrolled.
-		// See `lib/scroll-reveal` for why the column is reserved even then.
-		<div
-			className="gui-notification-feed gui-fade-scroll"
-			data-variant={variant}
-			data-top-scroll="false"
-			data-bottom-scroll="false"
-			onKeyDown={onFeedKeyDown}
-			ref={node => {
-				feedRef.current = node;
-				// Returning the reveal helper's teardown keeps its scroll
-				// listener scoped to this mount (React 19 ref cleanup).
-				return revealScrollbarOnScroll(node);
-			}}
-		>
-			{silencedDisclosure}
-			<ul ref={listRef} className="gui-notification-groups">
-				{groupedRows.map(({ group, rows }) => (
-					<li key={group} className="gui-notification-group">
-						<div className="gui-notification-group-head">
-							<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
-							<DayClearButton group={group} onClearDay={() => clearDay(group)} />
-						</div>
-						<ul
-							ref={node => {
-								if (node) listRefs.set(group, node);
-								else listRefs.delete(group);
-							}}
-							className="gui-notification-group-rows"
-						>
-							{rows.map(row => {
-								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackHiddenCount } = row;
-								const unread = !entry.read;
-								const active = entry.id === selectedId;
-								const copy = noteCopy(entry);
-								const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
-								// Inline actions the producer attached (in-app routes
-								// only, validated at render) plus the conversation jump.
-								const urlActions = (entry.actions ?? []).flatMap(action => {
-									const safeUrl = action.url ? safeInternalUrl(action.url) : null;
-									return safeUrl ? [{ ...action, safeUrl }] : [];
-								});
-								const approval = onDecideApproval ? approvalRequestOf(entry) : null;
-								const hasRowActions =
-									!!approval || urlActions.length > 0 || (!!entry.sessionId && !!onOpenSession);
-								return (
-									<li
-										key={entry.id}
-										// Every row is a FLIP subject, stack member or not: a
-										// plain note below a folding group travels just as far
-										// as a member does, and without a key it teleported.
-										data-flip-key={entry.id}
-										data-stack-key={stackKey ?? undefined}
-										data-folding={foldingKey !== null && foldingKey === stackKey ? "true" : undefined}
-										className="gui-notification-item"
-										data-stack={collapsedStack ? "true" : undefined}
-										data-member={isChild ? "true" : undefined}
-									>
-										{/* The open group's own header sits ABOVE its newest
-										 *  card, the way macOS names the app a stack came from.
-										 *  The head card stays the same element underneath, so
-										 *  expanding never swaps out the card being read. */}
-										{stackKey && stackCount > 1 && stackIds && (
-											<StackHeader
-												entry={entry}
-												stackKey={stackKey}
-												stackIds={stackIds}
-												stackCount={stackCount}
-												expandedNow={stackExpanded}
-												onCollapse={collapse}
-												onClear={clearStack}
-											/>
-										)}
-										{/* The card is its own box so the dismiss control and the
-										 *  deck edges anchor to the CARD. Anchoring them to the
-										 *  item put the dismiss button over an open stack's
-										 *  header, because the header is also a child of it. */}
-										<div className="gui-notification-card" data-stack={collapsedStack ? "true" : undefined}>
-											{/* The collapsed deck's shells: two blank glass cards
-											 *  scaled behind the head — the SAME geometry as the
-											 *  live deck under the bell (6/12px peeks, .97/.94),
-											 *  so a note folds the same way live and in history.
-											 *  They are the card's own shells pinned to its box,
-											 *  never stripes below it. */}
-											{collapsedStack && (
-												<>
-													<span
-														className="gui-notification-stack-shell gui-liquid-glass"
-														data-depth="1"
-														aria-hidden="true"
-													/>
-													<span
-														className="gui-notification-stack-shell gui-liquid-glass"
-														data-depth="2"
-														aria-hidden="true"
-													/>
-												</>
-											)}
-											<button
-												type="button"
-												className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
-												data-kind={entry.severity}
-												data-origin={entry.origin}
-												data-active={active ? "true" : undefined}
-												data-child={isChild ? "true" : undefined}
-												data-collapsed-stack={collapsedStack ? "true" : undefined}
-												aria-current={active ? "true" : undefined}
-												aria-expanded={stackCount > 1 ? !!stackKey && stackExpanded : undefined}
-												aria-label={
-													collapsedStack && stackKey
-														? t("shell.notificationExpandStack", {
-																count: stackCount,
-																group: stackLabelOf(entry),
-															})
-														: undefined
-												}
-												onClick={() => {
-													// A collapsed stack's head opens the stack; any other
-													// row opens the note.
-													if (collapsedStack && stackKey) {
-														expand(stackKey);
-														return;
-													}
-													onSelect(entry);
-												}}
-											>
-												{/* The shared face — the same component a live card under
-												 *  the bell renders. `unread`/`count` move here so the two
-												 *  surfaces cannot disagree about what a note looks like. */}
-												<NotificationFace
-													origin={entry.origin}
-													kind={entry.severity}
-													// The copy in the reader's language when the producer sent an
-													// id this build knows; its own text otherwise.
-													title={
-														copy.title === UNTITLED_NOTE_TITLE
-															? t("shell.notificationUntitled")
-															: copy.title
-													}
-													message={notificationPreview(copy.message)}
-													time={notificationRelativeTime(entry.createdAt, now, locale)}
-													unread={unread}
-													trailing={
-														entry.replaced ? (
-															<span className="gui-notification-edited">
-																{t("shell.notificationEdited")}
-															</span>
-														) : undefined
-													}
-													senderLabel={memberLabel?.(entry) ?? entry.meta?.memberLabel}
-													senderColor={memberColor?.(entry)}
-													avatar={memberAvatar?.(entry)}
+		// The shell hosts top/bottom progressive-blur fade bands outside the scroller
+		// so cards dissolve smoothly into the header and footer without clipping.
+		<div className="gui-notification-feed-shell" data-variant={variant}>
+			<div
+				className="gui-notification-feed gui-fade-scroll"
+				data-variant={variant}
+				data-top-scroll="false"
+				data-bottom-scroll="false"
+				onKeyDown={onFeedKeyDown}
+				ref={node => {
+					feedRef.current = node;
+					// Returning the reveal helper's teardown keeps its scroll
+					// listener scoped to this mount (React 19 ref cleanup).
+					return revealScrollbarOnScroll(node);
+				}}
+			>
+				{silencedDisclosure}
+				<ul ref={listRef} className="gui-notification-groups">
+					{groupedRows.map(({ group, rows }) => (
+						<li key={group} className="gui-notification-group">
+							<div className="gui-notification-group-head">
+								<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
+								<DayClearButton group={group} onClearDay={() => clearDay(group)} />
+							</div>
+							<ul
+								ref={node => {
+									if (node) listRefs.set(group, node);
+									else listRefs.delete(group);
+								}}
+								className="gui-notification-group-rows"
+							>
+								{rows.map(row => {
+									const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackHiddenCount } =
+										row;
+									const unread = !entry.read;
+									const active = entry.id === selectedId;
+									const copy = noteCopy(entry);
+									const collapsedStack = !!stackKey && stackCount > 1 && !stackExpanded;
+									// Inline actions the producer attached (in-app routes
+									// only, validated at render) plus the conversation jump.
+									const urlActions = (entry.actions ?? []).flatMap(action => {
+										const safeUrl = action.url ? safeInternalUrl(action.url) : null;
+										return safeUrl ? [{ ...action, safeUrl }] : [];
+									});
+									const approval = onDecideApproval ? approvalRequestOf(entry) : null;
+									const hasRowActions =
+										!!approval || urlActions.length > 0 || (!!entry.sessionId && !!onOpenSession);
+									return (
+										<li
+											key={entry.id}
+											// Every row is a FLIP subject, stack member or not: a
+											// plain note below a folding group travels just as far
+											// as a member does, and without a key it teleported.
+											data-flip-key={entry.id}
+											data-stack-key={stackKey ?? undefined}
+											data-folding={foldingKey !== null && foldingKey === stackKey ? "true" : undefined}
+											className="gui-notification-item"
+											data-stack={collapsedStack ? "true" : undefined}
+											data-member={isChild ? "true" : undefined}
+										>
+											{/* The open group's own header sits ABOVE its newest
+											 *  card, the way macOS names the app a stack came from.
+											 *  The head card stays the same element underneath, so
+											 *  expanding never swaps out the card being read. */}
+											{stackKey && stackCount > 1 && stackIds && (
+												<StackHeader
+													entry={entry}
+													stackKey={stackKey}
+													stackIds={stackIds}
+													stackCount={stackCount}
+													expandedNow={stackExpanded}
+													onCollapse={collapse}
+													onClear={clearStack}
 												/>
-											</button>
-											<button
-												type="button"
-												className="gui-notification-row-dismiss"
-												onClick={event =>
-													void dismissWithExit(
-														entry,
-														event.currentTarget,
-														collapsedStack && stackIds ? stackIds : undefined,
-													)
-												}
-												aria-label={
-													collapsedStack && stackIds
-														? t("shell.notificationDeleteStack")
-														: t("shell.notificationDelete")
-												}
-												title={
-													collapsedStack && stackIds
-														? t("shell.notificationDeleteStack")
-														: t("shell.notificationDelete")
-												}
+											)}
+											{/* The card is its own box so the dismiss control and the
+											 *  deck edges anchor to the CARD. Anchoring them to the
+											 *  item put the dismiss button over an open stack's
+											 *  header, because the header is also a child of it. */}
+											<div
+												className="gui-notification-card"
+												data-stack={collapsedStack ? "true" : undefined}
 											>
-												<Icon name="close" className="h-3 w-3" />
-											</button>
-										</div>
-										{hasRowActions && (
-											<div className="gui-notification-row-actions">
-												{approval && (
+												{/* The collapsed deck's shells: two blank glass cards
+												 *  scaled behind the head — the SAME geometry as the
+												 *  live deck under the bell (6/12px peeks, .97/.94),
+												 *  so a note folds the same way live and in history.
+												 *  They are the card's own shells pinned to its box,
+												 *  never stripes below it. */}
+												{collapsedStack && (
 													<>
-														<button
-															type="button"
-															className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn"
-															disabled={approvalBusy.has(entry.id)}
-															onClick={() => decideApproval(entry, true)}
-														>
-															{t("shell.approveTool")}
-														</button>
-														<button
-															type="button"
-															className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn gui-notification-approval-deny"
-															disabled={approvalBusy.has(entry.id)}
-															onClick={() => decideApproval(entry, false)}
-														>
-															{t("shell.denyTool")}
-														</button>
+														<span
+															className="gui-notification-stack-shell gui-liquid-glass"
+															data-depth="1"
+															aria-hidden="true"
+														/>
+														<span
+															className="gui-notification-stack-shell gui-liquid-glass"
+															data-depth="2"
+															aria-hidden="true"
+														/>
 													</>
 												)}
-												{entry.sessionId && onOpenSession && (
-													<button
-														type="button"
-														className="gui-notification-stack-action gui-notification-row-action"
-														onClick={() => onOpenSession(entry.sessionId!)}
-													>
-														<Icon name="chat-3" className="h-3 w-3" />
-														{t("shell.notificationGoToChat")}
-													</button>
-												)}
-												{urlActions.map(action => (
-													<a
-														key={action.id}
-														className="gui-notification-stack-action gui-notification-row-action"
-														href={action.safeUrl}
-													>
-														{action.label}
-													</a>
-												))}
-												{approvalErrors[entry.id] && (
-													<span className="gui-notification-approval-error" role="alert">
-														{approvalErrors[entry.id]}
-													</span>
-												)}
+												<button
+													type="button"
+													className={`gui-notification-row-open gui-notification-face gui-liquid-glass${unread ? " gui-notification-row-open--unread" : ""}`}
+													data-kind={entry.severity}
+													data-origin={entry.origin}
+													data-active={active ? "true" : undefined}
+													data-child={isChild ? "true" : undefined}
+													data-collapsed-stack={collapsedStack ? "true" : undefined}
+													aria-current={active ? "true" : undefined}
+													aria-expanded={stackCount > 1 ? !!stackKey && stackExpanded : undefined}
+													aria-label={
+														collapsedStack && stackKey
+															? t("shell.notificationExpandStack", {
+																	count: stackCount,
+																	group: stackLabelOf(entry),
+																})
+															: undefined
+													}
+													onClick={() => {
+														// A collapsed stack's head opens the stack; any other
+														// row opens the note.
+														if (collapsedStack && stackKey) {
+															expand(stackKey);
+															return;
+														}
+														onSelect(entry);
+													}}
+												>
+													{/* The shared face — the same component a live card under
+													 *  the bell renders. `unread`/`count` move here so the two
+													 *  surfaces cannot disagree about what a note looks like. */}
+													<NotificationFace
+														origin={entry.origin}
+														kind={entry.severity}
+														// The copy in the reader's language when the producer sent an
+														// id this build knows; promote a semantic title over generic "通知".
+														title={cardTitleOf(entry, copy.title)}
+														message={notificationPreview(copy.message)}
+														time={notificationRelativeTime(entry.createdAt, now, locale)}
+														unread={unread}
+														trailing={
+															entry.replaced ? (
+																<span className="gui-notification-edited">
+																	{t("shell.notificationEdited")}
+																</span>
+															) : undefined
+														}
+														senderLabel={memberLabel?.(entry) ?? entry.meta?.memberLabel}
+														senderColor={memberColor?.(entry)}
+														avatar={memberAvatar?.(entry)}
+													/>
+												</button>
+												<button
+													type="button"
+													className="gui-notification-row-dismiss"
+													onClick={event =>
+														void dismissWithExit(
+															entry,
+															event.currentTarget,
+															collapsedStack && stackIds ? stackIds : undefined,
+														)
+													}
+													aria-label={
+														collapsedStack && stackIds
+															? t("shell.notificationDeleteStack")
+															: t("shell.notificationDelete")
+													}
+													title={
+														collapsedStack && stackIds
+															? t("shell.notificationDeleteStack")
+															: t("shell.notificationDelete")
+													}
+												>
+													<Icon name="close" className="h-3 w-3" />
+												</button>
 											</div>
-										)}
-										{stackKey && stackHiddenCount && stackHiddenCount > 0 && (
-											<button
-												type="button"
-												className="gui-notification-stack-more"
-												onClick={() =>
-													setStackLimits(previous => ({
-														...previous,
-														[stackKey]: (previous[stackKey] ?? STACK_INITIAL_VISIBLE) + STACK_PAGE_STEP,
-													}))
-												}
-											>
-												{t("shell.notificationShowMoreStack", { count: stackHiddenCount })}
-											</button>
-										)}
-									</li>
-								);
-							})}
-						</ul>
-					</li>
-				))}
-			</ul>
+											{hasRowActions && (
+												<div className="gui-notification-row-actions">
+													{approval && (
+														<>
+															<button
+																type="button"
+																className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn"
+																disabled={approvalBusy.has(entry.id)}
+																onClick={() => decideApproval(entry, true)}
+															>
+																{t("shell.approveTool")}
+															</button>
+															<button
+																type="button"
+																className="gui-notification-stack-action gui-notification-row-action gui-notification-approval-btn gui-notification-approval-deny"
+																disabled={approvalBusy.has(entry.id)}
+																onClick={() => decideApproval(entry, false)}
+															>
+																{t("shell.denyTool")}
+															</button>
+														</>
+													)}
+													{entry.sessionId && onOpenSession && (
+														<button
+															type="button"
+															className="gui-notification-stack-action gui-notification-row-action"
+															onClick={() => onOpenSession(entry.sessionId!)}
+														>
+															<Icon name="chat-3" className="h-3 w-3" />
+															{t("shell.notificationGoToChat")}
+														</button>
+													)}
+													{urlActions.map(action => (
+														<a
+															key={action.id}
+															className="gui-notification-stack-action gui-notification-row-action"
+															href={action.safeUrl}
+														>
+															{action.label}
+														</a>
+													))}
+													{approvalErrors[entry.id] && (
+														<span className="gui-notification-approval-error" role="alert">
+															{approvalErrors[entry.id]}
+														</span>
+													)}
+												</div>
+											)}
+											{stackKey && stackHiddenCount && stackHiddenCount > 0 && (
+												<button
+													type="button"
+													className="gui-notification-stack-more"
+													onClick={() =>
+														setStackLimits(previous => ({
+															...previous,
+															[stackKey]:
+																(previous[stackKey] ?? STACK_INITIAL_VISIBLE) + STACK_PAGE_STEP,
+														}))
+													}
+												>
+													{t("shell.notificationShowMoreStack", { count: stackHiddenCount })}
+												</button>
+											)}
+										</li>
+									);
+								})}
+							</ul>
+						</li>
+					))}
+				</ul>
+			</div>
+			<div className="gui-notification-feed-fade gui-notification-feed-fade--top" aria-hidden="true">
+				<div className="gui-notification-feed-fade-layer" />
+			</div>
+			<div className="gui-notification-feed-fade gui-notification-feed-fade--bottom" aria-hidden="true">
+				<div className="gui-notification-feed-fade-layer" />
+			</div>
 		</div>
 	);
 }

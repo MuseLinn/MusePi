@@ -164,7 +164,9 @@ export function NotificationSheet({
 				className="gui-notification-sheet-scrim"
 				aria-hidden="true"
 				style={{ "--gui-sheet-ms": `${open ? ENTER_MS : EXIT_MS}ms` } as CSSProperties}
-			/>
+			>
+				<div className="gui-notification-sheet-scrim-blur" />
+			</div>
 			<div
 				ref={panelRef}
 				className="gui-notification-sheet"
