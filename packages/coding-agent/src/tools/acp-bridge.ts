@@ -123,3 +123,22 @@ export async function routeWriteThroughBridge(
 	}
 	return { text: actualText, driftedFromRequest: actualText !== content };
 }
+
+/**
+ * Try to route a file read through the ACP client bridge (`fs/read_text_file`)
+ * so edit tools observe unsaved editor buffers rather than stale disk files.
+ * Returns `undefined` when the bridge is unavailable or the path belongs to
+ * MusePi-internal storage.
+ */
+export async function routeReadThroughBridge(
+	session: ToolSession,
+	requestedPath: string,
+	absolutePath: string,
+	signal?: AbortSignal,
+): Promise<string | undefined> {
+	if (!shouldRouteWriteThroughBridge(session, requestedPath, absolutePath)) return undefined;
+	const bridge = session.getClientBridge?.();
+	if (!bridge?.capabilities.readTextFile || !bridge.readTextFile) return undefined;
+	signal?.throwIfAborted();
+	return await bridge.readTextFile({ path: absolutePath });
+}

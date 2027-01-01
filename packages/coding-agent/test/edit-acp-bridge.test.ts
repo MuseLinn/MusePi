@@ -426,6 +426,39 @@ describe("executeReplace ACP fs routing", () => {
 		expect(bridgeSpy).not.toHaveBeenCalled();
 		expect(writeSpy.calledWith.length).toBeGreaterThan(0);
 	});
+
+	it("reads unsaved editor buffers via fs/read_text_file instead of stale disk content", async () => {
+		const filePath = path.join(tmpDir, "buffer.txt");
+		await Bun.write(filePath, "stale disk\n");
+
+		const bridge: ClientBridge = {
+			capabilities: { readTextFile: true, writeTextFile: true },
+			readTextFile: async () => "unsaved editor\n",
+			writeTextFile: async ({ path: p, content: c }) => {
+				await Bun.write(p, c);
+			},
+		};
+		const readSpy = spyOn(bridge, "readTextFile");
+		const writeSpy = spyOn(bridge, "writeTextFile");
+		const { writethrough } = makeWritethroughMock();
+		const session = createSession(tmpDir, { bridge });
+
+		await executeReplace({
+			session,
+			path: filePath,
+			params: { old_string: "unsaved editor", new_string: "updated editor", replace_all: false },
+			allowFuzzy: false,
+			fuzzyThreshold: DEFAULT_FUZZY_THRESHOLD,
+			writethrough,
+			beginDeferredDiagnosticsForPath: noopBeginDeferred,
+		});
+
+		expect(readSpy).toHaveBeenCalledTimes(1);
+		expect(readSpy).toHaveBeenCalledWith({ path: filePath });
+		expect(writeSpy).toHaveBeenCalledTimes(1);
+		const [[writeArg]] = writeSpy.mock.calls;
+		expect(writeArg.content).toContain("updated editor");
+	});
 });
 
 // ─── executePatchSingle ───────────────────────────────────────────────────────

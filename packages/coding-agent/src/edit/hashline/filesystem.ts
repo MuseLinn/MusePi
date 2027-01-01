@@ -114,7 +114,7 @@ export class HashlineFilesystem extends Filesystem {
 		const absolutePath = this.resolveAbsolute(relativePath);
 		let content: string;
 		try {
-			content = await readEditFileText(absolutePath, relativePath);
+			content = await readEditFileText(absolutePath, relativePath, this.session, this.#signal);
 		} catch (error) {
 			if (isEnoent(error)) throw new NotFoundError(relativePath, error);
 			if (error instanceof Error && error.message === `File not found: ${relativePath}`) {
@@ -235,7 +235,7 @@ export class HashlineFilesystem extends Filesystem {
 			// matches. Falls back to `content` if the drifted file can't be
 			// re-read as a valid view (e.g. a formatter broke notebook JSON).
 			try {
-				return { text: await readEditFileText(absolutePath, relativePath) };
+				return { text: await readEditFileText(absolutePath, relativePath, this.session, this.#signal) };
 			} catch {
 				return { text: content };
 			}

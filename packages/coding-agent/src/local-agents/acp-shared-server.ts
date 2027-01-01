@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
+import { logger } from "@musepi/pi-utils";
 import {
 	type Client,
 	ClientSideConnection,
@@ -33,6 +34,7 @@ import {
 } from "@musepi/pi-utils/acp";
 import { planSpawn } from "../connectors/cli";
 import { findExecutable } from "./detect";
+import { terminateChildProcess } from "./process-kill";
 import { expandHome } from "./service";
 
 const DEFAULT_HANDSHAKE_TIMEOUT_MS = 15_000;
@@ -228,6 +230,7 @@ class SharedAcpServer {
 		const writable = new WritableStream<Uint8Array>({
 			write(chunk) {
 				sink.write(chunk);
+				void sink.flush();
 			},
 			close() {
 				sink.end();
@@ -247,7 +250,15 @@ class SharedAcpServer {
 				void stdoutReader.cancel();
 			},
 		});
-		const stream: Stream = ndJsonStream(writable, readable);
+		const stream: Stream = ndJsonStream(writable, readable, {
+			onInvalidLine: (line, error) => {
+				logger.debug("shared ACP server stdout non-JSON line ignored", {
+					engineId: params.engineId,
+					line: line.slice(0, 240),
+					error: error instanceof Error ? error.message : String(error),
+				});
+			},
+		});
 		const client: Client = {
 			sessionUpdate: update => this.routeUpdate(update),
 			requestPermission: req => this.routePermission(req),
@@ -440,25 +451,14 @@ class SharedAcpServer {
 		this.earlyUpdates.clear();
 		this.sessions.clear();
 		this.disposing = (async () => {
-			try {
-				this.proc.kill();
-			} catch {
-				// already exited
+			if (this.proc.stdin && typeof this.proc.stdin !== "number") {
+				try {
+					this.proc.stdin.end();
+				} catch {
+					// already closed
+				}
 			}
-			await new Promise<void>(resolve => {
-				const timer = setTimeout(resolve, 1_500);
-				timer.unref?.();
-				this.proc.exited.then(
-					() => {
-						clearTimeout(timer);
-						resolve();
-					},
-					() => {
-						clearTimeout(timer);
-						resolve();
-					},
-				);
-			});
+			await terminateChildProcess(this.proc, 1_500);
 			await Promise.race([
 				this.stderrDone,
 				new Promise<void>(resolve => {

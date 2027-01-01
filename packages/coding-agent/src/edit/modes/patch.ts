@@ -1748,7 +1748,8 @@ class LspFileSystem implements FileSystem {
 	}
 
 	async read(path: string): Promise<string> {
-		return readEditFileText(path, path);
+		const requested = path === resolvePlanPath(this.session, this.requestedPath) ? this.requestedPath : path;
+		return readEditFileText(path, requested, this.session, this.signal);
 	}
 
 	async readBinary(path: string): Promise<Uint8Array> {

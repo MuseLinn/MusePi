@@ -12,7 +12,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { SessionConfigOption } from "@musepi/pi-utils/acp";
+import { flattenSessionConfigSelectOptions, type SessionConfigOption } from "@musepi/pi-utils/acp";
 import { type AcpAgentSpec, AcpDriver, acpEffortLevels, type AcpInitializeInfo } from "./acp-driver";
 import { defaultRunVersion, findExecutable, parseCliVersion, type ProbeRunner } from "./detect";
 import type { LocalAgentKind } from "./registry";
@@ -97,7 +97,7 @@ export function acpModelOptions(
 	if (!modelOption) return [];
 	const seen = new Set<string>();
 	const models: Array<{ id: string; label: string }> = [];
-	for (const candidate of modelOption.options) {
+	for (const candidate of flattenSessionConfigSelectOptions(modelOption.options)) {
 		const id = candidate.value?.trim();
 		if (!id || seen.has(id)) continue;
 		seen.add(id);

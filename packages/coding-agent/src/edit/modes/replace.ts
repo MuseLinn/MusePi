@@ -1117,7 +1117,7 @@ export async function executeReplace(
 
 	const absolutePath = resolvePlanPath(session, path);
 	assertSessionWritable(session, absolutePath, path);
-	const rawContent = await readEditFileText(absolutePath, path);
+	const rawContent = await readEditFileText(absolutePath, path, session, signal);
 	const { bom, text: content } = stripBom(rawContent);
 	const originalEnding = detectLineEnding(content);
 	const normalizedContent = normalizeToLF(content);

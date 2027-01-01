@@ -215,9 +215,29 @@ export interface SessionConfigSelectOption extends Meta {
 	name: string;
 	description?: string | null;
 }
+/** Grouped select configuration options per ACP spec. */
+export interface SessionConfigSelectGroup extends Meta {
+	group: string;
+	name: string;
+	options: SessionConfigSelectOption[];
+}
+/** Flatten flat or grouped ACP select options into a linear list. */
+export function flattenSessionConfigSelectOptions(
+	options: readonly (SessionConfigSelectOption | SessionConfigSelectGroup)[],
+): SessionConfigSelectOption[] {
+	const flat: SessionConfigSelectOption[] = [];
+	for (const item of options) {
+		if ("options" in item && Array.isArray(item.options)) {
+			flat.push(...item.options);
+		} else {
+			flat.push(item as SessionConfigSelectOption);
+		}
+	}
+	return flat;
+}
 /** Session configuration option. */
 export type SessionConfigOption = (
-	| { type: "select"; currentValue: string; options: SessionConfigSelectOption[] }
+	| { type: "select"; currentValue: string; options: Array<SessionConfigSelectOption | SessionConfigSelectGroup> }
 	| { type: "boolean"; currentValue: boolean }
 ) & { id: string; name: string; description?: string | null; category?: string | null } & Meta;
 /** Shared fields for creating or restoring a session. */
@@ -450,6 +470,7 @@ export interface Agent {
 	unstable_forkSession?(params: ForkSessionRequest): MaybePromise<ForkSessionResponse>;
 	closeSession?(params: CloseSessionRequest): MaybePromise<CloseSessionResponse | void>;
 	setSessionMode?(params: SetSessionModeRequest): MaybePromise<SetSessionModeResponse | void>;
+	unstable_setSessionModel?(params: { sessionId: string; modelId: string }): MaybePromise<void>;
 	setSessionConfigOption?(params: SetSessionConfigOptionRequest): MaybePromise<SetSessionConfigOptionResponse>;
 	extMethod?(method: string, params: Record<string, unknown>): MaybePromise<Record<string, unknown>>;
 	extNotification?(method: string, params: Record<string, unknown>): MaybePromise<void>;

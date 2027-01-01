@@ -11501,7 +11501,10 @@ export class DaemonSessionHost {
 			clearInterval(this.#idleScanner);
 			this.#idleScanner = null;
 		}
-		for (const live of this.#sessions.values()) live.dispose();
+		for (const [sessionId, live] of this.#sessions) {
+			live.dispose();
+			void disposeLocalDriversForSession(sessionId).catch(() => {});
+		}
 		this.#sessions.clear();
 		this.#store.close();
 		// Host-owned MCP managers: one disconnect per cwd for the whole daemon

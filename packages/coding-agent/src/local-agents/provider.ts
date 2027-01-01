@@ -24,6 +24,7 @@ import {
 	type SimpleStreamOptions,
 } from "@musepi/pi-ai";
 import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCallUpdate } from "@musepi/pi-utils/acp";
+import { generateDiffString } from "../edit/diff";
 import type { ClientBridge } from "../session/client-bridge";
 import type { ToolSession } from "../tools";
 import type { EventBus } from "../utils/event-bus";
@@ -766,6 +767,21 @@ function streamLocalAcp(
 						reason: "aborted",
 						error: assistant,
 					} as AssistantMessageEvent);
+				} else if (result.stopReason === "max_tokens") {
+					assistant.stopReason = "length";
+					stream.push({
+						type: "done",
+						reason: "length",
+						message: assistant,
+					} as AssistantMessageEvent);
+				} else if (result.stopReason === "refusal") {
+					assistant.stopReason = "error";
+					assistant.errorMessage = "refusal";
+					stream.push({
+						type: "error",
+						reason: "error",
+						error: assistant,
+					} as AssistantMessageEvent);
 				} else {
 					stream.push({
 						type: "done",
@@ -913,6 +929,25 @@ function formatRemoteToolResult(update: ToolCall | ToolCallUpdate): {
 		}
 	}
 	const text = contentText || rawText;
+	const diffItems: Array<{ path: string; diff: string }> = [];
+	if (Array.isArray(update.content)) {
+		for (const item of update.content) {
+			if (!item || typeof item !== "object" || item.type !== "diff" || typeof item.path !== "string") continue;
+			const oldText = typeof item.oldText === "string" ? item.oldText : "";
+			const newText = typeof item.newText === "string" ? item.newText : "";
+			if (!oldText && !newText) continue;
+			const computed = generateDiffString(oldText, newText, undefined, { path: item.path });
+			if (computed.diff) diffItems.push({ path: item.path, diff: computed.diff });
+		}
+	}
+	if (diffItems.length > 0) {
+		details = {
+			...(details ?? {}),
+			path: diffItems[0].path,
+			diff: diffItems.map(entry => entry.diff).join("\n"),
+			...(diffItems.length > 1 ? { perFileResults: diffItems } : {}),
+		};
+	}
 	return { text, ...(details ? { details } : {}) };
 }
 

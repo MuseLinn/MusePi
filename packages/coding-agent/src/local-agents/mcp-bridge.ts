@@ -141,7 +141,9 @@ export async function startMcpBridge(opts: {
 							{ headers: { "content-type": "application/json" } },
 						);
 					}
-					case "notifications/initialized":
+					case "notifications/initialized": {
+						return new Response(null, { status: 202 });
+					}
 					case "ping": {
 						return new Response(rpcResult(id, {}), { headers: { "content-type": "application/json" } });
 					}

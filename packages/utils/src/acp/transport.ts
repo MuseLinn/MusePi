@@ -105,6 +105,8 @@ export class RpcConnection {
 	#pending = new Map<JsonRpcId, Pending>();
 	#writable: WritableStream<AnyMessage>;
 	#writeTail: Promise<void> = Promise.resolve();
+	#notificationQueue: AnyNotification[] = [];
+	#drainingNotifications = false;
 	#abort = new AbortController();
 	#closed = Promise.withResolvers<void>();
 	#dispatcher: Dispatcher;
@@ -170,7 +172,18 @@ export class RpcConnection {
 			while (true) {
 				const next = await reader.read();
 				if (next.done) break;
-				void this.#handle(next.value).catch(error => this.close(error));
+				const message = next.value;
+				if ("method" in message && !("id" in message)) {
+					// Preserve FIFO delivery order for streamed notifications (e.g. session/update)
+					// while running synchronous handlers immediately and keeping incoming requests
+					// concurrent to avoid deadlocks.
+					this.#notificationQueue.push(message);
+					if (!this.#drainingNotifications) {
+						this.#drainNotifications();
+					}
+				} else {
+					void this.#handle(message).catch(error => this.close(error));
+				}
 			}
 			this.close();
 		} catch (error) {
@@ -178,6 +191,29 @@ export class RpcConnection {
 		} finally {
 			reader.releaseLock();
 		}
+	}
+
+	#drainNotifications(): void {
+		this.#drainingNotifications = true;
+		while (this.#notificationQueue.length > 0) {
+			const message = this.#notificationQueue.shift()!;
+			try {
+				const pending = this.#dispatcher(message.method, message.params, true);
+				if (pending && typeof (pending as PromiseLike<unknown>).then === "function") {
+					Promise.resolve(pending)
+						.catch(() => {
+							/* Notifications have no error channel. */
+						})
+						.finally(() => {
+							this.#drainNotifications();
+						});
+					return;
+				}
+			} catch {
+				/* Notifications have no error channel. */
+			}
+		}
+		this.#drainingNotifications = false;
 	}
 
 	async #handle(message: AnyMessage): Promise<void> {

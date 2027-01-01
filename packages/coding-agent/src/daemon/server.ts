@@ -405,7 +405,12 @@ import {
 import { mergePluginTrackRows, uninstallIdentityOf } from "../extensibility/plugins/profile/plugin-management";
 import { buildProjectPromptOverlay, estimateTextTokens } from "../extensibility/token-budget";
 import { setKnowledgeChangeListener } from "../knowledge/store";
-import { disposeSharedAcpServers } from "../local-agents/provider";
+import {
+	disposeLocalDrivers,
+	disposeLocalDriversForSession,
+	disposeSharedAcpServers,
+	steerLocalSession,
+} from "../local-agents/provider";
 import { LocalAgentsService } from "../local-agents/service";
 import { USER_INTERRUPT_LABEL } from "../session/messages";
 import { collectTurns } from "../session/summary-transcript";
@@ -6108,6 +6113,28 @@ export class DaemonServer {
 				// the session event stream; log background failures instead.
 				// Local client turn (Desktop/Web/Mobile/Harmony/Mini-chat/Voice):
 				// clear stale IM reply targets unless steering/queuing behind a busy IM turn.
+				if (live.engine && live.agentSession.isStreaming && p.deliverAs === "steer") {
+					const steerText =
+						typeof sendContent === "string"
+							? sendContent
+							: sendContent
+									.filter(
+										(c): c is { type: "text"; text: string } =>
+											c.type === "text" && typeof c.text === "string",
+									)
+									.map(c => c.text)
+									.join("\n");
+					const steered = await steerLocalSession(p.sessionId, steerText, {
+						...(p.images && p.images.length > 0
+							? {
+									images: p.images.map(img => ({ data: img.data, mimeType: img.mimeType })),
+								}
+							: {}),
+					}).catch(() => ({ outcome: "unavailable" as const }));
+					if (steered.outcome === "injected") {
+						return { accepted: true, steered: true };
+					}
+				}
 				this.#channelTurnRouter.beginLocalTurn(p.sessionId, live.agentSession.isStreaming);
 				void live.agentSession.sendUserMessage(sendContent, options).catch(err => {
 					logger.warn("session.send background delivery failed", {
@@ -6255,6 +6282,9 @@ export class DaemonServer {
 					}
 				).navigateTree(bsdkId, {});
 				if (bresult.cancelled) return { ok: false };
+				if (blive.engine) {
+					await disposeLocalDriversForSession(bp.sessionId).catch(() => {});
+				}
 				// editorText is what the composer gets backfilled with. navigateTree
 				// returns it when it actually moves the leaf, but it takes an early
 				// no-op exit when the leaf is ALREADY at the target — which is
@@ -6310,6 +6340,9 @@ export class DaemonServer {
 					rlive.agentSession as unknown as { regenerateAt(targetId: string): Promise<boolean> }
 				).regenerateAt(rsdkId);
 				if (!started) return { ok: false };
+				if (rlive.engine) {
+					await disposeLocalDriversForSession(rp.sessionId).catch(() => {});
+				}
 				const rsnap = this.#leafMoveSnapshot(rlive);
 				rlive.publishWireEvent({
 					type: "session_leaf_moved",
@@ -6543,6 +6576,9 @@ export class DaemonServer {
 					}
 				).branchFromBtw(bp.question, assistantMessage, leafId, bp.sessionId);
 				if (bresult.cancelled) return { ok: false };
+				if (blive.engine) {
+					await disposeLocalDriversForSession(bp.sessionId).catch(() => {});
+				}
 				// createBranchedSession REPLACES the live session's id (new
 				// sessionFile + new id — TUI parity: the current view IS the new
 				// session). Rekey the host entry so later RPCs under the new id
@@ -11189,6 +11225,7 @@ export async function startDaemon(
 			server.disposeMemoryReviews();
 			await server.disposeHostContext();
 			host.dispose();
+			await disposeLocalDrivers();
 			await disposeSharedAcpServers();
 			AsyncJobManager.setLedger(null);
 			jobLedger.close();

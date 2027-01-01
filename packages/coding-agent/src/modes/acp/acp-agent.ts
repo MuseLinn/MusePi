@@ -30,6 +30,7 @@ import {
 	type PromptRequest,
 	type PromptResponse,
 	PROTOCOL_VERSION,
+	RequestError,
 	type ResumeSessionRequest,
 	type ResumeSessionResponse,
 	type SessionConfigOption,
@@ -544,7 +545,7 @@ export class AcpAgent implements Agent {
 		const supportsTerminalAuth = this.#clientCapabilities?.auth?.terminal === true;
 		const validMethods = supportsTerminalAuth ? ["agent", "terminal"] : ["agent"];
 		if (!validMethods.includes(params.methodId)) {
-			throw new Error(`Unknown ACP auth method: ${params.methodId}`);
+			throw RequestError.invalidParams(undefined, `Unknown ACP auth method: ${params.methodId}`);
 		}
 		return {};
 	}
@@ -631,6 +632,14 @@ export class AcpAgent implements Agent {
 		});
 		await this.#pushConfigOptionUpdate(record);
 		return {};
+	}
+
+	async unstable_setSessionModel(params: { sessionId: string; modelId: string }): Promise<void> {
+		await this.setSessionConfigOption({
+			sessionId: params.sessionId,
+			configId: MODEL_CONFIG_ID,
+			value: params.modelId,
+		});
 	}
 
 	async setSessionConfigOption(params: SetSessionConfigOptionRequest): Promise<SetSessionConfigOptionResponse> {
@@ -1012,7 +1021,7 @@ export class AcpAgent implements Agent {
 			}
 			case "_omp/chats/byCwd": {
 				const cwd = typeof params.cwd === "string" ? (params.cwd as string) : undefined;
-				if (!cwd) throw new Error("cwd required");
+				if (!cwd) throw RequestError.invalidParams(undefined, "cwd required");
 				const limit = typeof params.limit === "number" ? Math.max(1, Math.min(500, params.limit as number)) : 100;
 				const sessions = await SessionManager.list(cwd);
 				const sorted = sessions.sort((l, r) => r.modified.getTime() - l.modified.getTime()).slice(0, limit);
@@ -1036,7 +1045,7 @@ export class AcpAgent implements Agent {
 			}
 			case "_omp/extensions/toggle": {
 				const providerId = params.providerId;
-				if (typeof providerId !== "string") throw new Error("providerId required");
+				if (typeof providerId !== "string") throw RequestError.invalidParams(undefined, "providerId required");
 				if (params.enabled === false) {
 					disableProvider(providerId);
 					return { enabled: false };
@@ -1045,7 +1054,7 @@ export class AcpAgent implements Agent {
 				return { enabled: true };
 			}
 			default:
-				throw new Error(`Unknown ACP ext method: ${method}`);
+				throw new RequestError(-32601, `Unknown ACP ext method: ${method}`, { method });
 		}
 	}
 
@@ -2551,6 +2560,7 @@ export class AcpAgent implements Agent {
 
 		const result = await manager.connectServers(configs, sources);
 		if (result.errors.size > 0) {
+			await manager.disconnectAll().catch(() => {});
 			throw new Error(
 				Array.from(result.errors.entries())
 					.map(([name, message]) => `${name}: ${message}`)

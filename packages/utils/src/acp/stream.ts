@@ -6,8 +6,17 @@ export interface Stream {
 	readable: ReadableStream<AnyMessage>;
 }
 
+export interface NdJsonStreamOptions {
+	/** Called for stray non-JSON / invalid JSON-RPC lines instead of aborting the stream. */
+	onInvalidLine?: (line: string, error: unknown) => void;
+}
+
 /** Converts byte-oriented newline-delimited JSON streams to an ACP message transport. */
-export function ndJsonStream(output: WritableStream<Uint8Array>, input: ReadableStream<Uint8Array>): Stream {
+export function ndJsonStream(
+	output: WritableStream<Uint8Array>,
+	input: ReadableStream<Uint8Array>,
+	options?: NdJsonStreamOptions,
+): Stream {
 	const encoder = new TextEncoder();
 	const decoder = new TextDecoder();
 	const writable = new WritableStream<AnyMessage>({
@@ -36,6 +45,17 @@ export function ndJsonStream(output: WritableStream<Uint8Array>, input: Readable
 			}
 		},
 	});
+	const decodeLine = (line: string): AnyMessage | undefined => {
+		try {
+			return parseMessage(line);
+		} catch (error) {
+			if (options?.onInvalidLine) {
+				options.onInvalidLine(line, error);
+				return undefined;
+			}
+			throw error;
+		}
+	};
 	let buffered = "";
 	const readable = new ReadableStream<AnyMessage>({
 		async start(controller) {
@@ -49,13 +69,19 @@ export function ndJsonStream(output: WritableStream<Uint8Array>, input: Readable
 					while (newline >= 0) {
 						const line = buffered.slice(0, newline).trimEnd();
 						buffered = buffered.slice(newline + 1);
-						if (line.length > 0) controller.enqueue(parseMessage(line));
+						if (line.length > 0) {
+							const msg = decodeLine(line);
+							if (msg) controller.enqueue(msg);
+						}
 						newline = buffered.indexOf("\n");
 					}
 				}
 				buffered += decoder.decode();
 				const finalLine = buffered.trim();
-				if (finalLine.length > 0) controller.enqueue(parseMessage(finalLine));
+				if (finalLine.length > 0) {
+					const msg = decodeLine(finalLine);
+					if (msg) controller.enqueue(msg);
+				}
 				controller.close();
 			} catch (error) {
 				controller.error(error);

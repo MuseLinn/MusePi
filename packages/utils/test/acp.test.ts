@@ -103,6 +103,69 @@ describe("ACP JSON-RPC transport", () => {
 		writer.releaseLock();
 		reader.releaseLock();
 	});
+
+	it("skips stray non-JSON stdout lines when onInvalidLine is supplied", async () => {
+		const bytes = new TransformStream<Uint8Array, Uint8Array>();
+		const output = new TransformStream<Uint8Array, Uint8Array>();
+		const invalidLines: string[] = [];
+		const stream = ndJsonStream(output.writable, bytes.readable, {
+			onInvalidLine: line => invalidLines.push(line),
+		});
+		const writer = bytes.writable.getWriter();
+		const reader = stream.readable.getReader();
+		await writer.write(
+			new TextEncoder().encode(
+				'banner line\n{"not":"jsonrpc"}\n{"jsonrpc":"2.0","method":"ok","params":{}}\ntrailing noise',
+			),
+		);
+		await writer.close();
+		expect(await reader.read()).toMatchObject({ value: { method: "ok", params: {} } });
+		expect(await reader.read()).toEqual({ done: true, value: undefined });
+		expect(invalidLines).toEqual(["banner line", '{"not":"jsonrpc"}', "trailing noise"]);
+		reader.releaseLock();
+	});
+
+	it("delivers async notifications strictly FIFO while concurrent requests complete", async () => {
+		const incoming = new TransformStream<AnyMessage, AnyMessage>();
+		const outgoing = new TransformStream<AnyMessage, AnyMessage>();
+		const firstStarted = Promise.withResolvers<void>();
+		const releaseFirst = Promise.withResolvers<void>();
+		const allDone = Promise.withResolvers<void>();
+		const order: string[] = [];
+
+		new RpcConnection({ writable: outgoing.writable, readable: incoming.readable }, async (method, params) => {
+			if (method === "notify") {
+				const tag = (params as { tag: string }).tag;
+				order.push(`start:${tag}`);
+				if (tag === "1") {
+					firstStarted.resolve();
+					await releaseFirst.promise;
+				}
+				order.push(`end:${tag}`);
+				if (tag === "2") allDone.resolve();
+				return;
+			}
+			return `req:${method}`;
+		});
+
+		const inWriter = incoming.writable.getWriter();
+		const outReader = outgoing.readable.getReader();
+		await inWriter.write({ jsonrpc: "2.0", method: "notify", params: { tag: "1" } });
+		await firstStarted.promise;
+		await inWriter.write({ jsonrpc: "2.0", method: "notify", params: { tag: "2" } });
+		await inWriter.write({ jsonrpc: "2.0", id: 7, method: "ping" });
+
+		const response = await outReader.read();
+		expect(response.value).toEqual({ jsonrpc: "2.0", id: 7, result: "req:ping" });
+		expect(order).toEqual(["start:1"]);
+
+		releaseFirst.resolve();
+		await allDone.promise;
+		expect(order).toEqual(["start:1", "end:1", "start:2", "end:2"]);
+		inWriter.releaseLock();
+		outReader.releaseLock();
+	});
+
 	it("matches the SDK error-code fixtures", () => {
 		expect([
 			RequestError.parseError().toErrorResponse(),

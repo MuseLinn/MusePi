@@ -252,7 +252,7 @@ export class ClientSideConnection {
 	}
 }
 
-async function dispatchAgent(agent: Agent, method: string, params: unknown, notification: boolean): Promise<unknown> {
+function dispatchAgent(agent: Agent, method: string, params: unknown, notification: boolean): MaybePromise<unknown> {
 	switch (method) {
 		case "initialize":
 			return agent.initialize(params as InitializeRequest);
@@ -272,6 +272,13 @@ async function dispatchAgent(agent: Agent, method: string, params: unknown, noti
 			return invokeRequired(agent, agent.closeSession, method, params as CloseSessionRequest);
 		case "session/set_mode":
 			return invokeRequired(agent, agent.setSessionMode, method, params as SetSessionModeRequest);
+		case "session/set_model":
+			return invokeRequired(
+				agent,
+				agent.unstable_setSessionModel,
+				method,
+				params as { sessionId: string; modelId: string },
+			);
 		case "session/set_config_option":
 			return invokeRequired(agent, agent.setSessionConfigOption, method, params as SetSessionConfigOptionRequest);
 		case "session/prompt":
@@ -287,12 +294,7 @@ async function dispatchAgent(agent: Agent, method: string, params: unknown, noti
 	}
 }
 
-async function dispatchClient(
-	client: Client,
-	method: string,
-	params: unknown,
-	notification: boolean,
-): Promise<unknown> {
+function dispatchClient(client: Client, method: string, params: unknown, notification: boolean): MaybePromise<unknown> {
 	switch (method) {
 		case "session/request_permission":
 			return client.requestPermission(params as RequestPermissionRequest);

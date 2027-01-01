@@ -20,12 +20,14 @@
  * {@link AcpDriverError}; callers turn it into a visible unavailable
  * message, never a silent fallback to a built-in model.
  */
+import { logger } from "@musepi/pi-utils";
 import {
 	type Client,
 	ClientSideConnection,
 	type ContentBlock,
 	type CreateElicitationRequest,
 	type CreateElicitationResponse,
+	flattenSessionConfigSelectOptions,
 	type InitializeResponse,
 	type McpServer,
 	ndJsonStream,
@@ -45,6 +47,7 @@ import {
 	matchAcpPermissionOptionValue,
 	type NormalizedApprovalMode,
 } from "./permission-bridge";
+import { terminateChildProcess } from "./process-kill";
 import { expandHome } from "./service";
 import { type LocalTurnUsage, normalizeAcpPromptUsage } from "./usage";
 
@@ -197,7 +200,9 @@ export function findAcpModelOption(
 			(option.category?.toLowerCase().includes("model") ?? false),
 	);
 	if (wantedModel) {
-		return modelish.find(option => option.options.some(candidate => candidate.value === wantedModel));
+		return modelish.find(option =>
+			flattenSessionConfigSelectOptions(option.options).some(candidate => candidate.value === wantedModel),
+		);
 	}
 	return (
 		modelish.find(option => option.id.toLowerCase() === "model") ??
@@ -247,7 +252,7 @@ function resolveAcpPermissionTarget(
 	if (dedicated) {
 		const matched = matchAcpPermissionOptionValue(
 			mode,
-			dedicated.options.map(candidate => candidate.value),
+			flattenSessionConfigSelectOptions(dedicated.options).map(candidate => candidate.value),
 		);
 		if (matched) {
 			return {
@@ -275,7 +280,7 @@ function resolveAcpPermissionTarget(
 	if (modeOpt) {
 		const matched = matchAcpPermissionOptionValue(
 			mode,
-			modeOpt.options.map(candidate => candidate.value),
+			flattenSessionConfigSelectOptions(modeOpt.options).map(candidate => candidate.value),
 		);
 		if (matched) {
 			return {
@@ -296,7 +301,7 @@ export function acpEffortLevels(options: readonly SessionConfigOption[] | null |
 	if (!option) return [];
 	const seen = new Set<string>();
 	const out: string[] = [];
-	for (const candidate of option.options) {
+	for (const candidate of flattenSessionConfigSelectOptions(option.options)) {
 		const value = candidate.value?.trim();
 		if (!value || value === "default" || seen.has(value)) continue;
 		seen.add(value);
@@ -521,7 +526,7 @@ export class AcpDriver {
 		if (opt) {
 			const seen = new Set<string>();
 			const out: Array<{ id: string; label: string }> = [];
-			for (const candidate of opt.options) {
+			for (const candidate of flattenSessionConfigSelectOptions(opt.options)) {
 				const id = candidate.value?.trim();
 				if (!id || seen.has(id)) continue;
 				seen.add(id);
@@ -553,7 +558,7 @@ export class AcpDriver {
 		}
 		const opt = findAcpModeOption(this.#configOptions);
 		if (!opt) return [];
-		return opt.options.map(candidate => ({
+		return flattenSessionConfigSelectOptions(opt.options).map(candidate => ({
 			id: candidate.value,
 			label: candidate.name || candidate.value,
 			...(candidate.description ? { description: candidate.description } : {}),
@@ -771,6 +776,7 @@ export class AcpDriver {
 			const writable = new WritableStream<Uint8Array>({
 				write(chunk) {
 					sink.write(chunk);
+					void sink.flush();
 				},
 				close() {
 					sink.end();
@@ -790,7 +796,15 @@ export class AcpDriver {
 					void stdoutReader.cancel();
 				},
 			});
-			const stream: Stream = ndJsonStream(writable, readable);
+			const stream: Stream = ndJsonStream(writable, readable, {
+				onInvalidLine: (line, error) => {
+					logger.debug("ACP stdout non-JSON line ignored", {
+						engineId: this.#spec.id,
+						line: line.slice(0, 240),
+						error: error instanceof Error ? error.message : String(error),
+					});
+				},
+			});
 			const client: Client = {
 				sessionUpdate: handleSessionUpdate,
 				requestPermission: handlePermissionRequest,
@@ -1031,7 +1045,11 @@ export class AcpDriver {
 						`local agent "${this.#spec.id}" does not offer a thinking effort option`,
 					);
 				}
-				if (!effortOption.options.some(candidate => candidate.value === wantedEffort)) {
+				if (
+					!flattenSessionConfigSelectOptions(effortOption.options).some(
+						candidate => candidate.value === wantedEffort,
+					)
+				) {
 					await this.dispose();
 					throw new AcpDriverError(
 						"unavailable",
@@ -1339,7 +1357,10 @@ export class AcpDriver {
 			}
 		}
 		const modeOption = findAcpModeOption(this.#configOptions);
-		if (modeOption?.options.some(candidate => candidate.value === wanted)) {
+		if (
+			modeOption &&
+			flattenSessionConfigSelectOptions(modeOption.options).some(candidate => candidate.value === wanted)
+		) {
 			const gen = this.#configGeneration;
 			try {
 				const selected = await withTimeoutAndAbort(
@@ -1493,9 +1514,10 @@ export class AcpDriver {
 		if (!connection || !sessionId) return false;
 		const option = findAcpEffortOption(this.#configOptions);
 		if (!option) return false;
+		const flatOptions = flattenSessionConfigSelectOptions(option.options);
 		const wanted =
-			effort?.trim() || (option.options.some(candidate => candidate.value === "default") ? "default" : undefined);
-		if (!wanted || !option.options.some(candidate => candidate.value === wanted)) return false;
+			effort?.trim() || (flatOptions.some(candidate => candidate.value === "default") ? "default" : undefined);
+		if (!wanted || !flatOptions.some(candidate => candidate.value === wanted)) return false;
 		const gen = this.#configGeneration;
 		try {
 			const selected = await withTimeoutAndAbort(
@@ -1560,17 +1582,36 @@ export class AcpDriver {
 				await waitForSettle(activePrompt, PROMPT_CANCEL_GRACE_MS);
 			}
 			if (lease) {
+				if (
+					connection &&
+					sessionId &&
+					this.supportsChildSessionClose &&
+					typeof connection.closeSession === "function"
+				) {
+					let closeTimer: ReturnType<typeof setTimeout> | undefined;
+					await Promise.race([
+						Promise.resolve(connection.closeSession({ sessionId })).catch(() => {}),
+						new Promise<void>(resolve => {
+							closeTimer = setTimeout(resolve, 500);
+							closeTimer.unref?.();
+						}),
+					]).finally(() => {
+						if (closeTimer !== undefined) clearTimeout(closeTimer);
+					});
+				}
 				if (sessionId) lease.unbindSession(sessionId);
 				await lease.release().catch(() => {});
 				return;
 			}
 			if (!proc) return;
-			try {
-				proc.kill();
-			} catch {
-				// already gone
+			if (proc.stdin && typeof proc.stdin !== "number") {
+				try {
+					proc.stdin.end();
+				} catch {
+					// already closed
+				}
 			}
-			await waitForSettle(proc.exited, 1_500);
+			await terminateChildProcess(proc, 1_500);
 		})().finally(() => {
 			if (this.#disposing === run) this.#disposing = undefined;
 		});
