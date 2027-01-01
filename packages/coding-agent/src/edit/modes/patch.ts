@@ -21,6 +21,7 @@ import { resolveToCwd } from "../../render/path-utils";
 import type { ToolSession } from "../../tools";
 import { routeWriteThroughBridge } from "../../tools/acp-bridge";
 import { assertEditableFile } from "../../tools/auto-generated-guard";
+import { assertSessionWritable } from "../../tools/execution/workspace-boundary";
 import {
 	deleteFileWithFallback,
 	hasFileWriteFallback,
@@ -1841,6 +1842,10 @@ export async function executePatchSingle(
 	enforcePlanModeWrite(session, path, { op, move: rename });
 	const resolvedPath = resolvePlanPath(session, path);
 	const resolvedRename = rename ? resolvePlanPath(session, rename) : undefined;
+	assertSessionWritable(session, resolvedPath, path);
+	if (resolvedRename) {
+		assertSessionWritable(session, resolvedRename, rename);
+	}
 
 	await assertEditableFile(resolvedPath, path, session.settings);
 

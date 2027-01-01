@@ -439,4 +439,23 @@ describe("learn tool (local backend)", () => {
 		await expect(new LearnTool(localSession()).execute("2", { memory: "   " })).rejects.toThrow(/empty/i);
 		expect(await Bun.file(learnedFile).exists()).toBe(false);
 	});
+
+	it("returns ephemeral per-turn recall across 3 consecutive turns without dropping", async () => {
+		await saveLearnedLesson(agentDir, projCwd, { content: "Always prefer bun test for workspace checks" });
+		const session = {
+			...localSession(),
+			sessionManager: { getCwd: () => projCwd },
+			getMemoryScope: () => undefined,
+		} as unknown as AgentSession;
+		for (let turn = 1; turn <= 3; turn += 1) {
+			const recall = await musememBackend.beforeAgentStartPrompt?.(
+				session,
+				`Turn ${turn}: run workspace checks with bun`,
+			);
+			expect(recall).toBeDefined();
+			expect(recall?.ephemeral).toBe(true);
+			expect(recall?.context).toContain("Always prefer bun test for workspace checks");
+			expect(recall?.commit()).toBe(true);
+		}
+	});
 });

@@ -25,9 +25,11 @@ import {
 	resolveEquivalentPath,
 } from "@musepi/pi-utils";
 import { verifySqliteDatabase } from "@musepi/pi-utils/sqlite-verify";
+import { listBots } from "../bots/store";
 import { Settings } from "../config/settings";
 import { getDefault } from "../config/settings-schema";
 import { hasLiveSessionOwner, sessionLocksDir } from "../daemon/session-owner-lock";
+import { listGroups } from "../groups/store";
 import { hasLiveDaemonProjectPresence } from "../launch/presence";
 import { BLOB_HASH_RE } from "../session/blob-store";
 import {
@@ -1487,6 +1489,19 @@ async function runArchiveGc(options: ResolvedGcOptions, archiveRoot: string): Pr
 	const sessionsRoot = getSessionsDir(options.agentDir);
 	const sessions = await listActiveSessions(sessionsRoot);
 	const cutoffMs = Date.now() - options.coldArchiveAfterDays * DAY_MS;
+	const protectedSessionIds = new Set<string>();
+	for (const bot of listBots(options.agentDir)) {
+		if (bot.currentSessionId) protectedSessionIds.add(bot.currentSessionId);
+		for (const partId of bot.parts ?? []) {
+			if (partId) protectedSessionIds.add(partId);
+		}
+	}
+	for (const group of listGroups(options.agentDir)) {
+		if (group.currentSessionId) protectedSessionIds.add(group.currentSessionId);
+		for (const partId of group.parts ?? []) {
+			if (partId) protectedSessionIds.add(partId);
+		}
+	}
 	const result: ArchiveGcResult = {
 		scanned: sessions.length,
 		skippedActive: 0,
@@ -1505,6 +1520,10 @@ async function runArchiveGc(options: ResolvedGcOptions, archiveRoot: string): Pr
 	const archiveBeforeMs = Date.now() - GC_WRITE_GRACE_MS;
 
 	for (const session of sessions) {
+		if (protectedSessionIds.has(session.id)) {
+			result.skippedActive += 1;
+			continue;
+		}
 		if (session.status && ACTIVE_STATUSES.has(session.status)) {
 			result.skippedActive += 1;
 			continue;

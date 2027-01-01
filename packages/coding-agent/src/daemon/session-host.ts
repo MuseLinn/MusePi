@@ -421,11 +421,15 @@ async function botSessionPromptInputs(
 	try {
 		const bot = readBot(botId, agentDir);
 		if (bot) {
+			const visibleBots = listBots(agentDir).filter(entry => entry.id === bot.id || canBotReachBot(entry, bot));
+			const visibleGroups = listGroups(agentDir).filter(
+				group => group.memberIds.includes(bot.id) || (bot.main === true && group.dm !== true),
+			);
 			team = renderBotTeamSection({
 				bot: { id: bot.id, name: bot.name, main: bot.main },
 				codeMode,
-				bots: listBots(agentDir),
-				groups: listGroups(agentDir),
+				bots: visibleBots,
+				groups: visibleGroups,
 			});
 		}
 	} catch (error) {
@@ -5089,9 +5093,20 @@ export class DaemonSessionHost {
 			}
 		}
 
+		const botExtraDirs = bot?.extraWorkspaces ?? [];
+		const baseAdditionalDirs =
+			botExtraDirs.length > 0
+				? Array.from(
+						new Set([
+							...((discovery.settings.get("workspace.additionalDirectories") as string[] | undefined) ?? []),
+							...botExtraDirs,
+						]),
+					)
+				: undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd,
+				...(baseAdditionalDirs ? { additionalDirectories: baseAdditionalDirs } : {}),
 				hasUI: true,
 				// The desktop window renders the computer picture-in-picture.
 				viewerSurface: true,
@@ -5643,20 +5658,30 @@ export class DaemonSessionHost {
 				if (this.#globalCodeMode !== undefined) {
 					settings.override("bots.codeMode", this.#globalCodeMode);
 				}
-				const nextMode = resolveBotCodeMode(bot, live.agentSession.settings);
-				if (isLiveSessionBusy(live)) {
-					this.#pendingCodeModes.set(sessionId, nextMode);
-					continue;
-				}
-				this.#pendingCodeModes.delete(sessionId);
-				void live.agentSession.setCodeMode(nextMode).catch(error => {
-					logger.warn("bot codeMode hot-switch failed; closing idle session for next-turn rebuild", {
-						botId,
-						sessionId,
-						error: String(error),
+				const applyMode = (presetSettings?: Record<string, unknown>): void => {
+					const nextMode = resolveBotCodeMode(bot, live.agentSession.settings, presetSettings);
+					if (isLiveSessionBusy(live)) {
+						this.#pendingCodeModes.set(sessionId, nextMode);
+						return;
+					}
+					this.#pendingCodeModes.delete(sessionId);
+					void live.agentSession.setCodeMode(nextMode).catch(error => {
+						logger.warn("bot codeMode hot-switch failed; closing idle session for next-turn rebuild", {
+							botId,
+							sessionId,
+							error: String(error),
+						});
+						if (!isLiveSessionBusy(live)) this.close(sessionId);
 					});
-					if (!isLiveSessionBusy(live)) this.close(sessionId);
-				});
+				};
+				const botPreset = bot.preset?.trim();
+				if (botPreset) {
+					void this.#presetSettingsFor(botPreset, live.agentSession.sessionManager.getCwd())
+						.then(applyMode)
+						.catch(() => applyMode());
+				} else {
+					applyMode();
+				}
 			}
 		} catch (error) {
 			logger.warn("bot codeMode refresh failed", { botId, error: String(error) });
@@ -5717,6 +5742,15 @@ export class DaemonSessionHost {
 					}
 				}
 			}
+			for (const run of this.#helperRuns.values()) {
+				if (run.botId !== botId) continue;
+				const settings = run.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of botPermissionSettings(bot.permission)) {
+					settings.override(key, value);
+				}
+			}
 		} catch (error) {
 			logger.warn("bot permission refresh failed", { botId, error: String(error) });
 		}
@@ -5744,8 +5778,74 @@ export class DaemonSessionHost {
 					settings.override(key, value);
 				}
 			}
+			for (const run of this.#helperRuns.values()) {
+				if (run.botId !== botId) continue;
+				const settings = run.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of botWorkSurfaceSettings(bot)) {
+					settings.override(key, value);
+				}
+			}
 		} catch (error) {
 			logger.warn("bot workSurface refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Push a bot's updated `computer.level` straight into live sessions and active helpers. */
+	refreshBotSessionComputerLevel(botId: string): void {
+		try {
+			const bot = readBot(botId, this.agentDir());
+			if (!bot) return;
+			const overrides = botComputerLevelSettings(bot);
+			const targets = new Set<string>();
+			const primary = this.findBotSession(botId);
+			if (primary) targets.add(primary);
+			for (const [sessionId, live] of this.#sessions) {
+				const owner = this.#cachePartOwner(live, sessionId);
+				if (owner?.kind === "bot" && owner.id === botId) targets.add(sessionId);
+			}
+			for (const sessionId of targets) {
+				const live = this.get(sessionId);
+				if (!live) continue;
+				const settings = live.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of overrides) {
+					settings.override(key, value);
+				}
+			}
+			for (const run of this.#helperRuns.values()) {
+				if (run.botId !== botId) continue;
+				const settings = run.agentSession.settings as unknown as {
+					override(path: string, value: unknown): void;
+				};
+				for (const [key, value] of overrides) {
+					settings.override(key, value);
+				}
+			}
+		} catch (error) {
+			logger.warn("bot computer.level refresh failed", { botId, error: String(error) });
+		}
+	}
+
+	/** Close idle live sessions for a bot after persona writes so the next turn reloads fresh persona files. */
+	refreshBotSessionPersona(botId: string): void {
+		try {
+			const targets = new Set<string>();
+			const primary = this.findBotSession(botId);
+			if (primary) targets.add(primary);
+			for (const [sessionId, live] of this.#sessions) {
+				const owner = this.#cachePartOwner(live, sessionId);
+				if (owner?.kind === "bot" && owner.id === botId) targets.add(sessionId);
+			}
+			for (const sessionId of targets) {
+				const live = this.get(sessionId);
+				if (!live || isLiveSessionBusy(live)) continue;
+				this.close(sessionId);
+			}
+		} catch (error) {
+			logger.warn("bot persona refresh failed", { botId, error: String(error) });
 		}
 	}
 
@@ -6415,9 +6515,14 @@ export class DaemonSessionHost {
 		}
 		const live = this.#sessions.get(currentId);
 		if (live?.agentSession.isStreaming) return { ok: false, reason: "busy" };
-		const pendingApprovals = (live?.view.snapshot() as { pendingApprovals?: unknown[] } | undefined)
-			?.pendingApprovals;
-		if (pendingApprovals && pendingApprovals.length > 0) return { ok: false, reason: "pending-approval" };
+		if (
+			live &&
+			(live.approvals.pending.size > 0 ||
+				live.approvals.pendingAsks.size > 0 ||
+				live.approvals.pendingSecrets.size > 0)
+		) {
+			return { ok: false, reason: "pending-approval" };
+		}
 		// Clearing/archiving a bot chat drops its background helpers: stop the
 		// runs, discard their hidden transcripts and cards. The new part starts
 		// with no inherited helper cards.
@@ -6450,14 +6555,26 @@ export class DaemonSessionHost {
 				reason,
 			});
 			try {
-				newLive.agentSession.sessionManager.appendCustomMessageEntry(PART_HANDOFF_CUSTOM_TYPE, pack, false, {
-					fromSessionId: currentId,
-					reason,
+				const handoffDetails = { fromSessionId: currentId, reason };
+				newLive.agentSession.sessionManager.appendCustomMessageEntry(
+					PART_HANDOFF_CUSTOM_TYPE,
+					pack,
+					false,
+					handoffDetails,
+				);
+				newLive.agentSession.agent.appendMessage({
+					role: "custom",
+					customType: PART_HANDOFF_CUSTOM_TYPE,
+					content: pack,
+					display: false,
+					details: handoffDetails,
+					timestamp: Date.now(),
 				});
 			} catch {
 				// The pack is advisory; the part is already the identity's current.
 			}
 		}
+		if (kind === "bot") this.#onBotsChanged?.();
 		return { ok: true, sessionId: newId, archivedSessionId: currentId };
 	}
 
@@ -6626,12 +6743,18 @@ export class DaemonSessionHost {
 	 *  store that was. Best-effort by contract of the callers: a backend that
 	 *  refuses must not resurrect a deleted identity. */
 	async #clearScopeMemory(scope: string, cwd: string): Promise<void> {
+		const { memoryDirectoryFor } = await import("../memory-backend/memory-directory");
+		const scopedDir = memoryDirectoryFor(cwd, scope);
+		if (scope.startsWith("bot:") || scope.startsWith("group:")) {
+			const { musememBackend } = await import("../memory-backend/musemem-backend");
+			await musememBackend.clear(this.agentDir(), scopedDir);
+			return;
+		}
 		const settings = this.settings();
 		if (!settings) return;
 		const { resolveMemoryBackend } = await import("../memory-backend/resolve");
-		const { memoryDirectoryFor } = await import("../memory-backend/memory-directory");
 		const backend = await resolveMemoryBackend(settings);
-		await backend.clear(this.agentDir(), memoryDirectoryFor(cwd, scope));
+		await backend.clear(this.agentDir(), scopedDir);
 	}
 
 	/** Clear a deleted room's scoped memory. Public for the group service's
@@ -7294,9 +7417,15 @@ export class DaemonSessionHost {
 		const resumedCodeModeOn: BotCodeMode = resumedBotIdentity
 			? resolveBotCodeMode(resumedBotIdentity, discovery.settings, resumePresetSettings)
 			: (parseBotCodeMode(resumePresetSettings?.["bots.codeMode"]) ?? "off");
+		const resumedBotExtraDirs = resumedBotIdentity?.extraWorkspaces ?? [];
+		const resumeAdditionalDirs =
+			resumedBotExtraDirs.length > 0
+				? Array.from(new Set([...manager.getAdditionalDirectories(), ...resumedBotExtraDirs]))
+				: undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd: resumeCwd,
+				...(resumeAdditionalDirs ? { additionalDirectories: resumeAdditionalDirs } : {}),
 				sessionManager: manager,
 				hasUI: true,
 				// The desktop window renders the computer picture-in-picture.
@@ -8512,22 +8641,20 @@ export class DaemonSessionHost {
 							}
 						})
 						.catch(() => {});
-					// Bot part auto-switch (deterministic steward-lite): at a high
-					// context-water mark the NEXT quiet moment starts a fresh part
-					// instead of compacting the same session forever. The switch
-					// itself re-checks idleness; a new run starting meanwhile wins.
-					try {
-						const owner = this.#cachePartOwner(live, sessionId);
-						if (owner) {
-							const usage = live.agentSession.getContextUsage();
-							const force = this.#partForceSwitch.delete(sessionId);
-							if (usage && usage.percent >= BOT_PART_SWITCH_PERCENT) {
-								this.#schedulePartSwitch(owner.kind, owner.id, live.sessionId, force);
-							}
+				}
+				// Bot part auto-switch (deterministic steward-lite): kept outside
+				// the turnRecorder guard so LRU eviction never disables rollover.
+				try {
+					const owner = this.#cachePartOwner(live, sessionId);
+					if (owner) {
+						const usage = live.agentSession.getContextUsage();
+						const force = this.#partForceSwitch.delete(sessionId);
+						if (usage && usage.percent >= BOT_PART_SWITCH_PERCENT) {
+							this.#schedulePartSwitch(owner.kind, owner.id, live.sessionId, force);
 						}
-					} catch {
-						// threshold check is advisory housekeeping
 					}
+				} catch {
+					// threshold check is advisory housekeeping
 				}
 				this.#partOwners.delete(sessionId);
 				this.onAgentEnd?.(live, event);
@@ -9883,9 +10010,20 @@ export class DaemonSessionHost {
 			return;
 		}
 		const uiContext = this.#helperUiContext(parentSessionId, parentLive.approvals.uiContext);
+		const helperExtraDirs = bot.extraWorkspaces ?? [];
+		const helperAdditionalDirs =
+			helperExtraDirs.length > 0
+				? Array.from(
+						new Set([
+							...((discovery.settings.get("workspace.additionalDirectories") as string[] | undefined) ?? []),
+							...helperExtraDirs,
+						]),
+					)
+				: undefined;
 		const result = await this.#withSessionBootstrapLock(async () =>
 			createAgentSession({
 				cwd,
+				...(helperAdditionalDirs ? { additionalDirectories: helperAdditionalDirs } : {}),
 				sessionManager: helperSessionManager,
 				hasUI: true,
 				viewerSurface: true,

@@ -194,6 +194,13 @@ export interface MemoryBackendStartOptions {
 export interface MemoryPromptPreparation {
 	context?: string;
 	/**
+	 * When true, `context` is delivered for this turn only (as a hidden turn
+	 * notice) instead of being promoted into the session's stable base system
+	 * prompt. Keeps provider prompt caches stable for per-turn recall backends
+	 * like MuseMem.
+	 */
+	ephemeral?: boolean;
+	/**
 	 * Model-facing note delivered with this turn's user message, e.g. what changed in the
 	 * memories a reused recall holds. Persisted in the transcript as a hidden custom message
 	 * whose `details` carry the backend's bookkeeping, so both land only once delivered.

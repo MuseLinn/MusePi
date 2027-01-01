@@ -1130,6 +1130,12 @@ export class DaemonServer {
 				onBotWorkSurfaceWritten: botId => {
 					this.#host.refreshBotSessionWorkSurface?.(botId);
 				},
+				onBotComputerLevelWritten: botId => {
+					this.#host.refreshBotSessionComputerLevel?.(botId);
+				},
+				onBotPersonaWritten: botId => {
+					this.#host.refreshBotSessionPersona?.(botId);
+				},
 				ensureBotSession: async botId => (await this.#host.createSession({ botId })).sessionId,
 				startBotPart: botId => this.#host.startNewBotPart(botId, "manual"),
 				sessionIsFresh: sessionId => {
@@ -1345,6 +1351,7 @@ export class DaemonServer {
 				return this.#host.createSession(opts);
 			},
 			get: sessionId => this.#host.get(sessionId),
+			activate: sessionId => this.#host.activate(sessionId),
 			deleteSession: sessionId => this.#host.deleteSession(sessionId),
 			onCronsChanged: () => this.#services.get<EventService>("events").broadcastCronsChanged(),
 			// Tool watches (#W297): resolve the cwd's shared MCP manager
@@ -5940,6 +5947,11 @@ export class DaemonServer {
 				// conversation works (the GUI opens them snapshot-only via
 				// session.resume; activation makes them live again).
 				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId));
+				const sendHeader = live.agentSession.sessionManager.getHeader?.() as
+					{ kind?: unknown; owner?: { kind?: unknown } } | null | undefined;
+				if (sendHeader?.kind === "group" || sendHeader?.owner?.kind === "group") {
+					throw new Error("Group timelines do not accept direct session.send; use group.send.");
+				}
 				// Idle-closed sessions lose their subscribers when the daemon
 				// drops the live entry. Re-subscribe this connection before the
 				// agent turn starts so the resulting events reach the GUI; a
@@ -6624,6 +6636,12 @@ export class DaemonServer {
 							error: "A bot has one continuous conversation; it cannot be forked.",
 						};
 					}
+					if (header.kind === "group" || (header.owner as { kind?: unknown } | undefined)?.kind === "group") {
+						return {
+							errorCode: "group-session",
+							error: "A group timeline cannot be forked.",
+						};
+					}
 					const sourceCwd =
 						typeof header.cwd === "string" && header.cwd.trim()
 							? path.resolve(header.cwd)
@@ -6897,6 +6915,9 @@ export class DaemonServer {
 					// rather than in the GUI: any client can call this RPC.
 					if (isBotHeader(header)) {
 						throw new Error("A bot has one continuous conversation; it cannot be forked.");
+					}
+					if (header.kind === "group" || (header.owner as { kind?: unknown } | undefined)?.kind === "group") {
+						throw new Error("A group timeline cannot be forked.");
 					}
 					const newHeader = {
 						...header,

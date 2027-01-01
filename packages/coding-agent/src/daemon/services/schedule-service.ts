@@ -156,6 +156,7 @@ export interface ScheduleLiveSession {
 	agentSession: {
 		subscribe: (listener: (e: AgentSessionEvent) => void) => () => void;
 		sendUserMessage: (text: string) => Promise<void>;
+		abort?: () => Promise<void> | void;
 	};
 }
 
@@ -170,6 +171,8 @@ export interface ScheduleServiceDeps {
 		botId?: string;
 	}): Promise<{ sessionId: string }>;
 	get(sessionId: string): ScheduleLiveSession | undefined;
+	/** Reactivate an idle-closed session on disk before falling back to create. */
+	activate?(sessionId: string): Promise<ScheduleLiveSession | undefined>;
 	deleteSession(sessionId: string): Promise<void>;
 	onCronsChanged(): void;
 	/** Resolve the MCP tool port for a task cwd (tool watches, #W297).
@@ -641,16 +644,32 @@ export class ScheduleService implements DaemonService {
 			// `bot:` prefixes the legacy owner form; the host resolves a bot to its
 			// one continuous conversation, so no session id is required here.
 			if (target.sessionId.startsWith("bot:")) return await create();
-			// A named conversation that is still alive is reused as it is. If it is
-			// gone (closed, deleted), a run must not silently become a new thread the
-			// reader never sees — fall back to creating one and record that.
+			// A named conversation that is still alive is reused as it is. If it
+			// was idle-closed on disk, reactivate it before falling back to a new
+			// thread so workbench routines stay attached to their target chat.
 			if (this.#deps.get(target.sessionId)) return { sessionId: target.sessionId };
+			if (this.#deps.activate) {
+				try {
+					const resumed = await this.#deps.activate(target.sessionId);
+					if (resumed) return { sessionId: target.sessionId };
+				} catch {
+					// Deleted or unreadable target session: fall back to create().
+				}
+			}
 			return await create();
 		}
 
 		if (target.kind === "new_once") {
 			if (target.createdSessionId && this.#deps.get(target.createdSessionId)) {
 				return { sessionId: target.createdSessionId };
+			}
+			if (target.createdSessionId && this.#deps.activate) {
+				try {
+					const resumed = await this.#deps.activate(target.createdSessionId);
+					if (resumed) return { sessionId: target.createdSessionId };
+				} catch {
+					// Deleted or unreadable target session: fall back to create().
+				}
 			}
 			const created = await create();
 			// Record it on the task so every later occurrence returns here.
@@ -721,6 +740,11 @@ export class ScheduleService implements DaemonService {
 		timeout = setTimeout(() => {
 			unsubscribe?.();
 			restoreOrigin();
+			try {
+				void live?.agentSession.abort?.();
+			} catch {
+				// Abort is best-effort on timeout.
+			}
 			finish("error", `routine run timed out after ${timeoutMs}ms`);
 		}, timeoutMs);
 		timeout.unref?.();
@@ -841,10 +865,10 @@ export class ScheduleService implements DaemonService {
 				const callingSessionId = currentSessionId?.();
 				const target: ScheduleTarget | undefined =
 					choice === "this_chat"
-						? callingSessionId
-							? { kind: "session", sessionId: callingSessionId }
-							: botId
-								? { kind: "session", sessionId: `bot:${botId}` }
+						? botId
+							? { kind: "session", sessionId: `bot:${botId}` }
+							: callingSessionId
+								? { kind: "session", sessionId: callingSessionId }
 								: undefined
 						: { kind: choice };
 				const candidate = {

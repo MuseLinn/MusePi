@@ -1776,10 +1776,12 @@ export class SessionTools {
 			const memory = await backend.beforeAgentStartPrompt(this.#host.memoryBackendSession(), promptText, signal);
 			if (!memory) return { systemPrompt: this.#baseSystemPrompt };
 			const injected = memory.context;
-			if (!injected) {
+			if (!injected || memory.ephemeral) {
 				return {
 					systemPrompt: this.#baseSystemPrompt,
-					memoryNotice: memory.notice,
+					memoryNotice:
+						memory.notice ??
+						(injected ? { content: injected, details: { backend: backend.id, ephemeral: true } } : undefined),
 					commit: () => memory.commit(),
 				};
 			}

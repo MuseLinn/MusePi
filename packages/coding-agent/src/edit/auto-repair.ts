@@ -19,6 +19,7 @@ import { logger, prompt } from "@musepi/pi-utils";
 import { resolveRoleSelection } from "../config/model-resolver";
 import type { WritethroughCallback } from "../lsp";
 import type { ToolSession } from "../tools";
+import { assertSessionWritable } from "../tools/execution/workspace-boundary";
 import { invalidateFsScanAfterWrite } from "../tools/fs-cache-invalidation";
 import repairPromptSource from "./auto-repair.md" with { type: "text" };
 import { type AppliedEditSnapshot, sourceParses } from "./blackbox";
@@ -333,6 +334,7 @@ export async function attemptEditAutoRepair(options: {
 	const repair = await repairParseRegression({ ...snapshot, next: current }, complete);
 	if (!repair) return undefined;
 
+	assertSessionWritable(session, snapshot.path);
 	await writethrough(snapshot.path, repair.content, options.signal, Bun.file(snapshot.path));
 	invalidateFsScanAfterWrite(snapshot.path);
 	logger.debug("Edit auto-repair applied", {

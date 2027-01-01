@@ -4155,25 +4155,38 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						);
 					}
 					if (preset.promptComplete) {
-						return {
+						const complete = modeRuntime.composer.composeComplete(promptSelection);
+						if (!options.botLane) {
+							return {
+								...defaultPrompt,
+								systemPrompt: complete,
+							};
+						}
+						const runtimeSections = hostSections.filter(section => section.name === "host:runtime-context");
+						return ensureCodeOnlyPrompt({
 							...defaultPrompt,
-							systemPrompt: modeRuntime.composer.composeComplete(promptSelection),
-						};
+							systemPrompt:
+								runtimeSections.length > 0
+									? mergeSectionsIntoBase(complete, runtimeSections, undefined)
+									: options.appendSystemPrompt?.trim()
+										? [...complete, options.appendSystemPrompt]
+										: complete,
+						});
 					}
 				}
 				if (modeRuntime.composer.size > 0) {
 					const composed = modeRuntime.composer.registry.assemble(promptSelection);
 					if (composed.complete) {
-						return { ...defaultPrompt, systemPrompt: [composed.complete.text] };
+						return ensureCodeOnlyPrompt({ ...defaultPrompt, systemPrompt: [composed.complete.text] });
 					}
-					return {
+					return ensureCodeOnlyPrompt({
 						...defaultPrompt,
 						systemPrompt: mergeSectionsIntoBase(
 							defaultPrompt.systemPrompt,
 							[...hostSections, ...composed.sections],
 							defaultPrompt.systemPromptSlots,
 						),
-					};
+					});
 				}
 				return hostMerged;
 			}
@@ -4292,8 +4305,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// broader-preset restore, but only allowlisted names enter the active
 		// slate, xd:// mounts, and run_code's callable set.
 		const toolsAllowlist = getToolsAllowlist(settings);
-		const initialAllowlistedOut = toolsAllowlist ? initialToolNames.filter(name => !toolsAllowlist.has(name)) : [];
-		if (toolsAllowlist) initialToolNames = initialToolNames.filter(name => toolsAllowlist.has(name));
+		const botLanePreserved = options.botLane
+			? new Set(sdkCustomTools.filter(t => t.defaultInactive !== true).map(t => t.name))
+			: undefined;
+		const allowTool = (name: string): boolean =>
+			!toolsAllowlist || toolsAllowlist.has(name) || botLanePreserved?.has(name) === true;
+		const initialAllowlistedOut = toolsAllowlist ? initialToolNames.filter(name => !allowTool(name)) : [];
+		if (toolsAllowlist) initialToolNames = initialToolNames.filter(allowTool);
 
 		// Code-mode tier assembly at startup, mirroring SessionTools'
 		// applyActiveToolsByName: script removes program tools from the direct
@@ -5028,7 +5046,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				? undefined
 				: async () => (await BUILTIN_TOOLS.inspect_image(toolSession)) ?? null,
 			createVibeTools:
-				(options.taskDepth ?? 0) === 0 && !options.parentTaskPrefix
+				(options.taskDepth ?? 0) === 0 && !options.parentTaskPrefix && !options.botLane
 					? () => createVibeTools(toolSession)
 					: undefined,
 			createOrchestratorTools: !restrictToolNames ? () => createOrchestratorTools(toolSession) : undefined,

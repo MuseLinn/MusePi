@@ -17,9 +17,13 @@
  * governs file tools, and both must answer for the same effective mode.
  */
 
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { SandboxMode } from "@musepi/sandbox";
+import type { ToolSession } from "..";
 import type { ApprovalMode } from "../approval";
+import { resolveApprovalMode } from "../approval-mode";
+import { targetsLocalSandbox } from "../plan-mode-guard";
 import { resolveSandboxMode } from "./confine";
 
 /** Thrown when a file tool would write outside the workspace it promised to stay in. */
@@ -41,6 +45,33 @@ export class WorkspaceBoundaryError extends Error {
 }
 
 /**
+ * Canonicalize a path for boundary checking: walk upward until an existing
+ * ancestor is found, resolve symlinks on that ancestor with `realpathSync`,
+ * and re-append any non-existent trailing segments. Blocks symlink escapes
+ * while keeping synthetic paths (e.g. unit tests) unchanged.
+ */
+function canonicalizeForBoundary(targetPath: string): string {
+	let current = resolve(targetPath);
+	const tail: string[] = [];
+	for (let depth = 0; depth < 256; depth += 1) {
+		if (existsSync(current)) {
+			try {
+				const real = realpathSync(current);
+				return tail.length > 0 ? join(real, ...tail.reverse()) : real;
+			} catch {
+				return tail.length > 0 ? join(current, ...tail.reverse()) : current;
+			}
+		}
+		const parent = dirname(current);
+		if (parent === current) break;
+		const rel = relative(parent, current);
+		if (rel) tail.push(rel);
+		current = parent;
+	}
+	return resolve(targetPath);
+}
+
+/**
  * Whether a path is inside the workspace.
  *
  * `relative` is the right primitive: it answers "how do I get from root to path", and a
@@ -48,10 +79,29 @@ export class WorkspaceBoundaryError extends Error {
  * string prefixes would accept `/work/project-other` for root `/work/project`.
  */
 export function isWithinWorkspace(candidate: string, workspaceRoot: string): boolean {
-	const rel = relative(resolve(workspaceRoot), resolve(candidate));
+	const rel = relative(canonicalizeForBoundary(workspaceRoot), canonicalizeForBoundary(candidate));
 	if (rel === "") return true;
 	if (isAbsolute(rel)) return false;
 	return rel !== ".." && !rel.startsWith(`..${sep}`);
+}
+
+/**
+ * Enforce the active session's write boundary for a resolved file path.
+ * Session-local `local://` artifacts remain writable unless the sandbox mode
+ * is explicitly `read-only`.
+ */
+export function assertSessionWritable(session: ToolSession, absolutePath: string, rawPath?: string): void {
+	const approvalMode = resolveApprovalMode(session.settings).mode;
+	const sandboxMode = sandboxModeForSettings(session.settings, approvalMode);
+	if (rawPath && targetsLocalSandbox(session, rawPath) && sandboxMode !== "read-only") {
+		return;
+	}
+	assertWritableUnder(
+		absolutePath,
+		[session.cwd, ...(session.additionalDirectories ?? [])],
+		approvalMode,
+		sandboxMode,
+	);
 }
 
 /**

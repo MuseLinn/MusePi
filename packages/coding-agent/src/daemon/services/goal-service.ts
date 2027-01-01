@@ -37,7 +37,10 @@ export interface GoalLiveSession {
 		memoryMode?: "persistent" | "incognito" | "temporary";
 		/** Journal writer: goal mode has to be recorded, or it is lost on the
 		 *  next activate (the TUI already records it this way). */
-		sessionManager: { appendModeChange(mode: string, data?: Record<string, unknown>): string };
+		sessionManager: {
+			appendModeChange(mode: string, data?: Record<string, unknown>): string;
+			getHeader?(): { kind?: string; owner?: { kind?: string } } | null | undefined;
+		};
 		prompt(text: string, options?: Record<string, unknown>): Promise<unknown>;
 		followUp(text: string, images?: unknown, options?: Record<string, unknown>): Promise<unknown>;
 		goalRuntime: {
@@ -119,6 +122,15 @@ export class GoalService implements DaemonService {
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
 		const live = await this.#ensureLive(p.sessionId, conn);
 		const agent = live.agentSession;
+		const header = agent.sessionManager.getHeader?.();
+		if (
+			header?.kind === "bot" ||
+			header?.kind === "group" ||
+			header?.owner?.kind === "bot" ||
+			header?.owner?.kind === "group"
+		) {
+			throw new Error("Goal mode is unavailable in bot and group sessions.");
+		}
 		const current = agent.getGoalModeState();
 		const objective = typeof p.objective === "string" ? p.objective.trim() : "";
 		if (objective) {
@@ -174,6 +186,15 @@ export class GoalService implements DaemonService {
 		}
 		const live = await this.#ensureLive(sessionId, conn);
 		const g = live.agentSession;
+		const header = g.sessionManager.getHeader?.();
+		if (
+			header?.kind === "bot" ||
+			header?.kind === "group" ||
+			header?.owner?.kind === "bot" ||
+			header?.owner?.kind === "group"
+		) {
+			throw new Error("Goal mode is unavailable in bot and group sessions.");
+		}
 		// The goal tool is only active while goal mode is: entering (incl. the
 		// guided interview) adds it to the toolset, leaving restores the pre-goal
 		// set.

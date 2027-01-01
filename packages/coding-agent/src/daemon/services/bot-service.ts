@@ -185,6 +185,12 @@ export interface BotServiceDeps {
 	/** Called after `bot.upsert` writes a changed `workSurface` ("Works on") so
 	 *  live sessions enforce the updated surface immediately. */
 	onBotWorkSurfaceWritten?(botId: string): void | Promise<void>;
+	/** Called after `bot.upsert` writes a changed `computer.level` so live
+	 *  sessions and helpers enforce tightened desktop access immediately. */
+	onBotComputerLevelWritten?(botId: string): void | Promise<void>;
+	/** Called after `bot.personaWrite` updates SOUL/USER/IDENTITY so idle live
+	 *  sessions pick up the fresh persona on the next turn. */
+	onBotPersonaWritten?(botId: string): void | Promise<void>;
 	/** Preset hard-check for `bot.duplicate` (dsbot checkedPreset parity):
 	 *  whether a pinned preset id is in the authoritative usable set.
 	 *  Injected by the host (presets enumeration); absent = no check, the
@@ -733,6 +739,13 @@ export class BotService implements DaemonService {
 				// A synchronous throw from the dep must not fail the write.
 			}
 		}
+		if (stored?.computer?.level !== identity.computer?.level) {
+			try {
+				void Promise.resolve(this.#deps.onBotComputerLevelWritten?.(identity.id)).catch(() => {});
+			} catch {
+				// A synchronous throw from the dep must not fail the write.
+			}
+		}
 		// The lane keeps exactly one main bot, and a lane with none has no
 		// default entry: a bot created while no main exists becomes it,
 		// whichever door created it (the GUI re-derived this per door and
@@ -891,6 +904,11 @@ export class BotService implements DaemonService {
 		const agentDir = this.#dir();
 		if (!readBot(botId, agentDir)) throw new Error(`bot.personaWrite: unknown bot "${botId}"`);
 		writeBotPersonaPart(botId, part, params.text, agentDir);
+		try {
+			void Promise.resolve(this.#deps.onBotPersonaWritten?.(botId)).catch(() => {});
+		} catch {
+			// A synchronous throw from the dep must not fail the write.
+		}
 		this.#notifyChanged();
 		return { ok: true };
 	}

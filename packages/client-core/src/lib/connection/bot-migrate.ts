@@ -91,7 +91,7 @@ export async function migrateBotBetweenNodes(
 	for (const part of ["identity", "soul", "user"] as const) {
 		const text = pkg.persona?.[part];
 		if (typeof text === "string" && text.trim().length > 0) {
-			await pool.request(targetNodeId, "bot.personaWrite", { id: botId, part, content: text });
+			await pool.request(targetNodeId, "bot.personaWrite", { id: botId, part, text });
 		}
 	}
 

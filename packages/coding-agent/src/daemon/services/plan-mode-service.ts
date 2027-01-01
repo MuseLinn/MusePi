@@ -47,6 +47,7 @@ export interface PlanLiveSession {
 			/** Journal writer: plan mode has to be recorded, or it is lost on the
 			 *  next activate (the TUI already records it this way). */
 			appendModeChange(mode: string, data?: Record<string, unknown>): string;
+			getHeader?(): { kind?: string; owner?: { kind?: string } } | null | undefined;
 		};
 	};
 }
@@ -145,6 +146,15 @@ export class PlanModeService implements DaemonService {
 		if (typeof p.sessionId !== "string") throw new Error("sessionId required");
 		const live = await this.#ensureLive(p.sessionId, conn);
 		const g = live.agentSession;
+		const header = g.sessionManager.getHeader?.();
+		if (
+			header?.kind === "bot" ||
+			header?.kind === "group" ||
+			header?.owner?.kind === "bot" ||
+			header?.owner?.kind === "group"
+		) {
+			throw new Error("Plan mode is unavailable in bot and group sessions.");
+		}
 		const on = typeof p.enabled === "boolean" ? p.enabled : !(g.getPlanModeState()?.enabled === true);
 		if (on) {
 			g.setPlanModeState({ enabled: true, planFilePath: "" });

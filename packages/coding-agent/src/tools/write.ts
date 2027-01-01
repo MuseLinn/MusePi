@@ -71,8 +71,7 @@ import {
 	spliceConflict,
 } from "./conflict-detect";
 import type { ToolSession } from "./contract";
-import { resolveSandboxMode } from "./execution/confine";
-import { assertWritableUnder } from "./execution/workspace-boundary";
+import { assertSessionWritable, sandboxModeForSettings, WorkspaceBoundaryError } from "./execution/workspace-boundary";
 import { invalidateFsScanAfterWrite } from "./fs-cache-invalidation";
 import { type OutputMeta, outputMeta } from "./output-meta";
 import { enforcePlanModeWrite, resolvePlanPath, unwrapHashlineHeaderPath } from "./plan-mode-guard";
@@ -1126,6 +1125,17 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 					// Handler-owned writes mutate user data outside the local
 					// sandbox. xd:// dispatches retain each wrapped tool's tier.
 					if (scheme !== "xd") {
+						if (scheme !== "local") {
+							const approvalMode = resolveApprovalMode(this.session.settings).mode;
+							if (sandboxModeForSettings(this.session.settings, approvalMode) === "read-only") {
+								throw new WorkspaceBoundaryError(
+									path,
+									this.session.cwd,
+									`Refusing to write: the sandbox mode is read-only, so file writes are refused everywhere. ` +
+										`Switch tools.sandboxMode to auto or workspace-write to write.`,
+								);
+							}
+						}
 						enforcePlanModeWrite(this.session, path, { op: "update" });
 						emitWriteProgress(onUpdate, cleanContent, path);
 					}
@@ -1217,6 +1227,7 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 			}
 			const resolvedArchivePath = await this.#resolveArchiveWritePath(path);
 			if (resolvedArchivePath) {
+				assertSessionWritable(this.session, resolvedArchivePath.absolutePath, path);
 				enforcePlanModeWrite(this.session, resolvedArchivePath.archivePath, {
 					op: resolvedArchivePath.exists ? "update" : "create",
 				});
@@ -1244,6 +1255,7 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 
 			const resolvedSqlitePath = await this.#resolveSqliteWritePath(path);
 			if (resolvedSqlitePath) {
+				assertSessionWritable(this.session, resolvedSqlitePath.absolutePath, path);
 				enforcePlanModeWrite(this.session, resolvedSqlitePath.sqlitePath, { op: "update" });
 
 				emitWriteProgress(onUpdate, cleanContent, path, resolvedSqlitePath.absolutePath);
@@ -1265,15 +1277,7 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 			const absolutePath = resolvePlanPath(this.session, path);
 			// A file tool's write never reaches the process sandbox, so the boundary is
 			// enforced here. Only levels that promise one are checked (see the module).
-			assertWritableUnder(
-				absolutePath,
-				[this.session.cwd, ...(this.session.additionalDirectories ?? [])],
-				resolveApprovalMode(this.session.settings).mode,
-				resolveSandboxMode(
-					resolveApprovalMode(this.session.settings).mode,
-					this.session.settings.get("tools.sandboxMode") as string | undefined,
-				),
-			);
+			assertSessionWritable(this.session, absolutePath, path);
 			const batchRequest = getLspBatchRequest(context?.toolCall);
 
 			// Check if file exists and is auto-generated before overwriting

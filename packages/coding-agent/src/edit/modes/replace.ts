@@ -10,6 +10,7 @@ import type { AgentToolResult } from "@musepi/pi-agent-core";
 import type { FileDiagnosticsResult, WritethroughCallback, WritethroughDeferredHandle } from "../../lsp";
 import type { ToolSession } from "../../tools";
 import { routeWriteThroughBridge } from "../../tools/acp-bridge";
+import { assertSessionWritable } from "../../tools/execution/workspace-boundary";
 import { invalidateFsScanAfterWrite } from "../../tools/fs-cache-invalidation";
 import { outputMeta } from "../../tools/output-meta";
 import { enforcePlanModeWrite, resolvePlanPath } from "../../tools/plan-mode-guard";
@@ -1115,6 +1116,7 @@ export async function executeReplace(
 	}
 
 	const absolutePath = resolvePlanPath(session, path);
+	assertSessionWritable(session, absolutePath, path);
 	const rawContent = await readEditFileText(absolutePath, path);
 	const { bom, text: content } = stripBom(rawContent);
 	const originalEnding = detectLineEnding(content);

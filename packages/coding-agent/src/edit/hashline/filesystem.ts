@@ -26,6 +26,7 @@ import { isInternalUrlPath } from "../../render/path-utils";
 import type { ToolSession } from "../../tools";
 import { routeWriteThroughBridge } from "../../tools/acp-bridge";
 import { assertEditableFileContent } from "../../tools/auto-generated-guard";
+import { assertSessionWritable } from "../../tools/execution/workspace-boundary";
 import { deleteFileWithFallback, writeFileWithFallback } from "../../tools/file-write-fallback";
 import { invalidateFsScanAfterWrite } from "../../tools/fs-cache-invalidation";
 import { enforcePlanModeWrite, resolvePlanPath, targetsLocalSandbox } from "../../tools/plan-mode-guard";
@@ -141,18 +142,23 @@ export class HashlineFilesystem extends Filesystem {
 		const fileOp = options?.fileOp;
 		if (fileOp?.kind === "rem") {
 			enforcePlanModeWrite(this.session, relativePath, { op: "delete" });
+			assertSessionWritable(this.session, this.resolveAbsolute(relativePath), relativePath);
 			return;
 		}
 		if (fileOp?.kind === "move") {
 			enforcePlanModeWrite(this.session, relativePath, { op: "update", move: fileOp.dest });
+			assertSessionWritable(this.session, this.resolveAbsolute(relativePath), relativePath);
+			assertSessionWritable(this.session, this.resolveAbsolute(fileOp.dest), fileOp.dest);
 			return;
 		}
 		enforcePlanModeWrite(this.session, relativePath, { op: "update" });
+		assertSessionWritable(this.session, this.resolveAbsolute(relativePath), relativePath);
 	}
 
 	override async delete(relativePath: string): Promise<void> {
 		enforcePlanModeWrite(this.session, relativePath, { op: "delete" });
 		const absolutePath = this.resolveAbsolute(relativePath);
+		assertSessionWritable(this.session, absolutePath, relativePath);
 		try {
 			await deleteFileWithFallback(absolutePath);
 		} catch (error) {
@@ -173,6 +179,8 @@ export class HashlineFilesystem extends Filesystem {
 		enforcePlanModeWrite(this.session, fromRelative, { op: "update", move: toRelative });
 		const fromAbsolute = this.resolveAbsolute(fromRelative);
 		const toAbsolute = this.resolveAbsolute(toRelative);
+		assertSessionWritable(this.session, fromAbsolute, fromRelative);
+		assertSessionWritable(this.session, toAbsolute, toRelative);
 		if (content !== undefined) {
 			// The one `edit` write that does not pass through the writethrough, so it
 			// routes to the fallback seam directly. `patcher.ts` always supplies

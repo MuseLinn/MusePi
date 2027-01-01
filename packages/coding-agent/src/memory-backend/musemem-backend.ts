@@ -221,6 +221,7 @@ export const musememBackend: MemoryBackend = {
 		].join("\n");
 		return {
 			context: block,
+			ephemeral: true,
 			commit: () => true,
 		};
 	},

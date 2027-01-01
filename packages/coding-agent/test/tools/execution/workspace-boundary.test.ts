@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { isAbsolute } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import {
 	assertWritableUnder,
 	isWithinWorkspace,
@@ -96,6 +98,24 @@ describe("assertWritableUnder", () => {
 		expect(() => assertWritableUnder("/etc/passwd", ["/work/project", "/work/extra"], "review")).toThrow(
 			WorkspaceBoundaryError,
 		);
+	});
+
+	test("blocks a symlink inside the workspace pointing outside", () => {
+		const root = mkdtempSync(join(tmpdir(), "musepi-boundary-"));
+		try {
+			const ws = join(root, "ws");
+			const outside = join(root, "outside");
+			mkdirSync(ws, { recursive: true });
+			mkdirSync(outside, { recursive: true });
+			writeFileSync(join(outside, "bot.json"), "{}");
+			const link = join(ws, "escape");
+			symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
+			expect(isWithinWorkspace(join(link, "bot.json"), ws)).toBe(false);
+			expect(isWithinWorkspace(join(link, "new-file.json"), ws)).toBe(false);
+			expect(() => assertWritableUnder(join(link, "bot.json"), ws, "review")).toThrow(WorkspaceBoundaryError);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });
 

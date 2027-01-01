@@ -5890,7 +5890,12 @@ export class AgentSession {
 	 */
 	async runMemoryEnqueue(): Promise<void> {
 		const backend = await resolveMemoryBackend(this.settings);
-		await backend.enqueue(this.settings.getAgentDir(), this.sessionManager.getCwd(), this);
+		const { memoryDirectoryFor } = await import("../memory-backend/memory-directory");
+		await backend.enqueue(
+			this.settings.getAgentDir(),
+			memoryDirectoryFor(this.sessionManager.getCwd(), this.getMemoryScope()),
+			this,
+		);
 	}
 
 	/** Toggle automatic compaction. */

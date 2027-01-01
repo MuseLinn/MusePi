@@ -415,7 +415,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 		loadMode: "essential",
 		description: createBotDescription.trim(),
 		parameters: createBotSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(_toolCallId: string, params: CreateBotParams): Promise<AgentToolResult<unknown, unknown>> {
 			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
 			if (!handle.isMain()) return textResult(refusal(handle, "create bots"));
@@ -908,7 +908,7 @@ export function createDeleteBotTool(handle: BotTeamHandle): CustomTool<typeof de
 		loadMode: "essential",
 		description: deleteBotDescription.trim(),
 		parameters: deleteBotSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(_toolCallId: string, params: DeleteBotParams): Promise<AgentToolResult<unknown, unknown>> {
 			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
 			if (!handle.isMain()) return textResult(refusal(handle, "delete bots"));
@@ -946,7 +946,7 @@ export function createDeleteGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 		loadMode: "essential",
 		description: deleteGroupDescription.trim(),
 		parameters: deleteGroupSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(_toolCallId: string, params: DeleteGroupParams): Promise<AgentToolResult<unknown, unknown>> {
 			const sender = handle.sender();
 			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
@@ -1036,7 +1036,7 @@ export function createPostToGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 		loadMode: "essential",
 		description: postToGroupDescription.trim(),
 		parameters: postToGroupSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(
 			_toolCallId: string,
 			params: PostToGroupParams,
@@ -1160,7 +1160,7 @@ export function createUpdateBotTool(handle: BotTeamHandle): CustomTool<typeof up
 		loadMode: "essential",
 		description: updateBotDescription.trim(),
 		parameters: updateBotSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(_toolCallId: string, params: UpdateBotParams): Promise<AgentToolResult<unknown, unknown>> {
 			if (!handle.sender()) return textResult({ ok: false, error: "this session is not a bot conversation" });
 			if (!handle.isMain())
@@ -1247,7 +1247,7 @@ export function createDelegateBotTool(handle: BotTeamHandle): CustomTool<typeof 
 		loadMode: "essential",
 		description: delegateBotDescription.trim(),
 		parameters: delegateBotSchema,
-		approval: () => ({ tier: "write", policy: "allow" }),
+		approval: () => ({ tier: "write" }),
 		async execute(_toolCallId: string, params: DelegateBotParams): Promise<AgentToolResult<unknown, unknown>> {
 			const sender = handle.sender();
 			if (!sender) return textResult({ ok: false, error: "this session is not a bot conversation" });
