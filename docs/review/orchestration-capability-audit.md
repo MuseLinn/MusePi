@@ -1,44 +1,44 @@
 # MusePi 能力全景盘点与多 Agent 编排底座收口审计
 
-> 状态：Open Audit（遵循 `.agents/rules/documentation.md`，收口完成后迁出活文档并清理本审计单）
+> 状态：Phase 2 & Phase 3A–3D 已完成落地；剩余 F1/F2/F5 跨 Lane 深水收口项保留在 Phase 4 待办
 > 范围：`packages/coding-agent/src/`（`tools/`、`slash-commands/`、`modes/`、`presets/`、`task/`、`workflow/`、`eval/`、`irc/`、`bots/`）及对应 `docs/`
 
 ---
 
-## 1. 目标四层架构（收口方向）
+## 1. 目标四层架构（当前已落地状态）
 
 原则：**能力按层级沉淀，策略按 Lane（Workbench / Bot）裁剪，不把通用运行时做成某一 Lane 的私有品。**
 
 ```mermaid
 flowchart TB
     subgraph L3U["L3 用户侧入口 (User-Facing)"]
-        U1["斜杠命令<br/>slash-commands/builtin-registry.ts"]
+        U1["斜杠命令 (84 / 含别名 94)<br/>slash-commands/builtin-registry.ts"]
         U2["魔法词 & 模式预设<br/>modes/ · presets/"]
         U3["GUI / TUI / 审批卡<br/>client-core · tui"]
     end
 
     subgraph L3M["L3 模型侧入口 (Model-Facing)"]
-        M1["核心工具<br/>BUILTIN_TOOLS (70)"]
-        M2["编排工具<br/>list_workflows · run_workflow (待接线)"]
+        M1["核心工具<br/>BUILTIN_TOOLS (72)"]
+        M2["编排工具 (已接线)<br/>list_workflows · run_workflow"]
         M3["内置专职子 Agent<br/>scout · reviewer · security-reviewer · sonic · task"]
     end
 
     subgraph L2["L2 统一编排运行时 (Orchestration Runtime)"]
         O1["Workflow 内核 (workflow/)<br/>phase · parallel · pipeline · agent"]
-        O2["待补原语<br/>gate(审批) · handoff(换人) · verifier(验真)"]
-        O3["内置高阶模式（薄封装）<br/>/run-workflow · /boost · /swarm · /teamwork"]
+        O2["高阶原语 (已落地)<br/>gate(审批) · handoff(换人) · verify(验真)"]
+        O3["内置高阶模式（薄封装，已落地）<br/>/run-workflow · /boost · /swarm · /teamwork"]
     end
 
     subgraph L1["L1 通用执行与通信底座 (Execution & Messaging)"]
         E1["唯一子 Agent 调度器<br/>task/structured-subagent.ts"]
-        E2["消息总线 & 持久化 Board<br/>irc/bus.ts + AgentLifecycleManager"]
-        E3["脚本执行器<br/>eval/ + QuickJS WASM (下沉自 run_code)"]
+        E2["消息总线 & 持久化 Board (已落地)<br/>irc/bus.ts + irc/shared-board.ts"]
+        E3["脚本执行器<br/>eval/ (F1: QuickJS WASM 下沉待 Phase 4)"]
     end
 
     subgraph L0["L0 隔离、安全与配额底座 (Isolation & Guardrails)"]
-        S1["OS 沙箱 (fail-closed)<br/>eval/confinement.ts · @musepi/sandbox"]
+        S1["OS 沙箱 (fail-closed，已落地)<br/>eval/confinement.ts · @musepi/sandbox"]
         S2["文件/分支隔离<br/>task/worktree.ts · 专属项目目录"]
-        S3["统一预算与并发熔断<br/>BudgetGuard (原子预扣 + provider-concurrency)"]
+        S3["统一硬预算与并发熔断 (已落地)<br/>task/budget-guard.ts (BudgetGuard)"]
     end
 
     L3U --> L2
@@ -56,7 +56,7 @@ flowchart TB
 
 | 分组文件 | 已注册命令 | 备注 / 关注点 |
 | :--- | :--- | :--- |
-| `builtin-modes.ts` | `/security`, `/settings`, `/setup`, `/plan`, `/plan-review`, `/vibe`, `/goal`, `/guided-goal`, `/loop`, `/queue`, `/model`, `/switch`, `/fast`, `/extended-context`, `/computer`, `/vision`, `/prewalk`, `/preset`, `/design`, `/modes` | 模式入口高度密集；`/prewalk`、`/goal`、`/plan`、`/vibe`、`/loop` 与魔法词功能有重叠 |
+| `builtin-modes.ts` | `/security`, `/settings`, `/setup`, `/plan`, `/plan-review`, `/vibe`, `/goal`, `/guided-goal`, `/loop`, `/run-workflow`（别名 `/wf`, `/workflowz`）, `/boost`, `/swarm`, `/teamwork`, `/queue`, `/model`, `/switch`, `/fast`, `/extended-context`, `/computer`, `/vision`, `/prewalk`, `/preset`, `/design`, `/modes` | 已补齐 L3 薄封装编排模式（`/run-workflow`、`/boost`、`/swarm`、`/teamwork`），统一跨 TUI / ACP / GUI |
 | `builtin-session.ts` | `/todo`, `/session`, `/jobs`, `/usage`, `/stats`, `/changelog`, `/hotkeys`, `/tools`, `/context`, `/extensions`, `/agents`, `/branch`, `/fork`, `/tree`, `/trace`, `/import-session`, `/login`, `/logout`, `/mcp`, `/search` | 会话查询、分支与观测 |
 | `builtin-lifecycle.ts` | `/ssh`, `/new`, `/fresh`, `/clear`, `/drop`, `/compact`, `/shake`, `/handoff`, `/resume`, `/pin`, `/btw`, `/tan`, `/omfg`, `/retry`, `/debug`, `/memory`, `/rename`, `/move`, `/add-dir`, `/remove-dir`, `/dirs`, `/exit` | `/handoff` 仅限 Workbench 手动交接；Bot 侧另有一套 GUI 拦截的 `/new-part`（`/换段`） |
 | `builtin-collaboration.ts` | `/advisor`, `/export`, `/dump`, `/share`, `/collab`, `/pair`, `/join`, `/leave`, `/browser`, `/copy`, `/github` | `/advisor` 在 Bot Lane 被硬禁用 |
@@ -68,9 +68,9 @@ flowchart TB
 | 入口 | 源码位置 | 触发方式与行为 | 状态评估 |
 | :--- | :--- | :--- | :--- |
 | `ultrathink` | `modes/ultrathink.ts` | 独立小写词触发高思考强度 | Active |
-| `orchestrate` | `modes/orchestrate.ts` | 独立小写词注入 `orchestrate-notice.md`（替代旧 `/orchestrate`） | **待收口**：靠软提示词驱动，与后续 `/swarm` 边界模糊 |
-| `workflowz` | `modes/workflow.ts` | 独立小写词注入 `workflow-notice.md`（引导批量 `task`） | **重复/易混淆**：与 `workflow/`（TS Dynamic Workflows）重名冲突 |
-| `+Nk` / `+Nk!` | `modes/turn-budget.ts` | 回合软/硬输出 token 预算 | Active（并发子 Agent 场景存在透支漏洞，见第 5 节） |
+| `orchestrate` | `modes/orchestrate.ts` | 独立小写词注入 `orchestrate-notice.md`（替代旧 `/orchestrate`） | Active（已与 `/swarm`、`/teamwork` 明确分层） |
+| `workflowz` | `modes/workflow.ts` | 独立小写词注入 `workflow-notice.md`（引导批量 `task`） | **已收口（Phase 2）**：合并进 `/run-workflow`（别名 `/wf`、`/workflowz`），项目工作流优先 |
+| `+Nk` / `+Nk!` | `modes/turn-budget.ts` | 回合软/硬输出 token 预算 | **已加固（Phase 3A）**：接入统一 `BudgetGuard` 支持并发子 Agent 协同熔断 |
 
 ### 2.3 内置 Mode Presets（`presets/builtin-modes.ts` & `plugins/prompt/`）
 
@@ -88,15 +88,14 @@ flowchart TB
 | **文件与代码** | 7 | `read`, `write`, `edit`, `glob`, `grep`, `ast_grep`, `ast_edit` | Workbench + Bot 通用 |
 | **代码智能与调试** | 4 | `lsp`, `debug`, `security_scan`, `checkpoint`, `rewind`（共 5 项含快照） | 通用（部分按环境启用） |
 | **脚本与终端执行** | 12 | `bash`, `eval`, `run_code`, `wait_for_script`, `terminal_open/send/read/list/close/signal`, `user_terminal_list/read` | **`run_code`/`wait_for_script` 被锁死仅 Bot `codeMode` 可用** |
-| **编排、子 Agent 与进程** | 8 | `task`, `process`, `send_message`, `list_agents`, `check_inbox`, `job_list`, `job_kill`, `job_output` | **`task`/`send_message`/`list_agents`/`check_inbox` 在 Bot Lane 硬禁用** |
+| **编排、子 Agent 与进程** | 10 | `task`, `list_workflows`, `run_workflow`, `process`, `send_message`, `list_agents`, `check_inbox`, `job_list`, `job_kill`, `job_output` | `list_workflows`/`run_workflow` 已于 Phase 2 注册进 `BUILTIN_TOOLS`（总计 72）；`task`/IRC 在 Bot Lane 硬禁用 |
 | **浏览与桌面控制** | 5 | `web_search`, `browser`, `browser_handoff`, `computer`, `computer_handoff` | 通用（受权限/开关控制） |
 | **记忆、知识与技能** | 8 | `memory_edit`, `retain`, `recall`, `reflect`, `learn`, `knowledge`, `library`, `manage_skill` | Bot 强制锁定 `musemem` 后端 |
 | **交互、凭据与系统** | 14 | `ask`, `todo`, `notify_user`, `present`, `inspect_image`, `github`, `connector_catalog`, `client_introspect`, `settings`, `request_card/contact/login/one_time_code/secret`, `list_secrets`, `secret_request` | 通用 |
 | **办公与邮件** | 9 | `office_render`, `office_convert`, `office_recalculate`, `mail_list/search/read/draft/send/connect` | 按连接器/能力激活 |
-| **内置插件工具 (`PLUGIN_TOOL_NAMES`)** | 3 | `widget`, `board`, `run_subagent` | **`run_subagent` 仅 Bot 实验开关可用，与 `task` 双轨重复** |
+| **内置插件工具 (`PLUGIN_TOOL_NAMES`)** | 3 | `widget`, `board`, `run_subagent` | **`run_subagent` 仅 Bot 实验开关可用，与 `task` 双轨重复（F2 待 Phase 4 收口）** |
 | **Bot 专属工具 (`BOT_TOOL_NAMES`)** | 19 | `manage_bot_profile`, `message_bot`, `react`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`, `list_bot_templates`, `list_bot_models`, `create_group`, `update_group`, `delete_group`, `leave_group`, `post_to_group`, `bot_history`, `delegate_bot`, `check_work`, `cancel_work`, `ask_delegator` | Bot Lane 注入；其中 `delegate_bot`/`check_work`/`cancel_work` 与 Workbench 任务/IRC 体系重复 |
 | **隐藏工具 (`HIDDEN_TOOL_NAMES`)** | 3 | `yield`, `goal`, `think` | `goal` 在 Bot Lane 硬禁用 |
-| **未接线工具（Unwired）** | 2 | **`list_workflows`, `run_workflow`**（`tools/workflow.ts:421`） | **已实现、有文档、有单测，但未注册进 `BUILTIN_TOOLS`** |
 
 ### 3.2 内置 Subagent 角色（`task/agents.ts`）
 
@@ -116,22 +115,25 @@ flowchart TB
 
 ---
 
-## 5. 已实证漏洞、Bug 与文档漂移清单
+## 5. 已实证漏洞、Bug 与文档漂移清单（修复追踪）
 
-| 优先级 | 位置 | 实证问题 | 修复方向 |
+| 优先级 | 位置 | 实证问题 | 状态与落地点 |
 | :---: | :--- | :--- | :--- |
-| **P0 安全** | `workflow/discovery.ts:347-352`<br/>`tools/workflow.ts:270-287` | `loadWorkflow()` 在主进程直接 `import(moduleUrl)` 执行未沙箱化 TS 代码，且 `formatApprovalDetails` **不展示 workflow 源码** | 审批卡强制展示脚本源码/摘要；执行迁入受限沙箱（QuickJS WASM 或 `eval/confinement.ts` OS 沙箱子进程） |
-| **P0 Bug** | `workflow/runner.ts:187-229` | ① `createSubagentWorkflowRunner` 未透传 `isolation`，`ctx.parallel()` 并发写同一工作区会互相覆盖；② L209-221 在 schema 模式下先 `return` 跳过了 `exitCode !== 0 \|\| result.error` 校验，静默吞错；③ 未查 `turnBudget` | 扩展 `WorkflowAgentInvocation` 支持 `isolation`；先检查退出码/错误再返回；接入统一 `BudgetGuard` |
-| **P1 安全** | `eval/confinement.ts:24-25` | `!context?.sandbox` 时静默回退 `"danger-full-access"`，生产宿主漏挂插件不会 fail-closed | 仅在显式测试/无沙箱配置下放行，生产默认 fail-closed |
-| **P1 Bug** | `eval/agent-bridge.ts:126-131` | 硬预算 `+Nk!` 仅在派发前检查一次，无预扣/执行中熔断，`parallel()` 并发会击穿上限 | 引入统一 `BudgetGuard`（支持并发占位与执行中 abort） |
-| **P1 断层** | `tools/workflow.ts:421` | `createWorkflowTools` 全仓无生产调用方，`list_workflows`/`run_workflow` 模型侧不可见 | 修复上述 P0 后正式注册进 `BUILTIN_TOOLS` 并纳入能力总表 |
-| **P2 缺口** | `irc/bus.ts:49,68-69` | 进程内内存 Map（`MAILBOX_CAP = 100` 超限丢弃），无持久化共享 Board 与重启恢复 | 在 `IrcBus` 上补充持久化 append-only Board（供 `/swarm` 面板与广播） |
-| **P2 漂移** | `docs/tools/eval.md:26-52`<br/>`docs/bot-lane.md:108-119` | `eval.md` 仍写旧 `cells[]` 数组且缺 `rb`/`jl`（与 `tools/eval.ts:101-105` 漂移）；`bot-lane.md` L108 与 L117 对隐藏工具卡开关自相矛盾 | 同步文档并补防漂移校验脚本 |
+| **P0 安全** | `workflow/discovery.ts`<br/>`tools/workflow.ts` | `loadWorkflow()` 在主进程直接 `import(moduleUrl)` 执行未沙箱化 TS 代码，且 `formatApprovalDetails` 不展示 workflow 源码 | **部分已修（Phase 2 `b9b6cf303`）**：已加 `allowedRootDir` 真实路径禁闭并在审批卡强制展示源码与宿主执行提示；进程外/QuickJS 沙箱隔离保留至 Phase 4（F1） |
+| **P0 Bug** | `workflow/runner.ts` | ① 未透传 `isolation`；② schema 模式吞掉 `exitCode !== 0 \|\| result.error`；③ 未查 `turnBudget` | **已修复（Phase 2 `b9b6cf303` + Phase 3A `d07bfed62`）**：已透传 `isolation`、先校验退出码再允许纯 schema 修复、接入 `BudgetGuard` |
+| **P1 安全** | `eval/confinement.ts` | `!context?.sandbox` 时静默回退 `"danger-full-access"` | **已修复（Phase 3A `d07bfed62`）**：`review` / `workspace-write` / `read-only` 缺沙箱插件时抛出 `ConfinementRequiredError`（fail-closed） |
+| **P1 Bug** | `eval/agent-bridge.ts` | 硬预算 `+Nk!` 无并发占位与执行中熔断 | **已修复（Phase 3A `d07bfed62`）**：统一为 `task/budget-guard.ts`（`acquireHardBudgetLease` 支持并发 sibling 协同熔断） |
+| **P1 断层** | `tools/workflow.ts` | `list_workflows` / `run_workflow` 未注册进 `BUILTIN_TOOLS` | **已修复（Phase 2 `b9b6cf303`）**：已接入 `BUILTIN_TOOLS` 并纳入 `scripts/check-capability-map.ts` 校验 |
+| **P2 缺口** | `irc/bus.ts` | 内存邮箱无持久化共享 Board 与重启恢复 | **已修复（Phase 3B `5a4b79979`）**：新增 append-only JSONL `SharedBoard` 并挂载到 `IrcBus.openBoard()` |
+| **P2 漂移** | `docs/tools/eval.md`<br/>`docs/bot-lane.md` | `eval.md` 与 `tools/eval.ts` 漂移；`bot-lane.md` 隐藏工具卡说明自相矛盾 | **已修复（Phase 2 `b9b6cf303`）**：文档已同步并接入 `scripts/check-capability-map.ts` 防漂移校验 |
 
 ---
 
-## 6. 建议的后续执行顺序
+## 6. 执行进度与剩余规划
 
-1. **Phase 1.5（防漂移护栏 + 文档定型）**：新增轻量校验脚本 `scripts/check-capability-map.ts`（自动对账 `BUILTIN_TOOL_NAMES`、`BUILTIN_SLASH_COMMAND_REGISTRY`、`task/agents.ts` 与总表），并在 `README.md` / `README.zh-CN.md` 放精简四层架构图。
-2. **Phase 2（底座止血，优先修 P0/P1）**：修复 `workflow/` 安全与吞错 Bug、透传 `isolation`、接入 `BUILTIN_TOOLS`，同步修 `eval/confinement.ts` 与 `eval/agent-bridge.ts` 并发预算，清理两处文档漂移。
-3. **Phase 3（底座原语与高阶模式）**：下沉 `run_code` QuickJS 沙箱与 `steward/handoff`，补齐 `workflow/` 的 `gate` / `handoff` / `verifier` 与持久化 Board，按 `/run-workflow` → `/boost` → `/swarm` → `/teamwork` 顺序渐进落地。
+1. **Phase 1.5 & Phase 2（已完成 — `b9b6cf303`）**：落地 `scripts/check-capability-map.ts`、README 四层架构图、`workflow/` P0 路径禁闭/审批源码预览/isolation 透传/错误不吞、`list_workflows` & `run_workflow` 注册进 `BUILTIN_TOOLS`、`workflowz` 合并进 `/run-workflow`，同步修复 `eval.md` / `bot-lane.md` 文档漂移。
+2. **Phase 3A（已完成 — `d07bfed62`）**：统一 `task/budget-guard.ts`（`eval` 与 `workflow` 共享硬预算租约与并发熔断）并将 `eval/confinement.ts` 改为 fail-closed。
+3. **Phase 3B（已完成 — `5a4b79979`）**：新增持久化 append-only JSONL `SharedBoard`（原子认领、乐观锁、DAG 依赖、截断尾行恢复）并挂载到 `IrcBus`。
+4. **Phase 3C（已完成 — `014c104aa`）**：在 `workflow/` 补齐 `ctx.gate()`（默认 fail-closed + UI 确认代理）、`ctx.handoff()`（结构化交接包 + 继承 schema 校验）与 `ctx.verify()`（独立产出-验真-修复闭环）。
+5. **Phase 3D（已完成 — `80a090154`）**：注册薄封装 L3 编排模式 `/boost`、`/swarm`、`/teamwork`，补充防漂移断言并同步更新中英文 README 架构图。
+6. **Phase 4（可选深水收口待办）**：F1（将 QuickJS-ng WASM 沙箱下沉至 L0/L1 供 Workbench/Workflow 复用）、F2（将 Bot `run_subagent` 收编进 `structured-subagent` 异步 profile）、F5（统一外部本地引擎 `task/external.ts` 与 `local-acp` 适配层）。
