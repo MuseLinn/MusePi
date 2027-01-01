@@ -1,4 +1,4 @@
-import { useBackdropDismiss, useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur, useBackdropDismiss, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -155,8 +155,12 @@ export function AdaptiveModalSheet({
 					</div>
 				</div>
 				{subHeader && <div className="ams-subheader">{subHeader}</div>}
-				<div ref={bodyRef} className="ams-body">
-					{body ?? children}
+				<div className="ams-body-frame gui-scroll-frame">
+					<div ref={bodyRef} className="ams-body">
+						{body ?? children}
+					</div>
+					<ScrollEdgeBlur edge="top" />
+					<ScrollEdgeBlur edge="end" />
 				</div>
 			</div>
 		</div>,

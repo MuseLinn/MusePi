@@ -1,7 +1,7 @@
 import { playSpark } from "@musepi/client-motion";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { SearchField } from "@musepi/client-ui-primitives/client";
+import { ScrollEdgeBlur, SearchField, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	Archive,
@@ -1053,6 +1053,8 @@ export function SessionsSheet({
 		}
 		return [...set];
 	}, [sessions]);
+	const listRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(listRef);
 
 	const liveSnap = typeof client.getSnapshot === "function" ? client.getSnapshot() : null;
 	const needsMeItems = useMemo(
@@ -1425,110 +1427,114 @@ export function SessionsSheet({
 					/>
 				)}
 				<PullToRefresh variant="list" onRefresh={handleRefresh}>
-					<div className="ss-list">
-						<NeedsMeStrip
-							items={needsMeItems}
-							onJump={sessionId => {
-								onSelect(sessionId);
-								onClose();
-							}}
-						/>
-						{!hasAnyVisible && (
-							<p className="ss-empty">
-								{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
-							</p>
-						)}
-						{renderTreeRows(visibleProject)}
-						{showBots && (visibleBots.length > 0 || visibleBotOrphans.length > 0 || onCreateBot) && (
-							<p className="ss-lane-title">
-								<span>{t("agents.botsTitle")}</span>
-								{onCreateBot ? (
-									<button
-										type="button"
-										className="ss-lane-action"
-										data-lane-action="create-bot"
-										onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
-										aria-label={t("agents.botsCreate")}
-										title={t("agents.botsCreate")}
-									>
-										＋
-									</button>
-								) : null}
-							</p>
-						)}
-						{visibleBots.map(session => renderRow(session))}
-						{orphanRows(visibleBotOrphans)}
-						{showBots &&
-							(visibleGroups.length > 0 ||
-								visibleGroupOrphans.length > 0 ||
-								(onCreateGroup && bots.length >= 2)) && (
+					<div className="ss-list-frame gui-scroll-frame">
+						<div ref={listRef} className="ss-list">
+							<NeedsMeStrip
+								items={needsMeItems}
+								onJump={sessionId => {
+									onSelect(sessionId);
+									onClose();
+								}}
+							/>
+							{!hasAnyVisible && (
+								<p className="ss-empty">
+									{query.trim().length > 0 ? t("general.noResults") : t("transcript.noSessionsYet")}
+								</p>
+							)}
+							{renderTreeRows(visibleProject)}
+							{showBots && (visibleBots.length > 0 || visibleBotOrphans.length > 0 || onCreateBot) && (
 								<p className="ss-lane-title">
-									<span>{t("agents.groupsTitle")}</span>
-									{onCreateGroup && bots.length >= 2 ? (
+									<span>{t("agents.botsTitle")}</span>
+									{onCreateBot ? (
 										<button
 											type="button"
 											className="ss-lane-action"
-											data-lane-action="create-group"
-											onClick={() => {
-												setGroupNameDraft("");
-												setPicking(picking === null ? [] : null);
-											}}
-											aria-label={t("agents.groupsCreate")}
-											aria-expanded={picking !== null}
-											title={t("agents.groupsCreate")}
+											data-lane-action="create-bot"
+											onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
+											aria-label={t("agents.botsCreate")}
+											title={t("agents.botsCreate")}
 										>
 											＋
 										</button>
 									) : null}
 								</p>
 							)}
-						{showBots && picking !== null && onCreateGroup ? (
-							<div className="ss-lane-picker" data-lane-picker="group">
-								<input
-									type="text"
-									className="ss-lane-name-input"
-									data-lane-group-name=""
-									value={groupNameDraft}
-									onChange={event => setGroupNameDraft(event.target.value)}
-									placeholder={t("tools.groupNamePlaceholder")}
-									aria-label={t("agents.groupsFieldName")}
-								/>
-								{bots.map(bot => {
-									const picked = picking.includes(bot.id);
-									return (
-										<button
-											key={bot.id}
-											type="button"
-											className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
-											data-lane-chip={bot.id}
-											aria-pressed={picked}
-											onClick={() =>
-												setPicking(picked ? picking.filter(id => id !== bot.id) : [...picking, bot.id])
-											}
-										>
-											{bot.name}
-										</button>
-									);
-								})}
-								<button
-									type="button"
-									className="ss-lane-picker-create"
-									data-lane-picker-create="group"
-									disabled={picking.length < 2}
-									onClick={() => {
-										const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
-										const roomName = groupNameDraft.trim() || formatMemberList(chosen);
-										onCreateGroup(roomName, picking);
-										setGroupNameDraft("");
-										setPicking(null);
-									}}
-								>
-									{picking.length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
-								</button>
-							</div>
-						) : null}
-						{visibleGroups.map(session => renderRow(session))}
-						{orphanRows(visibleGroupOrphans)}
+							{visibleBots.map(session => renderRow(session))}
+							{orphanRows(visibleBotOrphans)}
+							{showBots &&
+								(visibleGroups.length > 0 ||
+									visibleGroupOrphans.length > 0 ||
+									(onCreateGroup && bots.length >= 2)) && (
+									<p className="ss-lane-title">
+										<span>{t("agents.groupsTitle")}</span>
+										{onCreateGroup && bots.length >= 2 ? (
+											<button
+												type="button"
+												className="ss-lane-action"
+												data-lane-action="create-group"
+												onClick={() => {
+													setGroupNameDraft("");
+													setPicking(picking === null ? [] : null);
+												}}
+												aria-label={t("agents.groupsCreate")}
+												aria-expanded={picking !== null}
+												title={t("agents.groupsCreate")}
+											>
+												＋
+											</button>
+										) : null}
+									</p>
+								)}
+							{showBots && picking !== null && onCreateGroup ? (
+								<div className="ss-lane-picker" data-lane-picker="group">
+									<input
+										type="text"
+										className="ss-lane-name-input"
+										data-lane-group-name=""
+										value={groupNameDraft}
+										onChange={event => setGroupNameDraft(event.target.value)}
+										placeholder={t("tools.groupNamePlaceholder")}
+										aria-label={t("agents.groupsFieldName")}
+									/>
+									{bots.map(bot => {
+										const picked = picking.includes(bot.id);
+										return (
+											<button
+												key={bot.id}
+												type="button"
+												className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
+												data-lane-chip={bot.id}
+												aria-pressed={picked}
+												onClick={() =>
+													setPicking(picked ? picking.filter(id => id !== bot.id) : [...picking, bot.id])
+												}
+											>
+												{bot.name}
+											</button>
+										);
+									})}
+									<button
+										type="button"
+										className="ss-lane-picker-create"
+										data-lane-picker-create="group"
+										disabled={picking.length < 2}
+										onClick={() => {
+											const chosen = bots.filter(bot => picking.includes(bot.id)).map(bot => bot.name);
+											const roomName = groupNameDraft.trim() || formatMemberList(chosen);
+											onCreateGroup(roomName, picking);
+											setGroupNameDraft("");
+											setPicking(null);
+										}}
+									>
+										{picking.length < 2 ? t("agents.groupsCreateNeedsTwo") : t("agents.groupsCreate")}
+									</button>
+								</div>
+							) : null}
+							{visibleGroups.map(session => renderRow(session))}
+							{orphanRows(visibleGroupOrphans)}
+						</div>
+						<ScrollEdgeBlur edge="top" />
+						<ScrollEdgeBlur edge="end" />
 					</div>
 				</PullToRefresh>
 				{projectPickerOpen && (

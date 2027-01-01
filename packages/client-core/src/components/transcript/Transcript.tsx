@@ -18,8 +18,10 @@ import {
 	Volume2,
 } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
+import { isHarmonyShell } from "../../lib/capacitor";
 import { electronBridge } from "../../lib/electron-bridge";
 import { cancelActiveSendFlights, hasPendingSendFlight, playSendFlight } from "../../lib/send-flight";
+import { MobileViewportEdgeBlur } from "../shell/MobileViewportEdgeBlur";
 
 /** Tap the Taptic Engine when the desktop bridge is present (electronAPI
  *  is optional - plain browsers skip it silently). */
@@ -3285,11 +3287,13 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// scroll-affecting path (lock tracking, bottom follow, virtualization)
 	// must talk to the real scroller or it silently no-ops.
 	const scrollerRef = useRef<HTMLElement | null>(null);
+	const [isMobileTranscript, setIsMobileTranscript] = useState(false);
 	const resolveScroller = useCallback((el: HTMLDivElement | null): void => {
 		rootRef.current = el;
 		const sc = el?.closest<HTMLElement>(".gui-transcript") ?? el ?? null;
 		scrollerRef.current = sc;
 		setScrollerEl(prev => (prev === sc ? prev : sc));
+		setIsMobileTranscript(el !== null && !isHarmonyShell() && el.closest('.sh-app[data-surface="mobile"]') !== null);
 	}, []);
 
 	// Scroll-edge feather for the immersive mobile shell. The hook writes
@@ -5791,6 +5795,15 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 					/>
 					<QuoteHighlightLayer rootRef={rootRef} marks={quoteMarks} />
 				</div>
+				{isMobileTranscript && (
+					<MobileViewportEdgeBlur
+						anchorRef={scrollerRef}
+						enabled={isMobileTranscript}
+						topSolid="0px"
+						endSolid="0px"
+						tailPx={32}
+					/>
+				)}
 			</SwipeReplyDisabledContext.Provider>
 		</ImageSideOpenContext.Provider>
 	);

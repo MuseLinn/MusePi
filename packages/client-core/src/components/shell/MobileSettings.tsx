@@ -1,4 +1,4 @@
-import { GuiSelect, type SelectOption } from "@musepi/client-ui-primitives";
+import { GuiSelect, ScrollEdgeBlur, type SelectOption, useScrollShadow } from "@musepi/client-ui-primitives";
 import type { LucideIcon } from "lucide-react";
 import {
 	AlertCircle,
@@ -100,6 +100,7 @@ import { LocalRuntimePanel } from "./LocalRuntimePanel";
 import { MobileCapabilitiesPanel } from "./MobileCapabilitiesPanel";
 import { MobileModelsUsagePanel, useMobileModelsSummary } from "./MobileModelsUsagePanel";
 import { MOBILE_ONBOARDING_OPEN_EVENT, MobileOnboarding } from "./MobileOnboarding";
+import { MobileViewportEdgeBlur } from "./MobileViewportEdgeBlur";
 import { MuseBrandMark } from "./MuseBrandMark";
 import { pressableProps } from "./Pressable";
 import { Segmented } from "./Segmented";
@@ -1372,8 +1373,10 @@ function SettingsSubPage({
 	onBack(): void;
 	children: ReactNode;
 }): ReactNode {
+	const subPageRef = useRef<HTMLDivElement | null>(null);
 	return (
-		<div className="sh-settings-subpage">
+		<div ref={subPageRef} className="sh-settings-subpage">
+			<MobileViewportEdgeBlur anchorRef={subPageRef} selector=".sh-tab-page, .sh-panel" />
 			<header className="sh-settings-subpage-head">
 				<button
 					type="button"
@@ -3250,52 +3253,58 @@ function SettingsDetailPane({
 								? version || undefined
 								: localRuntimeLabel;
 
+	const detailScrollRef = useRef<HTMLElement | null>(null);
+	useScrollShadow(detailScrollRef);
 	return (
-		<aside className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
-			<div className="ms-settings-detail-inner" key={activePage}>
-				<header className="ms-settings-detail-head">
-					<h2>{title}</h2>
-				</header>
-				{activePage !== "search" && !isCapPage && <SettingsHeroCard variant={activePage} badge={heroBadge} />}
-				<div className="ms-settings-detail-body">
-					{activePage === "search" ? (
-						<MobileSettingsSearchView
-							client={client}
-							query={searchQuery}
-							onQueryChange={onSearchQueryChange}
-							onNavigate={onNavigateFromSearch}
-							onSetRequireAuth={onSetRequireAuth}
-						/>
-					) : isCapPage ? (
-						<MobileCapabilitiesPanel
-							mode={activePage}
-							client={client}
-							onOpenLocalLinux={onOpenLocalLinux}
-							onOpenComputers={onOpenComputers}
-						/>
-					) : activePage === "providers" || activePage === "role-models" || activePage === "usage" ? (
-						<MobileModelsUsagePanel
-							section={activePage}
-							client={client}
-							onOpenLocalLinux={onOpenLocalLinux}
-							onOpenComputers={onOpenComputers}
-							onDataChanged={onModelsDataChanged}
-						/>
-					) : activePage === "voice" ? (
-						<div className="sh-settings-subpage ms-settings-detail-subpage">
-							<MobileNativeSpeechCard offline={!client} />
-							{client && <VoicePanel client={client} />}
-						</div>
-					) : activePage === "storage" ? (
-						<MobileStorageSettings onCleared={() => {}} bare />
-					) : activePage === "about" ? (
-						<MobileAboutSettings link={currentLink} onOpenGuide={onOpenGuide} bare />
-					) : (
-						<LocalRuntimePanel currentLink={currentLink} onConnect={onConnect} bare />
-					)}
+		<div className="ms-settings-detail-frame gui-scroll-frame">
+			<aside ref={detailScrollRef} className="ms-settings-detail" aria-label={title} data-detail-page={activePage}>
+				<div className="ms-settings-detail-inner" key={activePage}>
+					<header className="ms-settings-detail-head">
+						<h2>{title}</h2>
+					</header>
+					{activePage !== "search" && !isCapPage && <SettingsHeroCard variant={activePage} badge={heroBadge} />}
+					<div className="ms-settings-detail-body">
+						{activePage === "search" ? (
+							<MobileSettingsSearchView
+								client={client}
+								query={searchQuery}
+								onQueryChange={onSearchQueryChange}
+								onNavigate={onNavigateFromSearch}
+								onSetRequireAuth={onSetRequireAuth}
+							/>
+						) : isCapPage ? (
+							<MobileCapabilitiesPanel
+								mode={activePage}
+								client={client}
+								onOpenLocalLinux={onOpenLocalLinux}
+								onOpenComputers={onOpenComputers}
+							/>
+						) : activePage === "providers" || activePage === "role-models" || activePage === "usage" ? (
+							<MobileModelsUsagePanel
+								section={activePage}
+								client={client}
+								onOpenLocalLinux={onOpenLocalLinux}
+								onOpenComputers={onOpenComputers}
+								onDataChanged={onModelsDataChanged}
+							/>
+						) : activePage === "voice" ? (
+							<div className="sh-settings-subpage ms-settings-detail-subpage">
+								<MobileNativeSpeechCard offline={!client} />
+								{client && <VoicePanel client={client} />}
+							</div>
+						) : activePage === "storage" ? (
+							<MobileStorageSettings onCleared={() => {}} bare />
+						) : activePage === "about" ? (
+							<MobileAboutSettings link={currentLink} onOpenGuide={onOpenGuide} bare />
+						) : (
+							<LocalRuntimePanel currentLink={currentLink} onConnect={onConnect} bare />
+						)}
+					</div>
 				</div>
-			</div>
-		</aside>
+			</aside>
+			<ScrollEdgeBlur edge="top" />
+			<ScrollEdgeBlur edge="end" />
+		</div>
 	);
 }
 
@@ -3317,6 +3326,9 @@ export function MobileSettings({
 	onLeave?(): void;
 }): ReactNode {
 	const isWide = useIsWideSettingsViewport();
+	const settingsRootRef = useRef<HTMLDivElement | null>(null);
+	const masterScrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(masterScrollRef);
 	const [page, setPageState] = useState<SettingsPage | null>(null);
 	const setPage = useCallback(
 		(next: SettingsPage | null): void => {
@@ -3561,324 +3573,330 @@ export function MobileSettings({
 
 	return (
 		<div
+			ref={settingsRootRef}
 			className="sh-mobile-settings"
 			data-layout={isWide ? "split" : "single"}
 			data-nav-dir={isPoppingToHub ? "pop" : undefined}
 			role="region"
 			aria-label={t("settings.settings")}
 		>
-			<div className="ms-settings-master">
-				<header className="ms-settings-master-head">
-					<h1>{t("settings.settings")}</h1>
-					<button
-						type="button"
-						className={`ms-search-trigger-btn${isWide && activeDetailPage === "search" ? " ms-search-trigger-btn--active" : ""}`}
-						data-settings-search-trigger="true"
-						aria-label={t("shell.settingsSearchAria")}
-						title={t("shell.settingsSearchTitle")}
-						aria-pressed={isWide && activeDetailPage === "search"}
-						onClick={() => setPage("search")}
-						{...pressableProps()}
-					>
-						<Search size={18} aria-hidden="true" />
-					</button>
-				</header>
-
-				{/* Category 1: App & Experience (Appearance & Language — with Language
-				 * folded inside — Notifications, and Voice Input & Output). */}
-				<div className="ms-settings-category" data-settings-category="app-experience">
-					<div className="ms-settings-category-label">{t("shell.settingsCatAppExperience")}</div>
-					<div className="ms-settings-category-card">
-						<section
-							id="mobile-settings-appearance"
-							className="sh-mobile-settings-section"
-							data-tile="appearance"
-							aria-labelledby="mobile-appearance-title"
-						>
-							<h3 id="mobile-appearance-title">{t("shell.settingsAppearanceLanguage")}</h3>
-							<SettingsHeroCard variant="appearance" compact />
-							<div className="sh-setting-group">
-								<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-									<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
-									<ThemeToggle />
-								</div>
-								<MobileColorThemeControls />
-								<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-									<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
-									<AccentSwatches />
-								</div>
-								<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-									<SettingLabel label={t("settings.interfaceFontSize")} icon={Type} tile="font" />
-									<InterfaceFontSizeControl />
-								</div>
-								<div
-									className="sh-mobile-setting-row sh-mobile-setting-row--stack"
-									data-language-folded="appearance"
-								>
-									<SettingLabel label={t("settings.language")} icon={Languages} tile="language" />
-									<MobileLanguageControl />
-								</div>
-								{isHarmonyShell() && (
-									<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
-										<span className="sh-setting-label">
-											{t("settings.tabBarMaterial")}
-											<small className="sh-setting-hint">{t("settings.materialHint")}</small>
-										</span>
-										<TabBarMaterialControl />
-									</div>
-								)}
-							</div>
-						</section>
-
-						<MobileNotificationSettings />
-
-						<section
-							className="sh-mobile-settings-section"
-							data-tile="voice"
-							aria-label={t("shell.settingsVoiceIo")}
-						>
-							<div className="sh-setting-group">
-								<SettingsNavRow
-									icon={AudioLines}
-									tile="voice"
-									label={t("shell.settingsVoiceIo")}
-									value={voiceEngine}
-									active={isWide && activeDetailPage === "voice"}
-									onOpen={() => setPage("voice")}
-								/>
-							</div>
-						</section>
-					</div>
-				</div>
-
-				{/* Category 2: Models & Usage (Providers, Default & Role Models, Usage & Quota + 1-tap catalog refresh). */}
-				<div className="ms-settings-category" data-settings-category="models-usage">
-					<div className="ms-settings-category-head">
-						<div className="ms-settings-category-label">{t("shell.settingsCatModelsUsage")}</div>
+			<MobileViewportEdgeBlur anchorRef={settingsRootRef} selector=".sh-tab-page, .sh-panel" enabled={!isWide} />
+			<div className="ms-settings-master-frame gui-scroll-frame">
+				<div ref={masterScrollRef} className="ms-settings-master">
+					<header className="ms-settings-master-head">
+						<h1>{t("settings.settings")}</h1>
 						<button
 							type="button"
-							className="ms-category-sync-btn"
-							data-models-catalog-sync="true"
-							data-sync-state={modelsSummary.refreshState}
-							disabled={!modelsSummary.connected || modelsSummary.refreshState === "loading"}
-							onClick={() => void modelsSummary.refreshCatalog()}
+							className={`ms-search-trigger-btn${isWide && activeDetailPage === "search" ? " ms-search-trigger-btn--active" : ""}`}
+							data-settings-search-trigger="true"
+							aria-label={t("shell.settingsSearchAria")}
+							title={t("shell.settingsSearchTitle")}
+							aria-pressed={isWide && activeDetailPage === "search"}
+							onClick={() => setPage("search")}
 							{...pressableProps()}
 						>
-							{modelsSummary.refreshState === "success" ? (
-								<Check size={12} aria-hidden="true" />
-							) : modelsSummary.refreshState === "error" ? (
-								<AlertCircle size={12} aria-hidden="true" />
-							) : (
-								<RefreshCw
-									size={12}
-									className={modelsSummary.refreshState === "loading" ? "lr-spin" : ""}
-									aria-hidden="true"
-								/>
-							)}
-							<span>
-								{modelsSummary.refreshState === "loading"
-									? t("shell.modelsUsage.refreshingCatalog")
-									: modelsSummary.refreshState === "success"
-										? t("shell.modelsUsage.catalogRefreshed")
-										: modelsSummary.refreshState === "error"
-											? t("shell.modelsUsage.catalogRefreshFailed")
-											: t("shell.modelsUsage.refreshCatalog")}
-							</span>
+							<Search size={18} aria-hidden="true" />
 						</button>
-					</div>
-					<div className="ms-settings-category-card">
-						<section
-							className="sh-mobile-settings-section"
-							data-tile="models-usage"
-							aria-label={t("shell.settingsCatModelsUsage")}
-						>
-							<div className="sh-setting-group">
-								<SettingsNavRow
-									icon={Server}
-									tile="providers"
-									label={t("shell.modelsUsage.providersTitle")}
-									hint={t("shell.modelsUsage.providersHint")}
-									value={providersBadge}
-									active={isWide && activeDetailPage === "providers"}
-									onOpen={() => setPage("providers")}
-								/>
-								<SettingsNavRow
-									icon={Cpu}
-									tile="role-models"
-									label={t("shell.modelsUsage.roleModelsTitle")}
-									hint={t("shell.modelsUsage.roleModelsHint")}
-									value={defaultModelBadge}
-									active={isWide && activeDetailPage === "role-models"}
-									onOpen={() => setPage("role-models")}
-								/>
-								<SettingsNavRow
-									icon={BarChart3}
-									tile="usage"
-									label={t("shell.modelsUsage.usageTitle")}
-									hint={t("shell.modelsUsage.usageHint")}
-									value={usageBadge}
-									active={isWide && activeDetailPage === "usage"}
-									onOpen={() => setPage("usage")}
-								/>
-							</div>
-						</section>
-					</div>
-				</div>
+					</header>
 
-				{/* Category 3: Agent & Capabilities (Permissions, Presets & Memory, Extensions & Connectors). */}
-				<div className="ms-settings-category" data-settings-category="agent-capabilities">
-					<div className="ms-settings-category-label">{t("shell.settingsCatAgentCapabilities")}</div>
-					<div className="ms-settings-category-card">
-						<section
-							className="sh-mobile-settings-section"
-							data-tile="capabilities"
-							aria-label={t("shell.settingsCatAgentCapabilities")}
-						>
-							<div className="sh-setting-group">
-								<SettingsNavRow
-									icon={ShieldCheck}
-									tile="permissions"
-									label={t("shell.capPermissionsTitle")}
-									hint={t("shell.capPermissionsSub")}
-									active={isWide && activeDetailPage === "permissions"}
-									onOpen={() => setPage("permissions")}
-								/>
-								<SettingsNavRow
-									icon={Wand2}
-									tile="presets"
-									label={t("shell.capPresetsTitle")}
-									hint={t("shell.capPresetsSub")}
-									active={isWide && activeDetailPage === "presets"}
-									onOpen={() => setPage("presets")}
-								/>
-								<SettingsNavRow
-									icon={Plug}
-									tile="extensions"
-									label={t("shell.capExtensionsTitle")}
-									hint={t("shell.capExtensionsSub")}
-									active={isWide && activeDetailPage === "extensions"}
-									onOpen={() => setPage("extensions")}
-								/>
-							</div>
-						</section>
+					{/* Category 1: App & Experience (Appearance & Language — with Language
+					 * folded inside — Notifications, and Voice Input & Output). */}
+					<div className="ms-settings-category" data-settings-category="app-experience">
+						<div className="ms-settings-category-label">{t("shell.settingsCatAppExperience")}</div>
+						<div className="ms-settings-category-card">
+							<section
+								id="mobile-settings-appearance"
+								className="sh-mobile-settings-section"
+								data-tile="appearance"
+								aria-labelledby="mobile-appearance-title"
+							>
+								<h3 id="mobile-appearance-title">{t("shell.settingsAppearanceLanguage")}</h3>
+								<SettingsHeroCard variant="appearance" compact />
+								<div className="sh-setting-group">
+									<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+										<SettingLabel label={t("settings.theme")} icon={SunMoon} tile="theme" />
+										<ThemeToggle />
+									</div>
+									<MobileColorThemeControls />
+									<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+										<SettingLabel label={t("settings.accent")} icon={Palette} tile="accent" />
+										<AccentSwatches />
+									</div>
+									<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+										<SettingLabel label={t("settings.interfaceFontSize")} icon={Type} tile="font" />
+										<InterfaceFontSizeControl />
+									</div>
+									<div
+										className="sh-mobile-setting-row sh-mobile-setting-row--stack"
+										data-language-folded="appearance"
+									>
+										<SettingLabel label={t("settings.language")} icon={Languages} tile="language" />
+										<MobileLanguageControl />
+									</div>
+									{isHarmonyShell() && (
+										<div className="sh-mobile-setting-row sh-mobile-setting-row--stack">
+											<span className="sh-setting-label">
+												{t("settings.tabBarMaterial")}
+												<small className="sh-setting-hint">{t("settings.materialHint")}</small>
+											</span>
+											<TabBarMaterialControl />
+										</div>
+									)}
+								</div>
+							</section>
+
+							<MobileNotificationSettings />
+
+							<section
+								className="sh-mobile-settings-section"
+								data-tile="voice"
+								aria-label={t("shell.settingsVoiceIo")}
+							>
+								<div className="sh-setting-group">
+									<SettingsNavRow
+										icon={AudioLines}
+										tile="voice"
+										label={t("shell.settingsVoiceIo")}
+										value={voiceEngine}
+										active={isWide && activeDetailPage === "voice"}
+										onOpen={() => setPage("voice")}
+									/>
+								</div>
+							</section>
+						</div>
 					</div>
-				</div>
 
-				{/* Category 4: Workbench & Connections (Code Workbench + Computers & Security + Encrypted Sync). */}
-				<div className="ms-settings-category" data-settings-category="workbench-connections">
-					<div className="ms-settings-category-label">{t("shell.settingsCatWorkbenchConnections")}</div>
-					<div className="ms-settings-category-card">
-						<section
-							className="sh-mobile-settings-section"
-							data-tile="local-linux"
-							aria-label={t("settings.localLinux.navTitle")}
-						>
-							<div className="sh-setting-group">
-								<SettingsNavRow
-									icon={Terminal}
-									tile="local-linux"
-									label={t("settings.localLinux.navTitle")}
-									hint={t("settings.localLinux.navHint")}
-									value={localRuntimeLabel}
-									active={isWide && activeDetailPage === "local-linux"}
-									onOpen={() => setPage("local-linux")}
-								/>
-								<SettingsNavRow
-									icon={Cloud}
-									tile="sync"
-									label={t("shell.capSyncTitle")}
-									hint={t("shell.capSyncSub")}
-									active={isWide && activeDetailPage === "sync"}
-									onOpen={() => setPage("sync")}
-								/>
-							</div>
-						</section>
-
-						<section
-							id="mobile-settings-computers"
-							className="sh-mobile-settings-section"
-							data-tile="computers"
-							aria-labelledby="mobile-hosts-title"
-						>
-							<h3 id="mobile-hosts-title">
-								{t("shell.settingsComputersSecurity")}
-								{phase === "live" || phase === "workspace" ? (
-									<span className="sh-setting-section-note">{t("transcript.connected")}</span>
-								) : null}
-							</h3>
-							<SettingsHeroCard
-								variant="computers"
-								badge={phase === "live" || phase === "workspace" ? t("transcript.connected") : undefined}
-								compact
-							/>
-							<div className="sh-setting-group">
-								<MobileComputers
-									currentLink={currentLink}
-									onConnect={computerConnectHandler}
-									onLeave={onLeave}
-								/>
-								{(authAvailable || requireAuth) && (
-									<SettingSwitch
-										label={t("shell.security.requireAuth")}
-										hint={t("shell.security.requireAuthHint")}
-										icon={ShieldCheck}
-										tile="computers"
-										checked={requireAuth}
-										onChange={next => {
-											hapticSemantic("toggle");
-											handleSetRequireAuth(next);
-										}}
+					{/* Category 2: Models & Usage (Providers, Default & Role Models, Usage & Quota + 1-tap catalog refresh). */}
+					<div className="ms-settings-category" data-settings-category="models-usage">
+						<div className="ms-settings-category-head">
+							<div className="ms-settings-category-label">{t("shell.settingsCatModelsUsage")}</div>
+							<button
+								type="button"
+								className="ms-category-sync-btn"
+								data-models-catalog-sync="true"
+								data-sync-state={modelsSummary.refreshState}
+								disabled={!modelsSummary.connected || modelsSummary.refreshState === "loading"}
+								onClick={() => void modelsSummary.refreshCatalog()}
+								{...pressableProps()}
+							>
+								{modelsSummary.refreshState === "success" ? (
+									<Check size={12} aria-hidden="true" />
+								) : modelsSummary.refreshState === "error" ? (
+									<AlertCircle size={12} aria-hidden="true" />
+								) : (
+									<RefreshCw
+										size={12}
+										className={modelsSummary.refreshState === "loading" ? "lr-spin" : ""}
+										aria-hidden="true"
 									/>
 								)}
-							</div>
-						</section>
+								<span>
+									{modelsSummary.refreshState === "loading"
+										? t("shell.modelsUsage.refreshingCatalog")
+										: modelsSummary.refreshState === "success"
+											? t("shell.modelsUsage.catalogRefreshed")
+											: modelsSummary.refreshState === "error"
+												? t("shell.modelsUsage.catalogRefreshFailed")
+												: t("shell.modelsUsage.refreshCatalog")}
+								</span>
+							</button>
+						</div>
+						<div className="ms-settings-category-card">
+							<section
+								className="sh-mobile-settings-section"
+								data-tile="models-usage"
+								aria-label={t("shell.settingsCatModelsUsage")}
+							>
+								<div className="sh-setting-group">
+									<SettingsNavRow
+										icon={Server}
+										tile="providers"
+										label={t("shell.modelsUsage.providersTitle")}
+										hint={t("shell.modelsUsage.providersHint")}
+										value={providersBadge}
+										active={isWide && activeDetailPage === "providers"}
+										onOpen={() => setPage("providers")}
+									/>
+									<SettingsNavRow
+										icon={Cpu}
+										tile="role-models"
+										label={t("shell.modelsUsage.roleModelsTitle")}
+										hint={t("shell.modelsUsage.roleModelsHint")}
+										value={defaultModelBadge}
+										active={isWide && activeDetailPage === "role-models"}
+										onOpen={() => setPage("role-models")}
+									/>
+									<SettingsNavRow
+										icon={BarChart3}
+										tile="usage"
+										label={t("shell.modelsUsage.usageTitle")}
+										hint={t("shell.modelsUsage.usageHint")}
+										value={usageBadge}
+										active={isWide && activeDetailPage === "usage"}
+										onOpen={() => setPage("usage")}
+									/>
+								</div>
+							</section>
+						</div>
 					</div>
-				</div>
 
-				{/* Category 3: System & Support (Storage & Privacy, Guide, About). */}
-				<div className="ms-settings-category" data-settings-category="system-support">
-					<div className="ms-settings-category-label">{t("shell.settingsCatSystemSupport")}</div>
-					<div className="ms-settings-category-card">
-						<section
-							className="sh-mobile-settings-section"
-							data-tile="general"
-							aria-label={t("shell.settingsCatSystemSupport")}
-						>
-							<div className="sh-setting-group">
-								<SettingsNavRow
-									icon={Database}
-									tile="storage"
-									label={t("settings.mobile.storage")}
-									value={cacheLabel}
-									active={isWide && activeDetailPage === "storage"}
-									onOpen={() => setPage("storage")}
-								/>
-								<SettingsNavRow
-									icon={Sparkles}
-									tile="accent"
-									label={t("shell.guide.howMusepiWorks")}
-									hint={t("shell.guide.howMusepiWorksHint")}
-									onOpen={openGuide}
-								/>
-								<SettingsNavRow
-									icon={Info}
-									tile="about"
-									label={t("settings.mobile.about")}
-									value={version !== "" ? version : undefined}
-									active={isWide && activeDetailPage === "about"}
-									onOpen={() => setPage("about")}
-								/>
-							</div>
-						</section>
+					{/* Category 3: Agent & Capabilities (Permissions, Presets & Memory, Extensions & Connectors). */}
+					<div className="ms-settings-category" data-settings-category="agent-capabilities">
+						<div className="ms-settings-category-label">{t("shell.settingsCatAgentCapabilities")}</div>
+						<div className="ms-settings-category-card">
+							<section
+								className="sh-mobile-settings-section"
+								data-tile="capabilities"
+								aria-label={t("shell.settingsCatAgentCapabilities")}
+							>
+								<div className="sh-setting-group">
+									<SettingsNavRow
+										icon={ShieldCheck}
+										tile="permissions"
+										label={t("shell.capPermissionsTitle")}
+										hint={t("shell.capPermissionsSub")}
+										active={isWide && activeDetailPage === "permissions"}
+										onOpen={() => setPage("permissions")}
+									/>
+									<SettingsNavRow
+										icon={Wand2}
+										tile="presets"
+										label={t("shell.capPresetsTitle")}
+										hint={t("shell.capPresetsSub")}
+										active={isWide && activeDetailPage === "presets"}
+										onOpen={() => setPage("presets")}
+									/>
+									<SettingsNavRow
+										icon={Plug}
+										tile="extensions"
+										label={t("shell.capExtensionsTitle")}
+										hint={t("shell.capExtensionsSub")}
+										active={isWide && activeDetailPage === "extensions"}
+										onOpen={() => setPage("extensions")}
+									/>
+								</div>
+							</section>
+						</div>
 					</div>
-				</div>
 
-				{onLeave && (
-					<button type="button" className="sh-mobile-disconnect" onClick={onLeave} {...pressableProps()}>
-						<LogOut size={17} aria-hidden />
-						<span>{t("settings.disconnect2")}</span>
-					</button>
-				)}
+					{/* Category 4: Workbench & Connections (Code Workbench + Computers & Security + Encrypted Sync). */}
+					<div className="ms-settings-category" data-settings-category="workbench-connections">
+						<div className="ms-settings-category-label">{t("shell.settingsCatWorkbenchConnections")}</div>
+						<div className="ms-settings-category-card">
+							<section
+								className="sh-mobile-settings-section"
+								data-tile="local-linux"
+								aria-label={t("settings.localLinux.navTitle")}
+							>
+								<div className="sh-setting-group">
+									<SettingsNavRow
+										icon={Terminal}
+										tile="local-linux"
+										label={t("settings.localLinux.navTitle")}
+										hint={t("settings.localLinux.navHint")}
+										value={localRuntimeLabel}
+										active={isWide && activeDetailPage === "local-linux"}
+										onOpen={() => setPage("local-linux")}
+									/>
+									<SettingsNavRow
+										icon={Cloud}
+										tile="sync"
+										label={t("shell.capSyncTitle")}
+										hint={t("shell.capSyncSub")}
+										active={isWide && activeDetailPage === "sync"}
+										onOpen={() => setPage("sync")}
+									/>
+								</div>
+							</section>
+
+							<section
+								id="mobile-settings-computers"
+								className="sh-mobile-settings-section"
+								data-tile="computers"
+								aria-labelledby="mobile-hosts-title"
+							>
+								<h3 id="mobile-hosts-title">
+									{t("shell.settingsComputersSecurity")}
+									{phase === "live" || phase === "workspace" ? (
+										<span className="sh-setting-section-note">{t("transcript.connected")}</span>
+									) : null}
+								</h3>
+								<SettingsHeroCard
+									variant="computers"
+									badge={phase === "live" || phase === "workspace" ? t("transcript.connected") : undefined}
+									compact
+								/>
+								<div className="sh-setting-group">
+									<MobileComputers
+										currentLink={currentLink}
+										onConnect={computerConnectHandler}
+										onLeave={onLeave}
+									/>
+									{(authAvailable || requireAuth) && (
+										<SettingSwitch
+											label={t("shell.security.requireAuth")}
+											hint={t("shell.security.requireAuthHint")}
+											icon={ShieldCheck}
+											tile="computers"
+											checked={requireAuth}
+											onChange={next => {
+												hapticSemantic("toggle");
+												handleSetRequireAuth(next);
+											}}
+										/>
+									)}
+								</div>
+							</section>
+						</div>
+					</div>
+
+					{/* Category 3: System & Support (Storage & Privacy, Guide, About). */}
+					<div className="ms-settings-category" data-settings-category="system-support">
+						<div className="ms-settings-category-label">{t("shell.settingsCatSystemSupport")}</div>
+						<div className="ms-settings-category-card">
+							<section
+								className="sh-mobile-settings-section"
+								data-tile="general"
+								aria-label={t("shell.settingsCatSystemSupport")}
+							>
+								<div className="sh-setting-group">
+									<SettingsNavRow
+										icon={Database}
+										tile="storage"
+										label={t("settings.mobile.storage")}
+										value={cacheLabel}
+										active={isWide && activeDetailPage === "storage"}
+										onOpen={() => setPage("storage")}
+									/>
+									<SettingsNavRow
+										icon={Sparkles}
+										tile="accent"
+										label={t("shell.guide.howMusepiWorks")}
+										hint={t("shell.guide.howMusepiWorksHint")}
+										onOpen={openGuide}
+									/>
+									<SettingsNavRow
+										icon={Info}
+										tile="about"
+										label={t("settings.mobile.about")}
+										value={version !== "" ? version : undefined}
+										active={isWide && activeDetailPage === "about"}
+										onOpen={() => setPage("about")}
+									/>
+								</div>
+							</section>
+						</div>
+					</div>
+
+					{onLeave && (
+						<button type="button" className="sh-mobile-disconnect" onClick={onLeave} {...pressableProps()}>
+							<LogOut size={17} aria-hidden />
+							<span>{t("settings.disconnect2")}</span>
+						</button>
+					)}
+				</div>
+				{isWide && <ScrollEdgeBlur edge="top" />}
+				{isWide && <ScrollEdgeBlur edge="end" />}
 			</div>
 
 			{isWide && (

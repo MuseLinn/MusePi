@@ -1,4 +1,4 @@
-import { Disclosure } from "@musepi/client-ui-primitives/client";
+import { Disclosure, ScrollEdgeBlur, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import {
 	ArrowUpRight,
 	Check,
@@ -622,6 +622,8 @@ export function ConnectScreen({
 	const [localRuntime, setLocalRuntime] = useState<LocalRuntimeProbeResult | null>(null);
 	const [localGuideOpen, setLocalGuideOpen] = useState(false);
 	const localProbeAbortRef = useRef<AbortController | null>(null);
+	const connectScrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(connectScrollRef);
 	const pushPairHandleRef = useRef<LanPairRequestHandle | null>(null);
 	const pushPairApproveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const authInFlightRef = useRef(false);
@@ -1291,23 +1293,27 @@ export function ConnectScreen({
 	// a collapsed card to anyone who once tapped "skip".
 	if (skipped && !destination) {
 		return (
-			<div className="sh-connect">
-				<div className="sh-connect-atmosphere" aria-hidden="true" />
-				<div className="sh-connect-card sh-connect-card--empty">
-					{renderBrandHeader(true)}
-					<div className="sh-connect-hero sh-connect-hero--compact">
-						<h1>{t("settings.connectComputer")}</h1>
+			<div className="sh-connect-frame gui-scroll-frame">
+				<div ref={connectScrollRef} className="sh-connect">
+					<div className="sh-connect-atmosphere" aria-hidden="true" />
+					<div className="sh-connect-card sh-connect-card--empty">
+						{renderBrandHeader(true)}
+						<div className="sh-connect-hero sh-connect-hero--compact">
+							<h1>{t("settings.connectComputer")}</h1>
+						</div>
+						{savedComputers}
+						<button
+							type="button"
+							className="sh-btn sh-btn-primary sh-connect-submit"
+							onClick={returnToGuide}
+							{...pressableProps()}
+						>
+							{t("settings.connectComputer")}
+						</button>
 					</div>
-					{savedComputers}
-					<button
-						type="button"
-						className="sh-btn sh-btn-primary sh-connect-submit"
-						onClick={returnToGuide}
-						{...pressableProps()}
-					>
-						{t("settings.connectComputer")}
-					</button>
 				</div>
+				<ScrollEdgeBlur edge="top" />
+				<ScrollEdgeBlur edge="end" />
 			</div>
 		);
 	}
@@ -1381,773 +1387,781 @@ export function ConnectScreen({
 		shownPushPair?.expiresAt !== undefined ? Math.max(0, Math.min(1, pushRemainingSec / 60)) : 1;
 
 	return (
-		<div className="sh-connect">
-			<div className="sh-connect-atmosphere" aria-hidden="true" />
-			<div className="sh-connect-card">
-				{renderBrandHeader(false)}
-				<section className="sh-connect-hero">
-					{heroEmblem}
-					<h1>{t("settings.mobileConnectTitle")}</h1>
-					<p className="sh-connect-hero-sub">{t("settings.mobileConnectBody")}</p>
-				</section>
-				{offline && (
-					<div className="sh-connect-offline" role="status">
-						{t("settings.offlineShowingCached.info")}
-					</div>
-				)}
-
-				{/* Always-visible Interactive Near-Field LAN Radar & Push-to-Approve card */}
-				<section
-					className={`sh-connect-lan${lanRefreshing ? " sh-connect-lan--pinging" : ""}${shownPushPair ? " sh-connect-lan--handshake" : ""}`}
-					data-lan-discovery-card="true"
-					data-lan-state={lanState}
-					aria-label={t("shell.lanDiscoveryTitle")}
-				>
-					<div className="sh-connect-lan-head">
-						<div className="sh-connect-lan-lead">
-							<span
-								className={`sh-radar-beacon${lanState === "found" ? " sh-radar-beacon--found" : ""}${lanState === "scanning" || lanState === "pairing" ? " sh-radar-beacon--active" : ""}`}
-								aria-hidden="true"
-							>
-								<span className="sh-radar-ring sh-radar-ring-1" />
-								<span className="sh-radar-ring sh-radar-ring-2" />
-								<span className="sh-radar-ring sh-radar-ring-3" />
-								<span className="sh-radar-sweep" />
-								<span className="sh-radar-core">
-									{lanState === "found" ? (
-										<Monitor size={16} strokeWidth={2.2} />
-									) : (
-										<Wifi size={16} strokeWidth={2.2} />
-									)}
-								</span>
-							</span>
-							<div className="sh-connect-lan-copy">
-								<span className="sh-connect-lan-title">{t("shell.lanDiscoveryTitle")}</span>
-								<span className="sh-connect-lan-status" role="status" aria-live="polite">
-									<span
-										className={`sh-connect-lan-dot${
-											lanState === "found"
-												? " sh-connect-lan-dot--found"
-												: lanState === "scanning" || lanState === "pairing"
-													? " sh-connect-lan-dot--scanning"
-													: ""
-										}`}
-										aria-hidden="true"
-									/>
-									<span>{lanStatusText}</span>
-								</span>
-							</div>
-						</div>
-						<button
-							type="button"
-							className="sh-connect-lan-refresh"
-							data-lan-refresh="true"
-							onClick={refreshLanDiscovery}
-							title={t("shell.lanDiscoveryRefresh")}
-							aria-label={t("shell.lanDiscoveryRefresh")}
-							{...pressableProps()}
-						>
-							<RefreshCw
-								size={15}
-								className={lanRefreshing ? "sh-connect-local-spin" : undefined}
-								aria-hidden="true"
-							/>
-						</button>
-					</div>
-
-					{shownPushPair ? (
-						<div className="sh-pair-handshake" data-pair-handshake={shownPushPair.phase}>
-							<div className="sh-pair-bridge" aria-hidden="true">
-								<span className="sh-pair-bridge-node">
-									<Smartphone size={15} strokeWidth={2} />
-								</span>
-								<span className="sh-pair-bridge-dots">
-									<span className="sh-pair-bridge-dot" />
-									<span className="sh-pair-bridge-dot" />
-									<span className="sh-pair-bridge-dot" />
-								</span>
-								<span className="sh-pair-bridge-node sh-pair-bridge-node--host">
-									<Monitor size={15} strokeWidth={2} />
-								</span>
-							</div>
-
-							{shownPushPair.phase === "pending" && formattedPushCode ? (
-								<div className="sh-pair-sas-panel">
-									<div className="sh-pair-sas-code" data-pair-verify-code="true">
-										{formattedPushCode}
-									</div>
-									<p className="sh-pair-sas-caption">{t("shell.lanPairVerifyCaption")}</p>
-									<div className="sh-pair-timer">
-										<span className="sh-pair-track" aria-hidden="true">
-											<span
-												className={`sh-pair-fill${pushRemainingSec <= 12 ? " is-urgent" : ""}`}
-												style={{ transform: `scaleX(${pushProgressRatio})` }}
-											/>
-										</span>
-										<span className="sh-pair-countdown">
-											{t("shell.lanPairCountdown", { seconds: String(pushRemainingSec) })}
-										</span>
-									</div>
-								</div>
-							) : shownPushPair.phase === "approved" ? (
-								<p className="sh-pair-outcome sh-pair-outcome--ok">
-									<Check size={15} strokeWidth={2.4} aria-hidden="true" />
-									<span>{t("shell.lanPairApproved")}</span>
-								</p>
-							) : shownPushPair.phase === "requesting" ? (
-								<p className="sh-pair-sas-caption">
-									{t("shell.lanPairRequesting", {
-										host: shownPushPair.host.name ?? shownPushPair.host.address,
-									})}
-								</p>
-							) : (
-								<p className="sh-pair-outcome sh-pair-outcome--err">
-									<span>
-										{shownPushPair.phase === "rejected"
-											? t("shell.lanPairRejected")
-											: shownPushPair.phase === "expired"
-												? t("shell.lanPairExpired")
-												: (shownPushPair.message ?? t("settings.cannotReachComputerSame"))}
-									</span>
-								</p>
-							)}
-
-							{shownPushPair.phase !== "approved" && (
-								<div className="sh-pair-handshake-actions">
-									{shownPushPair.phase === "requesting" || shownPushPair.phase === "pending" ? (
-										<button
-											type="button"
-											className="sh-pair-act-btn"
-											data-pair-cancel="true"
-											onClick={() => {
-												hapticSemantic("tap");
-												cancelPushPair();
-											}}
-											{...pressableProps()}
-										>
-											{t("shell.lanPairCancel")}
-										</button>
-									) : (
-										<button
-											type="button"
-											className="sh-pair-act-btn sh-pair-act-btn--primary"
-											data-pair-retry="true"
-											onClick={() => {
-												hapticSemantic("select");
-												beginPushPair(shownPushPair.host);
-											}}
-											{...pressableProps()}
-										>
-											{t("shell.lanPairRetry")}
-										</button>
-									)}
-									<button
-										type="button"
-										className="sh-pair-act-link"
-										data-pair-use-code="true"
-										onClick={() => {
-											hapticSemantic("tap");
-											fallbackToManualPair(shownPushPair.host);
-										}}
-										{...pressableProps()}
-									>
-										{t("shell.lanPairUseCode")}
-									</button>
-								</div>
-							)}
-						</div>
-					) : shownDiscovered.length > 0 ? (
-						<div className="sh-connect-lan-list">
-							{shownDiscovered.map((host, idx) => {
-								const isSaved = recent.some(saved =>
-									saved.candidates.some(candidate => candidateHostname(candidate.address) === host.address),
-								);
-								return (
-									<button
-										key={host.id}
-										type="button"
-										className="sh-connect-lan-row sh-lan-host-enter"
-										style={{ "--host-idx": idx } as CSSProperties}
-										data-lan-host={host.id}
-										onClick={() => selectDiscoveredHost(host)}
-										{...pressableProps({ tone: "strong" })}
-									>
-										<span className="sh-connect-lan-row-ico" aria-hidden="true">
-											<Monitor size={16} strokeWidth={2} />
-										</span>
-										<span className="sh-connect-lan-row-copy">
-											<span className="sh-connect-lan-row-name">{host.name ?? host.address}</span>
-											<span className="sh-connect-lan-row-addr">
-												{host.address}:{host.pairPort}
-											</span>
-										</span>
-										<span className="sh-connect-lan-row-cta">
-											{isSaved ? t("shell.lanDiscoveryOneTapSaved") : t("shell.lanDiscoveryOneTapPair")}
-										</span>
-									</button>
-								);
-							})}
-						</div>
-					) : (
-						<div className="sh-connect-lan-empty">
-							<span className="sh-connect-lan-empty-text">{t("shell.lanDiscoveryPairHint")}</span>
-							{originLanHost && (
-								<button
-									type="button"
-									className="sh-connect-lan-origin-chip"
-									onClick={() => {
-										hapticSemantic("select");
-										setPairHost(originLanHost);
-										setOpenMethod("pair");
-									}}
-									{...pressableProps()}
-								>
-									<span>{originLanHost}</span>
-									<ChevronRight size={13} aria-hidden="true" />
-								</button>
-							)}
+		<div className="sh-connect-frame gui-scroll-frame">
+			<div ref={connectScrollRef} className="sh-connect">
+				<div className="sh-connect-atmosphere" aria-hidden="true" />
+				<div className="sh-connect-card">
+					{renderBrandHeader(false)}
+					<section className="sh-connect-hero">
+						{heroEmblem}
+						<h1>{t("settings.mobileConnectTitle")}</h1>
+						<p className="sh-connect-hero-sub">{t("settings.mobileConnectBody")}</p>
+					</section>
+					{offline && (
+						<div className="sh-connect-offline" role="status">
+							{t("settings.offlineShowingCached.info")}
 						</div>
 					)}
-				</section>
 
-				{savedComputers}
-
-				<section
-					className="sh-connect-local"
-					data-local-status={localProbing ? "probing" : (localRuntime?.status ?? "offline")}
-					aria-label={t("shell.localLinuxCardTitle")}
-				>
-					<div className="sh-connect-local-row">
-						<div className="sh-connect-local-lead">
-							<span className="sh-connect-local-ico" aria-hidden="true">
-								<Terminal size={20} strokeWidth={2} />
-							</span>
-							<div className="sh-connect-local-copy">
-								<div className="sh-connect-local-head">
-									<span className="sh-connect-local-title">{t("shell.localLinuxCardTitle")}</span>
-									<span className="sh-connect-local-addr">127.0.0.1:{localDisplayPort}</span>
-								</div>
-								<div
-									className={`sh-connect-local-status${
-										localRunning && !localProbing ? " sh-connect-local-status--running" : ""
-									}`}
-									role="status"
-									aria-live="polite"
+					{/* Always-visible Interactive Near-Field LAN Radar & Push-to-Approve card */}
+					<section
+						className={`sh-connect-lan${lanRefreshing ? " sh-connect-lan--pinging" : ""}${shownPushPair ? " sh-connect-lan--handshake" : ""}`}
+						data-lan-discovery-card="true"
+						data-lan-state={lanState}
+						aria-label={t("shell.lanDiscoveryTitle")}
+					>
+						<div className="sh-connect-lan-head">
+							<div className="sh-connect-lan-lead">
+								<span
+									className={`sh-radar-beacon${lanState === "found" ? " sh-radar-beacon--found" : ""}${lanState === "scanning" || lanState === "pairing" ? " sh-radar-beacon--active" : ""}`}
+									aria-hidden="true"
 								>
-									<span
-										className={`sh-connect-local-dot${
-											localProbing
-												? " sh-connect-local-dot--probing"
-												: localRunning
-													? " sh-connect-local-dot--running"
-													: ""
-										}`}
-										aria-hidden="true"
-									/>
-									<span>{localStatusLabel}</span>
+									<span className="sh-radar-ring sh-radar-ring-1" />
+									<span className="sh-radar-ring sh-radar-ring-2" />
+									<span className="sh-radar-ring sh-radar-ring-3" />
+									<span className="sh-radar-sweep" />
+									<span className="sh-radar-core">
+										{lanState === "found" ? (
+											<Monitor size={16} strokeWidth={2.2} />
+										) : (
+											<Wifi size={16} strokeWidth={2.2} />
+										)}
+									</span>
+								</span>
+								<div className="sh-connect-lan-copy">
+									<span className="sh-connect-lan-title">{t("shell.lanDiscoveryTitle")}</span>
+									<span className="sh-connect-lan-status" role="status" aria-live="polite">
+										<span
+											className={`sh-connect-lan-dot${
+												lanState === "found"
+													? " sh-connect-lan-dot--found"
+													: lanState === "scanning" || lanState === "pairing"
+														? " sh-connect-lan-dot--scanning"
+														: ""
+											}`}
+											aria-hidden="true"
+										/>
+										<span>{lanStatusText}</span>
+									</span>
 								</div>
-								<span className="sh-connect-local-env">{t("shell.localLinuxEnvHint")}</span>
 							</div>
-						</div>
-
-						<div className="sh-connect-local-actions">
 							<button
 								type="button"
-								className="sh-connect-local-refresh"
-								disabled={localProbing}
-								onClick={() => {
-									hapticSemantic("tick");
-									void runLocalProbe();
-								}}
-								title={t("shell.localLinuxRefresh")}
-								aria-label={t("shell.localLinuxRefresh")}
-								{...pressableProps({ disabled: localProbing })}
+								className="sh-connect-lan-refresh"
+								data-lan-refresh="true"
+								onClick={refreshLanDiscovery}
+								title={t("shell.lanDiscoveryRefresh")}
+								aria-label={t("shell.lanDiscoveryRefresh")}
+								{...pressableProps()}
 							>
 								<RefreshCw
 									size={15}
-									className={localProbing ? "sh-connect-local-spin" : undefined}
+									className={lanRefreshing ? "sh-connect-local-spin" : undefined}
 									aria-hidden="true"
 								/>
 							</button>
+						</div>
 
-							{localRunning ? (
-								<>
+						{shownPushPair ? (
+							<div className="sh-pair-handshake" data-pair-handshake={shownPushPair.phase}>
+								<div className="sh-pair-bridge" aria-hidden="true">
+									<span className="sh-pair-bridge-node">
+										<Smartphone size={15} strokeWidth={2} />
+									</span>
+									<span className="sh-pair-bridge-dots">
+										<span className="sh-pair-bridge-dot" />
+										<span className="sh-pair-bridge-dot" />
+										<span className="sh-pair-bridge-dot" />
+									</span>
+									<span className="sh-pair-bridge-node sh-pair-bridge-node--host">
+										<Monitor size={15} strokeWidth={2} />
+									</span>
+								</div>
+
+								{shownPushPair.phase === "pending" && formattedPushCode ? (
+									<div className="sh-pair-sas-panel">
+										<div className="sh-pair-sas-code" data-pair-verify-code="true">
+											{formattedPushCode}
+										</div>
+										<p className="sh-pair-sas-caption">{t("shell.lanPairVerifyCaption")}</p>
+										<div className="sh-pair-timer">
+											<span className="sh-pair-track" aria-hidden="true">
+												<span
+													className={`sh-pair-fill${pushRemainingSec <= 12 ? " is-urgent" : ""}`}
+													style={{ transform: `scaleX(${pushProgressRatio})` }}
+												/>
+											</span>
+											<span className="sh-pair-countdown">
+												{t("shell.lanPairCountdown", { seconds: String(pushRemainingSec) })}
+											</span>
+										</div>
+									</div>
+								) : shownPushPair.phase === "approved" ? (
+									<p className="sh-pair-outcome sh-pair-outcome--ok">
+										<Check size={15} strokeWidth={2.4} aria-hidden="true" />
+										<span>{t("shell.lanPairApproved")}</span>
+									</p>
+								) : shownPushPair.phase === "requesting" ? (
+									<p className="sh-pair-sas-caption">
+										{t("shell.lanPairRequesting", {
+											host: shownPushPair.host.name ?? shownPushPair.host.address,
+										})}
+									</p>
+								) : (
+									<p className="sh-pair-outcome sh-pair-outcome--err">
+										<span>
+											{shownPushPair.phase === "rejected"
+												? t("shell.lanPairRejected")
+												: shownPushPair.phase === "expired"
+													? t("shell.lanPairExpired")
+													: (shownPushPair.message ?? t("settings.cannotReachComputerSame"))}
+										</span>
+									</p>
+								)}
+
+								{shownPushPair.phase !== "approved" && (
+									<div className="sh-pair-handshake-actions">
+										{shownPushPair.phase === "requesting" || shownPushPair.phase === "pending" ? (
+											<button
+												type="button"
+												className="sh-pair-act-btn"
+												data-pair-cancel="true"
+												onClick={() => {
+													hapticSemantic("tap");
+													cancelPushPair();
+												}}
+												{...pressableProps()}
+											>
+												{t("shell.lanPairCancel")}
+											</button>
+										) : (
+											<button
+												type="button"
+												className="sh-pair-act-btn sh-pair-act-btn--primary"
+												data-pair-retry="true"
+												onClick={() => {
+													hapticSemantic("select");
+													beginPushPair(shownPushPair.host);
+												}}
+												{...pressableProps()}
+											>
+												{t("shell.lanPairRetry")}
+											</button>
+										)}
+										<button
+											type="button"
+											className="sh-pair-act-link"
+											data-pair-use-code="true"
+											onClick={() => {
+												hapticSemantic("tap");
+												fallbackToManualPair(shownPushPair.host);
+											}}
+											{...pressableProps()}
+										>
+											{t("shell.lanPairUseCode")}
+										</button>
+									</div>
+								)}
+							</div>
+						) : shownDiscovered.length > 0 ? (
+							<div className="sh-connect-lan-list">
+								{shownDiscovered.map((host, idx) => {
+									const isSaved = recent.some(saved =>
+										saved.candidates.some(candidate => candidateHostname(candidate.address) === host.address),
+									);
+									return (
+										<button
+											key={host.id}
+											type="button"
+											className="sh-connect-lan-row sh-lan-host-enter"
+											style={{ "--host-idx": idx } as CSSProperties}
+											data-lan-host={host.id}
+											onClick={() => selectDiscoveredHost(host)}
+											{...pressableProps({ tone: "strong" })}
+										>
+											<span className="sh-connect-lan-row-ico" aria-hidden="true">
+												<Monitor size={16} strokeWidth={2} />
+											</span>
+											<span className="sh-connect-lan-row-copy">
+												<span className="sh-connect-lan-row-name">{host.name ?? host.address}</span>
+												<span className="sh-connect-lan-row-addr">
+													{host.address}:{host.pairPort}
+												</span>
+											</span>
+											<span className="sh-connect-lan-row-cta">
+												{isSaved ? t("shell.lanDiscoveryOneTapSaved") : t("shell.lanDiscoveryOneTapPair")}
+											</span>
+										</button>
+									);
+								})}
+							</div>
+						) : (
+							<div className="sh-connect-lan-empty">
+								<span className="sh-connect-lan-empty-text">{t("shell.lanDiscoveryPairHint")}</span>
+								{originLanHost && (
 									<button
 										type="button"
-										className={`sh-connect-local-cta${
-											localConnected ? " sh-connect-local-cta--connected" : " sh-connect-local-cta--primary"
-										}`}
-										data-local-connect=""
-										onClick={handleLocalConnect}
+										className="sh-connect-lan-origin-chip"
+										onClick={() => {
+											hapticSemantic("select");
+											setPairHost(originLanHost);
+											setOpenMethod("pair");
+										}}
 										{...pressableProps()}
 									>
-										{localConnected ? (
-											<>
-												<Check size={15} aria-hidden="true" />
-												<span>{t("shell.localLinuxConnected")}</span>
-											</>
-										) : (
-											<>
-												<Plug size={15} aria-hidden="true" />
-												<span>{t("shell.localLinuxConnectOneTap")}</span>
-											</>
-										)}
+										<span>{originLanHost}</span>
+										<ChevronRight size={13} aria-hidden="true" />
 									</button>
+								)}
+							</div>
+						)}
+					</section>
+
+					{savedComputers}
+
+					<section
+						className="sh-connect-local"
+						data-local-status={localProbing ? "probing" : (localRuntime?.status ?? "offline")}
+						aria-label={t("shell.localLinuxCardTitle")}
+					>
+						<div className="sh-connect-local-row">
+							<div className="sh-connect-local-lead">
+								<span className="sh-connect-local-ico" aria-hidden="true">
+									<Terminal size={20} strokeWidth={2} />
+								</span>
+								<div className="sh-connect-local-copy">
+									<div className="sh-connect-local-head">
+										<span className="sh-connect-local-title">{t("shell.localLinuxCardTitle")}</span>
+										<span className="sh-connect-local-addr">127.0.0.1:{localDisplayPort}</span>
+									</div>
+									<div
+										className={`sh-connect-local-status${
+											localRunning && !localProbing ? " sh-connect-local-status--running" : ""
+										}`}
+										role="status"
+										aria-live="polite"
+									>
+										<span
+											className={`sh-connect-local-dot${
+												localProbing
+													? " sh-connect-local-dot--probing"
+													: localRunning
+														? " sh-connect-local-dot--running"
+														: ""
+											}`}
+											aria-hidden="true"
+										/>
+										<span>{localStatusLabel}</span>
+									</div>
+									<span className="sh-connect-local-env">{t("shell.localLinuxEnvHint")}</span>
+								</div>
+							</div>
+
+							<div className="sh-connect-local-actions">
+								<button
+									type="button"
+									className="sh-connect-local-refresh"
+									disabled={localProbing}
+									onClick={() => {
+										hapticSemantic("tick");
+										void runLocalProbe();
+									}}
+									title={t("shell.localLinuxRefresh")}
+									aria-label={t("shell.localLinuxRefresh")}
+									{...pressableProps({ disabled: localProbing })}
+								>
+									<RefreshCw
+										size={15}
+										className={localProbing ? "sh-connect-local-spin" : undefined}
+										aria-hidden="true"
+									/>
+								</button>
+
+								{localRunning ? (
+									<>
+										<button
+											type="button"
+											className={`sh-connect-local-cta${
+												localConnected
+													? " sh-connect-local-cta--connected"
+													: " sh-connect-local-cta--primary"
+											}`}
+											data-local-connect=""
+											onClick={handleLocalConnect}
+											{...pressableProps()}
+										>
+											{localConnected ? (
+												<>
+													<Check size={15} aria-hidden="true" />
+													<span>{t("shell.localLinuxConnected")}</span>
+												</>
+											) : (
+												<>
+													<Plug size={15} aria-hidden="true" />
+													<span>{t("shell.localLinuxConnectOneTap")}</span>
+												</>
+											)}
+										</button>
+										<button
+											type="button"
+											className="sh-connect-local-guide-btn"
+											aria-expanded={localGuideOpen}
+											aria-label={
+												localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")
+											}
+											title={
+												localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")
+											}
+											onClick={() => {
+												hapticSemantic("tick");
+												setLocalGuideOpen(open => !open);
+											}}
+											{...pressableProps()}
+										>
+											<ChevronRight size={16} className="sh-connect-local-guide-chev" aria-hidden="true" />
+										</button>
+									</>
+								) : (
 									<button
 										type="button"
-										className="sh-connect-local-guide-btn"
+										className="sh-connect-local-cta"
+										data-local-guide-toggle=""
 										aria-expanded={localGuideOpen}
-										aria-label={
-											localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")
-										}
-										title={localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")}
 										onClick={() => {
 											hapticSemantic("tick");
 											setLocalGuideOpen(open => !open);
 										}}
 										{...pressableProps()}
 									>
-										<ChevronRight size={16} className="sh-connect-local-guide-chev" aria-hidden="true" />
+										<span>
+											{localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")}
+										</span>
 									</button>
-								</>
-							) : (
+								)}
+							</div>
+						</div>
+
+						{localGuideOpen && (
+							<div className="sh-connect-local-guide" data-local-guide-panel="">
+								<div className="sh-connect-local-guide-inner">
+									<LocalRuntimePanel
+										currentLink={currentLink}
+										onConnect={connect}
+										bare
+										compact
+										initialResult={localRuntime}
+										autoProbe={false}
+										ports={localRuntimePorts}
+										timeoutMs={localRuntimeTimeoutMs}
+										fetchImpl={localRuntimeFetch}
+									/>
+								</div>
+							</div>
+						)}
+					</section>
+
+					<div className="sh-connect-methods-group">
+						<div className="sh-connect-section-head">
+							<span className="sh-field-label">{t("shell.connectSectionRemote")}</span>
+						</div>
+						<section
+							className="sh-connect-methods sh-connect-deck"
+							data-connect-deck="true"
+							data-open-method={openMethod ?? "none"}
+							aria-label={t("settings.newConnection")}
+						>
+							{canScan && (
 								<button
 									type="button"
-									className="sh-connect-local-cta"
-									data-local-guide-toggle=""
-									aria-expanded={localGuideOpen}
+									className="sh-connect-method sh-connect-method--scan sh-connect-hero-card"
+									data-connect-method="scan"
+									style={{ "--order": 0 } as CSSProperties}
 									onClick={() => {
-										hapticSemantic("tick");
-										setLocalGuideOpen(open => !open);
+										hapticSemantic("tap");
+										scanQr();
 									}}
 									{...pressableProps()}
 								>
-									<span>
-										{localGuideOpen ? t("shell.localLinuxHideGuide") : t("shell.localLinuxSetupGuide")}
+									<span className="sh-connect-method-ico sh-connect-hero-card-ico" aria-hidden="true">
+										<ScanLine size={22} strokeWidth={2.1} />
+									</span>
+									<span className="sh-connect-method-body">
+										<span className="sh-connect-method-title">{t("settings.scanQrCode")}</span>
+										<span className="sh-connect-method-desc">{t("settings.scanDesktopShareQr")}</span>
+									</span>
+									<span className="sh-connect-hero-card-arrow" aria-hidden="true">
+										<ArrowUpRight className="sh-connect-method-chev" size={17} />
 									</span>
 								</button>
 							)}
-						</div>
-					</div>
 
-					{localGuideOpen && (
-						<div className="sh-connect-local-guide" data-local-guide-panel="">
-							<div className="sh-connect-local-guide-inner">
-								<LocalRuntimePanel
-									currentLink={currentLink}
-									onConnect={connect}
-									bare
-									compact
-									initialResult={localRuntime}
-									autoProbe={false}
-									ports={localRuntimePorts}
-									timeoutMs={localRuntimeTimeoutMs}
-									fetchImpl={localRuntimeFetch}
-								/>
+							{/* Balanced 2-column glass tile row (Pair Code & Remote Link) */}
+							<div className="sh-connect-deck-tiles" data-connect-tiles="true">
+								<button
+									type="button"
+									className="sh-connect-method sh-connect-tile"
+									data-connect-method="pair"
+									data-active={openMethod === "pair" ? "true" : undefined}
+									style={{ "--order": 1 } as CSSProperties}
+									aria-expanded={openMethod === "pair"}
+									aria-controls="sh-connect-panel-pair"
+									onClick={() => {
+										hapticSemantic("tap");
+										if (isHarmonyShell()) {
+											window.harmonyNative?.openPairSheet?.();
+										} else {
+											setOpenMethod(prev => (prev === "pair" ? null : "pair"));
+										}
+									}}
+									{...pressableProps()}
+								>
+									<span className="sh-connect-tile-top">
+										<span
+											className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--pair"
+											aria-hidden="true"
+										>
+											<KeyRound size={18} strokeWidth={2} />
+										</span>
+										<ChevronRight
+											className="sh-connect-method-chev sh-connect-tile-chev"
+											size={16}
+											aria-hidden="true"
+										/>
+									</span>
+									<span className="sh-connect-method-body sh-connect-tile-body">
+										<span className="sh-connect-method-title">{t("settings.pairCode")}</span>
+										<span className="sh-connect-method-desc">{t("settings.enter6DigitCode")}</span>
+									</span>
+								</button>
+
+								<button
+									type="button"
+									className="sh-connect-method sh-connect-tile"
+									data-connect-method="link"
+									data-active={openMethod === "link" ? "true" : undefined}
+									style={{ "--order": 2 } as CSSProperties}
+									aria-expanded={openMethod === "link"}
+									aria-controls="sh-connect-panel-link"
+									onClick={() => {
+										hapticSemantic("tap");
+										if (isHarmonyShell()) {
+											window.harmonyNative?.openLinkSheet?.();
+										} else {
+											setOpenMethod(prev => (prev === "link" ? null : "link"));
+										}
+									}}
+									{...pressableProps()}
+								>
+									<span className="sh-connect-tile-top">
+										<span
+											className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--link"
+											aria-hidden="true"
+										>
+											<Link2 size={18} strokeWidth={2} />
+										</span>
+										<ChevronRight
+											className="sh-connect-method-chev sh-connect-tile-chev"
+											size={16}
+											aria-hidden="true"
+										/>
+									</span>
+									<span className="sh-connect-method-body sh-connect-tile-body">
+										<span className="sh-connect-method-title">{t("settings.pasteJoinLink")}</span>
+										<span className="sh-connect-method-desc">{t("settings.pasteJoinLinkHint")}</span>
+									</span>
+								</button>
 							</div>
-						</div>
-					)}
-				</section>
 
-				<div className="sh-connect-methods-group">
-					<div className="sh-connect-section-head">
-						<span className="sh-field-label">{t("shell.connectSectionRemote")}</span>
-					</div>
-					<section
-						className="sh-connect-methods sh-connect-deck"
-						data-connect-deck="true"
-						data-open-method={openMethod ?? "none"}
-						aria-label={t("settings.newConnection")}
-					>
-						{canScan && (
-							<button
-								type="button"
-								className="sh-connect-method sh-connect-method--scan sh-connect-hero-card"
-								data-connect-method="scan"
-								style={{ "--order": 0 } as CSSProperties}
-								onClick={() => {
-									hapticSemantic("tap");
-									scanQr();
-								}}
-								{...pressableProps()}
-							>
-								<span className="sh-connect-method-ico sh-connect-hero-card-ico" aria-hidden="true">
-									<ScanLine size={22} strokeWidth={2.1} />
-								</span>
-								<span className="sh-connect-method-body">
-									<span className="sh-connect-method-title">{t("settings.scanQrCode")}</span>
-									<span className="sh-connect-method-desc">{t("settings.scanDesktopShareQr")}</span>
-								</span>
-								<span className="sh-connect-hero-card-arrow" aria-hidden="true">
-									<ArrowUpRight className="sh-connect-method-chev" size={17} />
-								</span>
-							</button>
-						)}
+							{/* Full-width fluid inline expansion panels below the 2-column tile row */}
+							<div className="sh-connect-deck-panels">
+								<div
+									id="sh-connect-panel-pair"
+									className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "pair" ? " sh-connect-deck-panel--open" : ""}`}
+									data-panel-method="pair"
+									data-panel-open={openMethod === "pair" ? "true" : undefined}
+									ref={pairBodyRef}
+									aria-hidden={openMethod !== "pair"}
+									inert={openMethod !== "pair"}
+								>
+									<form className="sh-connect-pair sh-connect-deck-form" onSubmit={e => void resolvePair(e)}>
+										<div className="sh-connect-pair-row">
+											{/* Shared-element morph ids (M1.10 §3.3 批次 B): the
+											 * open method's input/button fly into the session
+											 * composer's textarea/send on connect. Only one
+											 * method body is open, so the visible pair wins the
+											 * cache (collapsed bodies measure 0 and are skipped). */}
+											<label className="sh-field sh-connect-pair-code">
+												<span className="sh-field-label">{t("settings.pairCodeLabel")}</span>
+												<input
+													ref={pairInputRef}
+													className="sh-input sh-input-mono"
+													type="text"
+													inputMode="numeric"
+													pattern="[0-9]{6}"
+													maxLength={6}
+													value={pairCode}
+													onChange={e => setPairCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+													placeholder="123456"
+													autoComplete="off"
+													data-morph-id="composer-input"
+												/>
+											</label>
+											<label className="sh-field">
+												<span className="sh-field-label">{t("settings.computerAddress")}</span>
+												<input
+													className="sh-input sh-input-mono"
+													type="text"
+													value={pairHost}
+													onChange={e => setPairHost(e.target.value)}
+													autoComplete="off"
+													spellCheck={false}
+												/>
+											</label>
+											{(discoveryLive || discovered.length > 0) && (
+												<div className="sh-connect-pair-quick">
+													<span className="sh-field-label">{t("settings.nearbyComputers")}</span>
+													{discovered.length === 0 ? (
+														<p className="sh-field-hint sh-connect-scanning">
+															<span className="sh-connect-radar-dot" aria-hidden="true" />
+															<span>{t("settings.scanningNearby")}</span>
+														</p>
+													) : (
+														<div className="sh-connect-pair-found">
+															{discovered.map(host => (
+																<button
+																	key={host.id}
+																	type="button"
+																	className="sh-connect-pair-found-row"
+																	onClick={() => {
+																		hapticSemantic("select");
+																		setPairHost(
+																			host.pairPort === 8301
+																				? host.address
+																				: `${host.address}:${host.pairPort}`,
+																		);
+																	}}
+																>
+																	<span className="sh-connect-pair-found-name">
+																		{host.name ?? host.address}
+																	</span>
+																	<span className="sh-connect-pair-found-addr">{host.address}</span>
+																</button>
+															))}
+														</div>
+													)}
+												</div>
+											)}
+											{lanQuickPicks.length > 0 && (
+												<div className="sh-connect-pair-quick">
+													<span className="sh-field-label">{t("settings.savedLanComputers")}</span>
+													<div className="sh-connect-pair-chips">
+														{lanQuickPicks.map(pick => (
+															<button
+																key={pick.id}
+																type="button"
+																className="sh-connect-pair-chip"
+																onClick={() => {
+																	hapticSemantic("select");
+																	setPairHost(pick.hostname);
+																}}
+															>
+																{pick.label}
+															</button>
+														))}
+													</div>
+												</div>
+											)}
+											<button
+												className="sh-btn sh-btn-primary sh-connect-pair-submit"
+												type="submit"
+												disabled={pairBusy || pairCode.length !== 6 || !pairHost.trim()}
+												data-morph-id="composer-send"
+												{...pressableProps({
+													disabled: pairBusy || pairCode.length !== 6 || !pairHost.trim(),
+												})}
+											>
+												{pairBusy ? t("settings.connecting2") : t("settings.pair")}
+											</button>
+										</div>
+										<p className="sh-field-hint">{t("settings.noAddressShown.info")}</p>
+									</form>
+								</div>
 
-						{/* Balanced 2-column glass tile row (Pair Code & Remote Link) */}
-						<div className="sh-connect-deck-tiles" data-connect-tiles="true">
-							<button
-								type="button"
-								className="sh-connect-method sh-connect-tile"
-								data-connect-method="pair"
-								data-active={openMethod === "pair" ? "true" : undefined}
-								style={{ "--order": 1 } as CSSProperties}
-								aria-expanded={openMethod === "pair"}
-								aria-controls="sh-connect-panel-pair"
-								onClick={() => {
-									hapticSemantic("tap");
-									if (isHarmonyShell()) {
-										window.harmonyNative?.openPairSheet?.();
-									} else {
-										setOpenMethod(prev => (prev === "pair" ? null : "pair"));
-									}
-								}}
-								{...pressableProps()}
-							>
-								<span className="sh-connect-tile-top">
-									<span
-										className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--pair"
-										aria-hidden="true"
-									>
-										<KeyRound size={18} strokeWidth={2} />
-									</span>
-									<ChevronRight
-										className="sh-connect-method-chev sh-connect-tile-chev"
-										size={16}
-										aria-hidden="true"
-									/>
-								</span>
-								<span className="sh-connect-method-body sh-connect-tile-body">
-									<span className="sh-connect-method-title">{t("settings.pairCode")}</span>
-									<span className="sh-connect-method-desc">{t("settings.enter6DigitCode")}</span>
-								</span>
-							</button>
-
-							<button
-								type="button"
-								className="sh-connect-method sh-connect-tile"
-								data-connect-method="link"
-								data-active={openMethod === "link" ? "true" : undefined}
-								style={{ "--order": 2 } as CSSProperties}
-								aria-expanded={openMethod === "link"}
-								aria-controls="sh-connect-panel-link"
-								onClick={() => {
-									hapticSemantic("tap");
-									if (isHarmonyShell()) {
-										window.harmonyNative?.openLinkSheet?.();
-									} else {
-										setOpenMethod(prev => (prev === "link" ? null : "link"));
-									}
-								}}
-								{...pressableProps()}
-							>
-								<span className="sh-connect-tile-top">
-									<span
-										className="sh-connect-method-ico sh-connect-tile-ico sh-connect-tile-ico--link"
-										aria-hidden="true"
-									>
-										<Link2 size={18} strokeWidth={2} />
-									</span>
-									<ChevronRight
-										className="sh-connect-method-chev sh-connect-tile-chev"
-										size={16}
-										aria-hidden="true"
-									/>
-								</span>
-								<span className="sh-connect-method-body sh-connect-tile-body">
-									<span className="sh-connect-method-title">{t("settings.pasteJoinLink")}</span>
-									<span className="sh-connect-method-desc">{t("settings.pasteJoinLinkHint")}</span>
-								</span>
-							</button>
-						</div>
-
-						{/* Full-width fluid inline expansion panels below the 2-column tile row */}
-						<div className="sh-connect-deck-panels">
-							<div
-								id="sh-connect-panel-pair"
-								className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "pair" ? " sh-connect-deck-panel--open" : ""}`}
-								data-panel-method="pair"
-								data-panel-open={openMethod === "pair" ? "true" : undefined}
-								ref={pairBodyRef}
-								aria-hidden={openMethod !== "pair"}
-								inert={openMethod !== "pair"}
-							>
-								<form className="sh-connect-pair sh-connect-deck-form" onSubmit={e => void resolvePair(e)}>
-									<div className="sh-connect-pair-row">
-										{/* Shared-element morph ids (M1.10 §3.3 批次 B): the
-										 * open method's input/button fly into the session
-										 * composer's textarea/send on connect. Only one
-										 * method body is open, so the visible pair wins the
-										 * cache (collapsed bodies measure 0 and are skipped). */}
-										<label className="sh-field sh-connect-pair-code">
-											<span className="sh-field-label">{t("settings.pairCodeLabel")}</span>
+								<div
+									id="sh-connect-panel-link"
+									className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "link" ? " sh-connect-deck-panel--open" : ""}`}
+									data-panel-method="link"
+									data-panel-open={openMethod === "link" ? "true" : undefined}
+									ref={linkBodyRef}
+									aria-hidden={openMethod !== "link"}
+									inert={openMethod !== "link"}
+								>
+									<form className="sh-connect-pair sh-connect-deck-form" onSubmit={submit}>
+										<label className="sh-field">
+											<span className="sh-field-label">{t("settings.pasteJoinLink")}</span>
 											<input
-												ref={pairInputRef}
+												ref={linkInputRef}
 												className="sh-input sh-input-mono"
 												type="text"
-												inputMode="numeric"
-												pattern="[0-9]{6}"
-												maxLength={6}
-												value={pairCode}
-												onChange={e => setPairCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-												placeholder="123456"
+												value={link}
+												onChange={e => setLink(e.target.value)}
+												placeholder={t("shell.pasteCollabLinkAny")}
+												spellCheck={false}
 												autoComplete="off"
 												data-morph-id="composer-input"
 											/>
 										</label>
 										<label className="sh-field">
-											<span className="sh-field-label">{t("settings.computerAddress")}</span>
+											<span className="sh-field-label">{t("shell.displayName")}</span>
 											<input
-												className="sh-input sh-input-mono"
+												className="sh-input"
 												type="text"
-												value={pairHost}
-												onChange={e => setPairHost(e.target.value)}
-												autoComplete="off"
+												value={name}
+												onChange={e => setName(e.target.value)}
+												placeholder={t("settings.myPhone")}
 												spellCheck={false}
+												autoComplete="off"
+												maxLength={32}
 											/>
 										</label>
-										{(discoveryLive || discovered.length > 0) && (
-											<div className="sh-connect-pair-quick">
-												<span className="sh-field-label">{t("settings.nearbyComputers")}</span>
-												{discovered.length === 0 ? (
-													<p className="sh-field-hint sh-connect-scanning">
-														<span className="sh-connect-radar-dot" aria-hidden="true" />
-														<span>{t("settings.scanningNearby")}</span>
-													</p>
-												) : (
-													<div className="sh-connect-pair-found">
-														{discovered.map(host => (
-															<button
-																key={host.id}
-																type="button"
-																className="sh-connect-pair-found-row"
-																onClick={() => {
-																	hapticSemantic("select");
-																	setPairHost(
-																		host.pairPort === 8301
-																			? host.address
-																			: `${host.address}:${host.pairPort}`,
-																	);
-																}}
-															>
-																<span className="sh-connect-pair-found-name">
-																	{host.name ?? host.address}
-																</span>
-																<span className="sh-connect-pair-found-addr">{host.address}</span>
-															</button>
-														))}
-													</div>
-												)}
-											</div>
-										)}
-										{lanQuickPicks.length > 0 && (
-											<div className="sh-connect-pair-quick">
-												<span className="sh-field-label">{t("settings.savedLanComputers")}</span>
-												<div className="sh-connect-pair-chips">
-													{lanQuickPicks.map(pick => (
-														<button
-															key={pick.id}
-															type="button"
-															className="sh-connect-pair-chip"
-															onClick={() => {
-																hapticSemantic("select");
-																setPairHost(pick.hostname);
-															}}
-														>
-															{pick.label}
-														</button>
-													))}
-												</div>
-											</div>
-										)}
 										<button
-											className="sh-btn sh-btn-primary sh-connect-pair-submit"
+											className="sh-btn sh-btn-primary sh-connect-submit"
 											type="submit"
-											disabled={pairBusy || pairCode.length !== 6 || !pairHost.trim()}
 											data-morph-id="composer-send"
-											{...pressableProps({
-												disabled: pairBusy || pairCode.length !== 6 || !pairHost.trim(),
-											})}
+											{...pressableProps()}
 										>
-											{pairBusy ? t("settings.connecting2") : t("settings.pair")}
+											{t("settings.connect")}
 										</button>
-									</div>
-									<p className="sh-field-hint">{t("settings.noAddressShown.info")}</p>
-								</form>
+									</form>
+								</div>
 							</div>
+						</section>
+					</div>
 
-							<div
-								id="sh-connect-panel-link"
-								className={`sh-connect-collapse sh-connect-deck-panel${openMethod === "link" ? " sh-connect-deck-panel--open" : ""}`}
-								data-panel-method="link"
-								data-panel-open={openMethod === "link" ? "true" : undefined}
-								ref={linkBodyRef}
-								aria-hidden={openMethod !== "link"}
-								inert={openMethod !== "link"}
-							>
-								<form className="sh-connect-pair sh-connect-deck-form" onSubmit={submit}>
-									<label className="sh-field">
-										<span className="sh-field-label">{t("settings.pasteJoinLink")}</span>
-										<input
-											ref={linkInputRef}
-											className="sh-input sh-input-mono"
-											type="text"
-											value={link}
-											onChange={e => setLink(e.target.value)}
-											placeholder={t("shell.pasteCollabLinkAny")}
-											spellCheck={false}
-											autoComplete="off"
-											data-morph-id="composer-input"
-										/>
-									</label>
-									<label className="sh-field">
-										<span className="sh-field-label">{t("shell.displayName")}</span>
-										<input
-											className="sh-input"
-											type="text"
-											value={name}
-											onChange={e => setName(e.target.value)}
-											placeholder={t("settings.myPhone")}
-											spellCheck={false}
-											autoComplete="off"
-											maxLength={32}
-										/>
-									</label>
-									<button
-										className="sh-btn sh-btn-primary sh-connect-submit"
-										type="submit"
-										data-morph-id="composer-send"
-										{...pressableProps()}
-									>
-										{t("settings.connect")}
-									</button>
-								</form>
+					{isInFlight && (
+						<div
+							className="sh-connect-progress"
+							data-connect-progress="true"
+							data-connect-phase={connectPhase}
+							role="status"
+							aria-live="polite"
+						>
+							<div className="sh-connect-progress-copy">
+								<span className="sh-connect-radar-dot" aria-hidden="true" />
+								<span className="sh-connect-progress-text">
+									{progressLabel}
+									{connectTarget ? ` · ${t("settings.connectTargetLabel", { target: connectTarget })}` : ""}
+								</span>
 							</div>
-						</div>
-					</section>
-				</div>
-
-				{isInFlight && (
-					<div
-						className="sh-connect-progress"
-						data-connect-progress="true"
-						data-connect-phase={connectPhase}
-						role="status"
-						aria-live="polite"
-					>
-						<div className="sh-connect-progress-copy">
-							<span className="sh-connect-radar-dot" aria-hidden="true" />
-							<span className="sh-connect-progress-text">
-								{progressLabel}
-								{connectTarget ? ` · ${t("settings.connectTargetLabel", { target: connectTarget })}` : ""}
-							</span>
-						</div>
-						{onCancelConnect && (
-							<button
-								type="button"
-								className="sh-btn"
-								data-connect-cancel="true"
-								onClick={() => {
-									hapticSemantic("tap");
-									onCancelConnect();
-								}}
-								{...pressableProps()}
-							>
-								{t("settings.connectCancel")}
-							</button>
-						)}
-					</div>
-				)}
-				{shown && (
-					<div key={shown} className="sh-connect-error" data-connect-error="true" role="alert">
-						<div>{shown}</div>
-						{returnHostLabel && onReturnToPreviousHost && (
-							<button
-								type="button"
-								className="sh-btn sh-connect-return-btn"
-								data-connect-return-host="true"
-								onClick={() => {
-									hapticSemantic("tap");
-									onReturnToPreviousHost();
-								}}
-								{...pressableProps()}
-							>
-								{t("tools.connectReturnToHost", { host: returnHostLabel })}
-							</button>
-						)}
-					</div>
-				)}
-				{!shown && returnHostLabel && onReturnToPreviousHost && (
-					<button
-						type="button"
-						className="sh-btn sh-connect-return-btn"
-						data-connect-return-host="true"
-						onClick={() => {
-							hapticSemantic("tap");
-							onReturnToPreviousHost();
-						}}
-						{...pressableProps()}
-					>
-						{t("tools.connectReturnToHost", { host: returnHostLabel })}
-					</button>
-				)}
-				{(shown || doctorLoopback || doctorSubnetMismatch) && (
-					<Disclosure
-						className="sh-connect-doctor"
-						summary={t("tools.connectDoctorSummary")}
-						data-connect-doctor="true"
-					>
-						<dl className="sh-connect-doctor-grid">
-							<dt>{t("tools.connectDoctorOnline")}</dt>
-							<dd>{offline ? t("tools.connectDoctorOnlineNo") : t("tools.connectDoctorOnlineYes")}</dd>
-							{doctorTarget && (
-								<>
-									<dt>{t("tools.connectDoctorAddress")}</dt>
-									<dd>
-										<code>{doctorTarget}</code>
-										{doctorLoopback && (
-											<div className="sh-connect-doctor-warn">{t("tools.connectDoctorLoopbackWarn")}</div>
-										)}
-										{!doctorLoopback && doctorSubnetMismatch && (
-											<div className="sh-connect-doctor-warn">{t("tools.connectDiagSubnet")}</div>
-										)}
-									</dd>
-								</>
+							{onCancelConnect && (
+								<button
+									type="button"
+									className="sh-btn"
+									data-connect-cancel="true"
+									onClick={() => {
+										hapticSemantic("tap");
+										onCancelConnect();
+									}}
+									{...pressableProps()}
+								>
+									{t("settings.connectCancel")}
+								</button>
 							)}
-							{doctorTarget && (
-								<>
-									<dt>{t("settings.protocol")}</dt>
-									<dd>{doctorTls ? t("tools.connectDoctorTlsOk") : t("tools.connectDoctorTlsPlain")}</dd>
-								</>
+						</div>
+					)}
+					{shown && (
+						<div key={shown} className="sh-connect-error" data-connect-error="true" role="alert">
+							<div>{shown}</div>
+							{returnHostLabel && onReturnToPreviousHost && (
+								<button
+									type="button"
+									className="sh-btn sh-connect-return-btn"
+									data-connect-return-host="true"
+									onClick={() => {
+										hapticSemantic("tap");
+										onReturnToPreviousHost();
+									}}
+									{...pressableProps()}
+								>
+									{t("tools.connectReturnToHost", { host: returnHostLabel })}
+								</button>
 							)}
-						</dl>
-					</Disclosure>
-				)}
-				{/* Which device am I? With more than one phone paired to the same
-				 *  computers, the screen said nothing about the one in your hand —
-				 *  and the name is not decoration: it is what the host lists and
-				 *  what the desktop's session list shows. Read-only; the editable
-				 *  name lives on the link form below, where connecting needs it. */}
-				<div className="sh-connect-device">
-					<Smartphone className="sh-connect-device-ico" size={14} aria-hidden="true" />
-					<span className="sh-connect-device-label">{t("settings.mobile.thisDevice")}</span>
-					<span className="sh-connect-device-name" title={t("settings.mobile.thisDeviceHint")}>
-						{name.trim() !== "" ? name.trim() : t("settings.myPhone")}
-					</span>
-					<span className="sh-connect-device-platform">
-						{isHarmonyShell()
-							? t("settings.mobile.platformHarmony")
-							: isNativeShell()
-								? t("settings.mobile.platformAndroid")
-								: t("settings.mobile.platformWeb")}
-					</span>
+						</div>
+					)}
+					{!shown && returnHostLabel && onReturnToPreviousHost && (
+						<button
+							type="button"
+							className="sh-btn sh-connect-return-btn"
+							data-connect-return-host="true"
+							onClick={() => {
+								hapticSemantic("tap");
+								onReturnToPreviousHost();
+							}}
+							{...pressableProps()}
+						>
+							{t("tools.connectReturnToHost", { host: returnHostLabel })}
+						</button>
+					)}
+					{(shown || doctorLoopback || doctorSubnetMismatch) && (
+						<Disclosure
+							className="sh-connect-doctor"
+							summary={t("tools.connectDoctorSummary")}
+							data-connect-doctor="true"
+						>
+							<dl className="sh-connect-doctor-grid">
+								<dt>{t("tools.connectDoctorOnline")}</dt>
+								<dd>{offline ? t("tools.connectDoctorOnlineNo") : t("tools.connectDoctorOnlineYes")}</dd>
+								{doctorTarget && (
+									<>
+										<dt>{t("tools.connectDoctorAddress")}</dt>
+										<dd>
+											<code>{doctorTarget}</code>
+											{doctorLoopback && (
+												<div className="sh-connect-doctor-warn">{t("tools.connectDoctorLoopbackWarn")}</div>
+											)}
+											{!doctorLoopback && doctorSubnetMismatch && (
+												<div className="sh-connect-doctor-warn">{t("tools.connectDiagSubnet")}</div>
+											)}
+										</dd>
+									</>
+								)}
+								{doctorTarget && (
+									<>
+										<dt>{t("settings.protocol")}</dt>
+										<dd>{doctorTls ? t("tools.connectDoctorTlsOk") : t("tools.connectDoctorTlsPlain")}</dd>
+									</>
+								)}
+							</dl>
+						</Disclosure>
+					)}
+					{/* Which device am I? With more than one phone paired to the same
+					 *  computers, the screen said nothing about the one in your hand —
+					 *  and the name is not decoration: it is what the host lists and
+					 *  what the desktop's session list shows. Read-only; the editable
+					 *  name lives on the link form below, where connecting needs it. */}
+					<div className="sh-connect-device">
+						<Smartphone className="sh-connect-device-ico" size={14} aria-hidden="true" />
+						<span className="sh-connect-device-label">{t("settings.mobile.thisDevice")}</span>
+						<span className="sh-connect-device-name" title={t("settings.mobile.thisDeviceHint")}>
+							{name.trim() !== "" ? name.trim() : t("settings.myPhone")}
+						</span>
+						<span className="sh-connect-device-platform">
+							{isHarmonyShell()
+								? t("settings.mobile.platformHarmony")
+								: isNativeShell()
+									? t("settings.mobile.platformAndroid")
+									: t("settings.mobile.platformWeb")}
+						</span>
+					</div>
+					{!destination && (
+						<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
+							{t("settings.skipNow")}
+						</button>
+					)}
 				</div>
-				{!destination && (
-					<button type="button" className="sh-connect-skip" onClick={skip} {...pressableProps()}>
-						{t("settings.skipNow")}
-					</button>
-				)}
 			</div>
+			<ScrollEdgeBlur edge="top" />
+			<ScrollEdgeBlur edge="end" />
 			{scanning && <QrScanner onCancel={onScanCancel} onResult={onScanResult} />}
 			<HostManager
 				currentLink={currentLink}

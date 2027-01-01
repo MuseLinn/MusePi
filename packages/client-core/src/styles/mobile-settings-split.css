@@ -207,6 +207,14 @@
 		overflow: hidden;
 	}
 
+	.sh-mobile-settings[data-layout="split"] .ms-settings-master-frame {
+		height: 100%;
+		min-width: 0;
+		overflow: hidden;
+		--edge-blur-tail: 32px;
+		--edge-blur-ramp: 28px;
+	}
+
 	.sh-mobile-settings[data-layout="split"] .ms-settings-master {
 		height: 100%;
 		overflow-y: auto;
@@ -323,6 +331,14 @@
 		inset: 10px 5px;
 		border-left: 1px solid color-mix(in oklab, var(--fg) 36%, transparent);
 		border-right: 1px solid color-mix(in oklab, var(--fg) 36%, transparent);
+	}
+
+	.sh-mobile-settings[data-layout="split"] .ms-settings-detail-frame {
+		height: 100%;
+		min-width: 0;
+		overflow: hidden;
+		--edge-blur-tail: 32px;
+		--edge-blur-ramp: 28px;
 	}
 
 	.sh-mobile-settings[data-layout="split"] .ms-settings-detail {

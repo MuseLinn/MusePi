@@ -1,5 +1,6 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
+import { ScrollEdgeBlur, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	CheckCheck,
@@ -775,6 +776,8 @@ export function MobileSplitSidebar({
 	useEffect(() => {
 		if (searchOpen) searchInputRef.current?.focus();
 	}, [searchOpen]);
+	const scrollRef = useRef<HTMLDivElement | null>(null);
+	useScrollShadow(scrollRef);
 
 	const rpc = useMemo<RpcClient | null>(
 		() =>
@@ -1260,131 +1263,135 @@ export function MobileSplitSidebar({
 					</div>
 				)}
 
-				<div className="ms-session-scroll">
-					<PullToRefresh variant="list" onRefresh={handleRefresh}>
-						<div className="ms-session-list">
-							<NeedsMeStrip items={needsMeItems} onJump={onSelectSession} />
-							{workingSessions.length > 0 && (
-								<div className="ms-group" data-split-group="working">
-									<div className="ms-group-heading">{t("shell.splitWorkingGroup")}</div>
-									{renderTreeRows(workingSessions)}
-								</div>
-							)}
-							{idleSessions.length > 0 && (
-								<div className="ms-group" data-split-group="idle">
-									<div className="ms-group-heading">{t("shell.splitIdleGroup")}</div>
-									{renderTreeRows(idleSessions)}
-								</div>
-							)}
-							{(botSessions.length > 0 ||
-								botOrphans.length > 0 ||
-								(laneFilter !== "workbench" && onCreateBot)) && (
-								<div className="ms-group" data-split-group="bots">
-									<div className="ms-group-heading ms-group-heading--action">
-										<span>{t("shell.splitBotsGroup")}</span>
-										{onCreateBot && (
-											<button
-												type="button"
-												className="ss-lane-action"
-												data-split-create-bot=""
-												aria-label={t("agents.botsCreate")}
-												title={t("agents.botsCreate")}
-												onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
-											>
-												＋
-											</button>
-										)}
+				<div className="ms-session-scroll-frame gui-scroll-frame">
+					<div ref={scrollRef} className="ms-session-scroll">
+						<PullToRefresh variant="list" onRefresh={handleRefresh}>
+							<div className="ms-session-list">
+								<NeedsMeStrip items={needsMeItems} onJump={onSelectSession} />
+								{workingSessions.length > 0 && (
+									<div className="ms-group" data-split-group="working">
+										<div className="ms-group-heading">{t("shell.splitWorkingGroup")}</div>
+										{renderTreeRows(workingSessions)}
 									</div>
-									{botSessions.map(session => renderRow(session))}
-									{botOrphans.map(renderOrphanRow)}
-								</div>
-							)}
-							{(groupSessions.length > 0 ||
-								groupOrphans.length > 0 ||
-								(laneFilter !== "workbench" && onCreateGroup && bots.length >= 2)) && (
-								<div className="ms-group" data-split-group="groups">
-									<div className="ms-group-heading ms-group-heading--action">
-										<span>{t("shell.splitGroupsGroup")}</span>
-										{onCreateGroup && bots.length >= 2 && (
-											<button
-												type="button"
-												className="ss-lane-action"
-												data-split-create-group=""
-												aria-label={t("agents.groupsCreate")}
-												aria-expanded={pickingGroup !== null}
-												title={t("agents.groupsCreate")}
-												onClick={() => {
-													setGroupNameDraft("");
-													setPickingGroup(prev => (prev === null ? [] : null));
-												}}
-											>
-												＋
-											</button>
-										)}
+								)}
+								{idleSessions.length > 0 && (
+									<div className="ms-group" data-split-group="idle">
+										<div className="ms-group-heading">{t("shell.splitIdleGroup")}</div>
+										{renderTreeRows(idleSessions)}
 									</div>
-									{pickingGroup !== null && onCreateGroup && (
-										<div className="ss-lane-picker ms-lane-picker" data-split-group-picker="">
-											<input
-												type="text"
-												className="ss-lane-name-input"
-												value={groupNameDraft}
-												onChange={event => setGroupNameDraft(event.target.value)}
-												placeholder={t("tools.groupNamePlaceholder")}
-												aria-label={t("agents.groupsFieldName")}
-											/>
-											{bots.map(bot => {
-												const picked = pickingGroup.includes(bot.id);
-												return (
-													<button
-														key={bot.id}
-														type="button"
-														className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
-														aria-pressed={picked}
-														onClick={() =>
-															setPickingGroup(
-																picked
-																	? pickingGroup.filter(id => id !== bot.id)
-																	: [...pickingGroup, bot.id],
-															)
-														}
-													>
-														{bot.name}
-													</button>
-												);
-											})}
-											<button
-												type="button"
-												className="ss-lane-picker-create"
-												disabled={pickingGroup.length < 2}
-												onClick={() => {
-													const chosen = bots
-														.filter(bot => pickingGroup.includes(bot.id))
-														.map(bot => bot.name);
-													const roomName = groupNameDraft.trim() || formatMemberList(chosen);
-													onCreateGroup(roomName, pickingGroup);
-													setGroupNameDraft("");
-													setPickingGroup(null);
-												}}
-											>
-												{pickingGroup.length < 2
-													? t("agents.groupsCreateNeedsTwo")
-													: t("agents.groupsCreate")}
-											</button>
+								)}
+								{(botSessions.length > 0 ||
+									botOrphans.length > 0 ||
+									(laneFilter !== "workbench" && onCreateBot)) && (
+									<div className="ms-group" data-split-group="bots">
+										<div className="ms-group-heading ms-group-heading--action">
+											<span>{t("shell.splitBotsGroup")}</span>
+											{onCreateBot && (
+												<button
+													type="button"
+													className="ss-lane-action"
+													data-split-create-bot=""
+													aria-label={t("agents.botsCreate")}
+													title={t("agents.botsCreate")}
+													onClick={() => onCreateBot(suggestedBotName(bodyNames(laneIdentities)))}
+												>
+													＋
+												</button>
+											)}
 										</div>
-									)}
-									{groupSessions.map(session => renderRow(session))}
-									{groupOrphans.map(renderOrphanRow)}
-								</div>
-							)}
-							{totalVisible === 0 && (
-								<div className="ms-session-empty">
-									{sessions.length === 0 && (laneIdentities?.length ?? 0) === 0
-										? t("shell.splitNoSessions")
-										: t("shell.splitNoMatches")}
-								</div>
-							)}
-						</div>
-					</PullToRefresh>
+										{botSessions.map(session => renderRow(session))}
+										{botOrphans.map(renderOrphanRow)}
+									</div>
+								)}
+								{(groupSessions.length > 0 ||
+									groupOrphans.length > 0 ||
+									(laneFilter !== "workbench" && onCreateGroup && bots.length >= 2)) && (
+									<div className="ms-group" data-split-group="groups">
+										<div className="ms-group-heading ms-group-heading--action">
+											<span>{t("shell.splitGroupsGroup")}</span>
+											{onCreateGroup && bots.length >= 2 && (
+												<button
+													type="button"
+													className="ss-lane-action"
+													data-split-create-group=""
+													aria-label={t("agents.groupsCreate")}
+													aria-expanded={pickingGroup !== null}
+													title={t("agents.groupsCreate")}
+													onClick={() => {
+														setGroupNameDraft("");
+														setPickingGroup(prev => (prev === null ? [] : null));
+													}}
+												>
+													＋
+												</button>
+											)}
+										</div>
+										{pickingGroup !== null && onCreateGroup && (
+											<div className="ss-lane-picker ms-lane-picker" data-split-group-picker="">
+												<input
+													type="text"
+													className="ss-lane-name-input"
+													value={groupNameDraft}
+													onChange={event => setGroupNameDraft(event.target.value)}
+													placeholder={t("tools.groupNamePlaceholder")}
+													aria-label={t("agents.groupsFieldName")}
+												/>
+												{bots.map(bot => {
+													const picked = pickingGroup.includes(bot.id);
+													return (
+														<button
+															key={bot.id}
+															type="button"
+															className={`ss-lane-chip${picked ? " ss-lane-chip--on" : ""}`}
+															aria-pressed={picked}
+															onClick={() =>
+																setPickingGroup(
+																	picked
+																		? pickingGroup.filter(id => id !== bot.id)
+																		: [...pickingGroup, bot.id],
+																)
+															}
+														>
+															{bot.name}
+														</button>
+													);
+												})}
+												<button
+													type="button"
+													className="ss-lane-picker-create"
+													disabled={pickingGroup.length < 2}
+													onClick={() => {
+														const chosen = bots
+															.filter(bot => pickingGroup.includes(bot.id))
+															.map(bot => bot.name);
+														const roomName = groupNameDraft.trim() || formatMemberList(chosen);
+														onCreateGroup(roomName, pickingGroup);
+														setGroupNameDraft("");
+														setPickingGroup(null);
+													}}
+												>
+													{pickingGroup.length < 2
+														? t("agents.groupsCreateNeedsTwo")
+														: t("agents.groupsCreate")}
+												</button>
+											</div>
+										)}
+										{groupSessions.map(session => renderRow(session))}
+										{groupOrphans.map(renderOrphanRow)}
+									</div>
+								)}
+								{totalVisible === 0 && (
+									<div className="ms-session-empty">
+										{sessions.length === 0 && (laneIdentities?.length ?? 0) === 0
+											? t("shell.splitNoSessions")
+											: t("shell.splitNoMatches")}
+									</div>
+								)}
+							</div>
+						</PullToRefresh>
+					</div>
+					<ScrollEdgeBlur edge="top" />
+					<ScrollEdgeBlur edge="end" />
 				</div>
 
 				{projectPickerOpen && (

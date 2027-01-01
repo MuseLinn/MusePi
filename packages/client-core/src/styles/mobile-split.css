@@ -514,6 +514,16 @@
 	background: var(--bg-overlay);
 }
 
+.ms-session-scroll-frame {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	--edge-blur-tail: 28px;
+	--edge-blur-ramp: 24px;
+}
+
 .ms-session-scroll {
 	flex: 1 1 auto;
 	min-height: 0;
@@ -1707,6 +1717,16 @@
 
 .ams-subheader {
 	flex: none;
+}
+
+.ams-body-frame {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	--edge-blur-tail: 30px;
+	--edge-blur-ramp: 24px;
 }
 
 .ams-body {

@@ -6314,6 +6314,13 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 		flex-direction: column;
 	}
 
+	.ss-list-frame {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
 	.ss-list {
 		flex: 1 1 auto;
 		min-height: 0;
@@ -6380,6 +6387,12 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 .ss-close:hover {
 	color: var(--fg);
 	background: var(--bg-inset);
+}
+
+.ss-list-frame {
+	min-height: 0;
+	--edge-blur-tail: 28px;
+	--edge-blur-ramp: 24px;
 }
 
 .ss-list {
@@ -8403,14 +8416,21 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	max-height: min(82dvh, 720px);
 }
 
+.ss-card:has(> .ss-footer) .ss-list-frame {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+
 .ss-card:has(> .ss-footer) .ss-list {
 	flex: 1;
 	min-height: 0;
 }
 
 .ss-footer {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	display: flex;
+	align-items: stretch;
 	gap: 6px;
 	padding: 10px 12px calc(10px + var(--safe-bottom, 0px));
 	border-top: 1px solid var(--glass-border);
@@ -8418,6 +8438,7 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 }
 
 .ss-footer-action {
+	flex: 1 1 0;
 	display: flex;
 	min-width: 0;
 	min-height: 56px;

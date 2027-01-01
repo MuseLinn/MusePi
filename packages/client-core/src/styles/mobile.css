@@ -699,7 +699,92 @@ html[data-native-modal-open="true"] .sh-header,
 html[data-native-modal-open="true"] .sh-composer-bar,
 html[data-native-modal-open="true"] .sh-tabbar,
 html[data-native-modal-open="true"] .sh-mobile-island .gui-agent-island,
-html[data-native-modal-open="true"] .gui-liquid-glass {
+html[data-native-modal-open="true"] .gui-liquid-glass,
+html[data-native-modal-open="true"] .gui-edge-blur-layer {
 	backdrop-filter: none;
 	-webkit-backdrop-filter: none;
+}
+
+/* ── Mobile progressive scroll-edge blur (ScrollEdgeBlur parity) ──────────
+ * Zero-tint 5-layer blur frames matching desktop `ScrollEdgeBlur` and
+ * HarmonyOS native `linearGradientBlur`. Suppressed on HarmonyOS native chrome
+ * so ArkUI and ArkWeb never double-blur. */
+.sh-connect-frame {
+	height: 100%;
+	width: 100%;
+	min-height: 0;
+	--edge-blur-top-solid: var(--safe-top, 0px);
+	--edge-blur-end-solid: calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 0px) * 0.45);
+	--edge-blur-tail: 40px;
+	--edge-blur-ramp: 32px;
+}
+
+html.sh-ime-open .sh-connect-frame {
+	--edge-blur-end-solid: 0px;
+}
+
+/* Single viewport scroller on mobile Connect so cards scroll smoothly behind
+ * the transparent status bar and floating tab pill. */
+[data-surface="mobile"] .sh-connect-card,
+.sh-tab-scene[data-surface="mobile"] .sh-connect-card {
+	max-height: none;
+	overflow-y: visible;
+}
+
+/* Portaled progressive blur host for externally owned mobile scrollers
+ * (`.sh-tab-page`, `.sh-panel`, and mobile `.tr-root`). Sits above scrolling
+ * page cards and below `.sh-rail` (30), `.sh-header` (40), `.sh-tabbar` (60),
+ * and modal sheets (2000). */
+.sh-mobile-edge-blur-host {
+	position: fixed;
+	z-index: 18;
+	overflow: hidden;
+	pointer-events: none;
+	isolation: isolate;
+	--sh-mobile-edge-end-tabbar: var(--sh-tabbar-space, 0px);
+}
+
+html.sh-ime-open .sh-mobile-edge-blur-host {
+	--sh-mobile-edge-end-tabbar: 0px;
+}
+
+.sh-mobile-edge-blur-host > .gui-edge-blur--overlay {
+	display: block;
+	visibility: hidden;
+}
+
+.sh-mobile-edge-blur-host[data-edge-top="true"] > .gui-edge-blur--top,
+.sh-mobile-edge-blur-host[data-edge-end="true"] > .gui-edge-blur--end {
+	visibility: visible;
+}
+
+.sh-mobile-edge-blur-host > .gui-edge-blur--overlay > .gui-edge-blur-layer {
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 160ms ease;
+}
+
+.sh-mobile-edge-blur-host[data-edge-top="true"] > .gui-edge-blur--top > .gui-edge-blur-layer,
+.sh-mobile-edge-blur-host[data-edge-end="true"] > .gui-edge-blur--end > .gui-edge-blur-layer {
+	opacity: 1;
+	visibility: visible;
+}
+
+html.sh-native-chrome .sh-mobile-edge-blur-host {
+	display: none;
+}
+
+html.sh-native-chrome .gui-edge-blur-layer {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sh-mobile-edge-blur-host > .gui-edge-blur--overlay > .gui-edge-blur-layer {
+		transition: none;
+	}
+}
+
+:root.gui-motion-off .sh-mobile-edge-blur-host > .gui-edge-blur--overlay > .gui-edge-blur-layer {
+	transition: none;
 }
