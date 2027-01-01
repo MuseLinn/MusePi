@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { type CatalogHost, loadHostCatalog } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
 import { FadeScroll } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
@@ -72,6 +73,7 @@ export function ConnectDialog({
 	 *  when the wizard advances instead of snapping. */
 	onStepChange?(step: number): void;
 }): ReactNode {
+	if (open) ensureDeferredDesktopCss();
 	const [step, setStep] = useState(0);
 	useEffect(() => onStepChange?.(step), [step, onStepChange]);
 	const [method, setMethod] = useState<"ssh" | "docker" | null>(null);

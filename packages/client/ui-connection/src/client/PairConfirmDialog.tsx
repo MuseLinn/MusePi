@@ -1,6 +1,7 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
 import { onDaemonEvent } from "@musepi/client-core/src/lib/daemon-events-hub";
+import { ensureDeferredDesktopCss } from "@musepi/client-core/src/lib/lazy-css";
 import { Button, DialogFrame, Icon, IconSwap } from "@musepi/client-ui-primitives";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -106,6 +107,7 @@ export function PairConfirmDialog({ rpc, previewRequests, onPreviewDecide }: Pai
 	const queue = isPreview ? [...previewRequests] : liveRequests;
 	const visibleQueue = queue.filter(req => isPreview || req.expiresAt > now);
 	const active = visibleQueue[0] ?? null;
+	if (active) ensureDeferredDesktopCss();
 	const extraCount = Math.max(0, visibleQueue.length - 1);
 
 	// Reset per-request transient feedback whenever the head request changes.

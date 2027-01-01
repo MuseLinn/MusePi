@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { splitDesktopCss } from "../scripts/split-desktop-css";
+import * as path from "node:path";
+import { collectCoreClassTokens, splitDesktopCss } from "../scripts/split-desktop-css";
 
 const tokens = {
 	exact: new Set(["gui-chat-head", "gui-shell", "gui-main", "gui-motion-off", "gui-btn"]),
@@ -43,5 +44,14 @@ describe("splitDesktopCss", () => {
 		const res = splitDesktopCss(css, tokens);
 		expect(res.coreCss).toBe("@media (max-width:720px){.gui-chat-head{padding:4px}}");
 		expect(res.deferredCss).toBe("@media (max-width:720px){.gui-settings-grid{grid-template-columns:1fr}}");
+	});
+
+	it("retains cold-boot ConnectionManager classes in core tokens", () => {
+		const repoRoot = path.resolve(import.meta.dir, "../../..");
+		const collected = collectCoreClassTokens(repoRoot);
+		for (const cls of ["gui-conn", "gui-conn-head", "gui-conn-list", "gui-conn-row", "gui-error"]) {
+			expect(collected.exact.has(cls)).toBe(true);
+		}
+		expect(collected.exact.has("gui-plugin-card")).toBe(false);
 	});
 });

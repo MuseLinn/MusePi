@@ -99,7 +99,15 @@ function isLazyOnlySourceFile(rel: string): boolean {
 		rel.includes("/plugins/browser-ui/") ||
 		rel.includes("/packages/client/ui-plugin-market/") ||
 		rel.includes("/packages/client/ui-settings-form/") ||
-		rel.includes("/packages/client/ui-connection/") ||
+		// Only lazy-opened modals inside ui-connection belong in deferred.css;
+		// cold-boot surfaces (ConnectionGate, ConnectionManager, InstanceButton)
+		// must stay in core CSS so startup failures and disconnects never render unstyled.
+		rel.includes("/packages/client/ui-connection/src/client/ImChannelsManager.tsx") ||
+		rel.includes("/packages/client/ui-connection/src/client/InstanceManagerDialog.tsx") ||
+		rel.includes("/packages/client/ui-connection/src/client/RemoteAccessDialog.tsx") ||
+		rel.includes("/packages/client/ui-connection/src/client/ConnectDialog.tsx") ||
+		rel.includes("/packages/client/ui-connection/src/client/PairConfirmDialog.tsx") ||
+		rel.includes("/packages/client/ui-connection/src/client/SignalPortalOrb.tsx") ||
 		rel.includes("/packages/client/ui-composer/src/composer/Onboarding") ||
 		rel.includes("/packages/client/ui-composer/src/composer/PersonalizeSetup") ||
 		rel.includes("/packages/client/ui-composer/src/composer/provider-setup-shared") ||
