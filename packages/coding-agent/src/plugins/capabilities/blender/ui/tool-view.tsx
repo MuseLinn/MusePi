@@ -60,16 +60,16 @@ export function Body({ args, result }: ToolRenderProps): ReactNode {
 		const missing = Array.isArray(details.missingFiles) ? details.missingFiles : [];
 		const libs = Array.isArray(details.linkedLibraries) ? details.linkedLibraries : [];
 		return (
-			<div style={{ display: "grid", gap: 6, padding: "4px 10px 10px", fontSize: 12 }}>
-				<div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-					<span>对象 {String(counts.objects ?? 0)}</span>
-					<span>网格 {String(counts.meshes ?? 0)}</span>
-					<span>材质 {String(counts.materials ?? 0)}</span>
-					<span>图像 {String(counts.images ?? 0)}</span>
-					<span>集合 {String(counts.collections ?? 0)}</span>
+			<div className="tv-list">
+				<div className="tv-badges">
+					<span className="tv-badge">对象 {String(counts.objects ?? 0)}</span>
+					<span className="tv-badge">网格 {String(counts.meshes ?? 0)}</span>
+					<span className="tv-badge">材质 {String(counts.materials ?? 0)}</span>
+					<span className="tv-badge">图像 {String(counts.images ?? 0)}</span>
+					<span className="tv-badge">集合 {String(counts.collections ?? 0)}</span>
 				</div>
-				{missing.length > 0 ? <div style={{ color: "var(--tv-err)" }}>缺失文件：{missing.length}</div> : null}
-				{libs.length > 0 ? <div style={{ opacity: 0.72 }}>链接库：{libs.length}</div> : null}
+				{missing.length > 0 ? <div className="tv-note tv-note--err">缺失文件：{missing.length}</div> : null}
+				{libs.length > 0 ? <div className="tv-note">链接库：{libs.length}</div> : null}
 			</div>
 		);
 	}
@@ -80,20 +80,9 @@ export function Body({ args, result }: ToolRenderProps): ReactNode {
 		.trim();
 	if (!text) return null;
 	return (
-		<pre
-			style={{
-				margin: 0,
-				padding: "4px 10px 10px",
-				maxHeight: 280,
-				overflow: "auto",
-				whiteSpace: "pre-wrap",
-				overflowWrap: "anywhere",
-				fontSize: 11.5,
-				color: result?.isError ? "var(--tv-err)" : "var(--tv-muted)",
-			}}
-		>
-			{text}
-		</pre>
+		<div className="tv-out">
+			<pre className={`tv-pre tv-pre--wrap${result?.isError ? " tv-pre--error" : ""}`}>{text}</pre>
+		</div>
 	);
 }
 

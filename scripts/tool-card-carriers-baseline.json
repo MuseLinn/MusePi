@@ -35,18 +35,6 @@
 		},
 		"packages/client-core/src/tool-render/tools/yield.tsx": {
 			"raw-json-dump": 1
-		},
-		"packages/coding-agent/src/plugins/capabilities/android-emulator/ui/tool-view.tsx": {
-			"inline-style-chrome": 5,
-			"raw-pre-output": 1
-		},
-		"packages/coding-agent/src/plugins/capabilities/blender/ui/tool-view.tsx": {
-			"inline-style-chrome": 5,
-			"raw-pre-output": 1
-		},
-		"packages/coding-agent/src/plugins/capabilities/cad-simulation/ui/tool-view.tsx": {
-			"inline-style-chrome": 5,
-			"raw-pre-output": 1
 		}
 	}
 }

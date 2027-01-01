@@ -269,9 +269,9 @@ backdrop-filter 表面只有在它与合成器之间没有东西动错时才采�
 ### 编写约束（内置与扩展通用）
 
 1. **`Summary` 必须纯行内。** `Summary` 渲染在 `<button class="tv-head"><span class="tv-sum">…</span></button>` 内部，严禁输出块级 HTML 标签（`div`、`pre`、`p`、`ul`、`ol`、`li`、`table`、`section`、`article`、`header`、`footer`、`h1`–`h6`）。
-2. **复用标准原语与 `.tv-*` 类名。** 内置渲染器组合使用 `packages/client-core/src/tool-render/parts.tsx`（`Badge`、`Badges`、`PathText`、`KvGrid`、`Kv`、`Row`、`Note`、`Output`、`CodeBlock`、`ResultText`、`ResultImages`、`ResultVideos`、`DiffBlock`、`AgentLink`）。独立编译的扩展 `tool-view.tsx`（无法直接 import `parts.tsx`）复用宿主 `.tv-*` 类族（`tv-list`、`tv-row`、`tv-row-key`、`tv-row-val`、`tv-kv`、`tv-badges`、`tv-badge`、`tv-out`、`tv-out-pre`、`tv-out-pre--err`、`tv-note`、`tv-prose`、`tv-faint`、`tv-err-text`），不再手写大段内联样式。
+2. **复用标准原语与 `.tv-*` 类名。** 内置渲染器组合使用 `packages/client-core/src/tool-render/parts.tsx`（`Badge`、`Badges`、`PathText`、`KvGrid`、`Kv`、`Row`、`Note`、`Output`、`CodeBlock`、`ResultText`、`ResultImages`、`ResultVideos`、`DiffBlock`、`AgentLink`）。独立编译的扩展 `tool-view.tsx`（无法直接 import `parts.tsx`）复用宿主 `.tv-*` 类族（`tv-list`、`tv-row`、`tv-row-key`、`tv-row-val`、`tv-kv`、`tv-badges`、`tv-badge`、`tv-out`、`tv-pre`、`tv-pre--wrap`、`tv-pre--error`、`tv-note`、`tv-prose`、`tv-faint`、`tv-err-text`），不再手写大段内联样式。
 3. **禁止内联样式外壳与字面量色值。** 工具渲染器中的 `style={{ ... }}` 仅允许无法静态表达的运行时动态值：CSS 自定义属性（`--*`）和 `aspectRatio`。所有颜色、间距、边框和字号一律通过 `--tv-*` 令牌（`tool-render.css`）解析。
-4. **结构化呈现结果，禁止裸 `<pre>` 与 `JSON.stringify` 倾倒。** 将 `result.details` 与文本块解析为结构化行/键值表/徽章/提示或 `<ResultText>`（内置）/ `.tv-out-pre`（扩展）；原始 `JSON.stringify(...)` 仅限未知工具兜底渲染器（`generic.tsx`）。
+4. **结构化呈现结果，禁止裸 `<pre>` 与 `JSON.stringify` 倾倒。** 将 `result.details` 与文本块解析为结构化行/键值表/徽章/提示或 `<ResultText>`（内置）/ `.tv-out` + `.tv-pre`（扩展）；原始 `JSON.stringify(...)` 仅限未知工具兜底渲染器（`generic.tsx`）。
 5. **保持宿主无关边界。** 工具渲染器同时运行于桌面端、移动端、浏览器和 HTML 会话导出，禁止引入 `node:*`、`@musepi/pi-coding-agent` 或 `apps/desktop/*`。
 
 存量历史债务按「文件 × 规则」冻结在 `scripts/tool-card-carriers-baseline.json`，由 `scripts/check-tool-card-carriers.ts` 执行**只降不升（棘轮式）**门禁：任意新增或超基线即阻塞 CI，债务清零后提示运行 `--write` 收紧基线。

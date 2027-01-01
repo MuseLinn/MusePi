@@ -60,17 +60,17 @@ function AuditBody({ details }: { details: Record<string, unknown> }): ReactNode
 	const tools = Array.isArray(details.openSourceTools) ? details.openSourceTools : [];
 	const policy = stringValue(details.routingPolicy) ?? "commercial-first";
 	return (
-		<div style={{ display: "grid", gap: 6, padding: "4px 10px 10px", fontSize: 12 }}>
-			<div style={{ opacity: 0.72 }}>路由策略：{policy} · STRICT_REAL_SOLVE</div>
+		<div className="tv-list">
+			<div className="tv-note">路由策略：{policy} · STRICT_REAL_SOLVE</div>
 			{tools.map((item, idx) => {
 				const tool = record(item);
 				const name = stringValue(tool?.name) ?? `tool-${idx}`;
 				const available = tool?.available === true;
 				const version = stringValue(tool?.version);
 				return (
-					<div key={name} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-						<span>{name}</span>
-						<span style={{ opacity: available ? 0.9 : 0.55 }}>
+					<div key={name} className="tv-row">
+						<span className="tv-row-key tv-mono">{name}</span>
+						<span className={`tv-badge${available ? " tv-badge--ok" : ""}`}>
 							{available ? (version ?? "ready") : "unavailable"}
 						</span>
 					</div>
@@ -92,20 +92,9 @@ export function Body({ args, result }: ToolRenderProps): ReactNode {
 		.trim();
 	if (!text) return null;
 	return (
-		<pre
-			style={{
-				margin: 0,
-				padding: "4px 10px 10px",
-				maxHeight: 280,
-				overflow: "auto",
-				whiteSpace: "pre-wrap",
-				overflowWrap: "anywhere",
-				fontSize: 11.5,
-				color: result?.isError ? "var(--tv-err)" : "var(--tv-muted)",
-			}}
-		>
-			{text}
-		</pre>
+		<div className="tv-out">
+			<pre className={`tv-pre tv-pre--wrap${result?.isError ? " tv-pre--error" : ""}`}>{text}</pre>
+		</div>
 	);
 }
 

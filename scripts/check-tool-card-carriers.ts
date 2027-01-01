@@ -338,7 +338,7 @@ export function collectCarrierViolations(file: string, source: string): CarrierV
 						line: lineOf(sf, node),
 						rule: "raw-pre-output",
 						detail: isExtension
-							? "<pre> without .tv-* class (or with inline style); use .tv-out-pre"
+							? "<pre> without .tv-* class (or with inline style); use .tv-pre"
 							: "raw <pre> in built-in renderer; use <Output>, <CodeBlock>, or <ResultText>",
 					});
 				}

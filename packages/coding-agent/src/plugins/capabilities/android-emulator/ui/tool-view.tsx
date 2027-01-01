@@ -85,19 +85,19 @@ function DeviceList({ details }: { details: Record<string, unknown> }): ReactNod
 	const devices = Array.isArray(details.devices) ? details.devices : [];
 	const avds = Array.isArray(details.avds) ? details.avds : [];
 	return (
-		<div style={{ display: "grid", gap: 6, padding: "4px 10px 10px", fontSize: 12 }}>
+		<div className="tv-list">
 			{devices.map((value, index) => {
 				const device = record(value);
 				const id = stringValue(device?.id) ?? `设备 ${index + 1}`;
 				const meta = [stringValue(device?.model), stringValue(device?.state)].filter(Boolean).join(" · ");
 				return (
-					<div key={id} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-						<span>{id}</span>
-						<span style={{ opacity: 0.65 }}>{meta}</span>
+					<div key={id} className="tv-row">
+						<span className="tv-row-key tv-mono">{id}</span>
+						<span className="tv-row-val tv-faint">{meta}</span>
 					</div>
 				);
 			})}
-			{avds.length > 0 ? <div style={{ opacity: 0.65 }}>可用 AVD：{avds.map(String).join("、")}</div> : null}
+			{avds.length > 0 ? <div className="tv-note">可用 AVD：{avds.map(String).join("、")}</div> : null}
 		</div>
 	);
 }
@@ -112,20 +112,9 @@ export function Body({ args, result }: ToolRenderProps): ReactNode {
 		.trim();
 	if (!text) return null;
 	return (
-		<pre
-			style={{
-				margin: 0,
-				padding: "4px 10px 10px",
-				maxHeight: 280,
-				overflow: "auto",
-				whiteSpace: "pre-wrap",
-				overflowWrap: "anywhere",
-				fontSize: 11.5,
-				color: result?.isError ? "var(--tv-err)" : "var(--tv-muted)",
-			}}
-		>
-			{text}
-		</pre>
+		<div className="tv-out">
+			<pre className={`tv-pre tv-pre--wrap${result?.isError ? " tv-pre--error" : ""}`}>{text}</pre>
+		</div>
 	);
 }
 
