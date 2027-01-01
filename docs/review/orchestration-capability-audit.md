@@ -1,6 +1,6 @@
 # MusePi 能力全景盘点与多 Agent 编排底座收口审计
 
-> 状态：Phase 2 & Phase 3A–3D 已完成落地；剩余 F1/F2/F5 跨 Lane 深水收口项保留在 Phase 4 待办
+> 状态：Phase 2、Phase 3A–3D 与 Phase 4A–4C（F1/F2/F5 跨 Lane 收口）已全部完成落地
 > 范围：`packages/coding-agent/src/`（`tools/`、`slash-commands/`、`modes/`、`presets/`、`task/`、`workflow/`、`eval/`、`irc/`、`bots/`）及对应 `docs/`
 
 ---
@@ -32,7 +32,7 @@ flowchart TB
     subgraph L1["L1 通用执行与通信底座 (Execution & Messaging)"]
         E1["唯一子 Agent 调度器<br/>task/structured-subagent.ts"]
         E2["消息总线 & 持久化 Board (已落地)<br/>irc/bus.ts + irc/shared-board.ts"]
-        E3["脚本执行器<br/>eval/ (F1: QuickJS WASM 下沉待 Phase 4)"]
+        E3["脚本执行器 (已落地)<br/>eval/js/quickjs-core.ts · workflow/sandbox.ts (QuickJS-ng WASM)"]
     end
 
     subgraph L0["L0 隔离、安全与配额底座 (Isolation & Guardrails)"]
@@ -93,7 +93,7 @@ flowchart TB
 | **记忆、知识与技能** | 8 | `memory_edit`, `retain`, `recall`, `reflect`, `learn`, `knowledge`, `library`, `manage_skill` | Bot 强制锁定 `musemem` 后端 |
 | **交互、凭据与系统** | 14 | `ask`, `todo`, `notify_user`, `present`, `inspect_image`, `github`, `connector_catalog`, `client_introspect`, `settings`, `request_card/contact/login/one_time_code/secret`, `list_secrets`, `secret_request` | 通用 |
 | **办公与邮件** | 9 | `office_render`, `office_convert`, `office_recalculate`, `mail_list/search/read/draft/send/connect` | 按连接器/能力激活 |
-| **内置插件工具 (`PLUGIN_TOOL_NAMES`)** | 3 | `widget`, `board`, `run_subagent` | **`run_subagent` 仅 Bot 实验开关可用，与 `task` 双轨重复（F2 待 Phase 4 收口）** |
+| **内置插件工具 (`PLUGIN_TOOL_NAMES`)** | 3 | `widget`, `board`, `run_subagent` | `run_subagent` 已于 Phase 4B（`6af7b55fe`）桥接至统一 L0 subagent 通道并接入 `BudgetGuard` |
 | **Bot 专属工具 (`BOT_TOOL_NAMES`)** | 19 | `manage_bot_profile`, `message_bot`, `react`, `list_bots`, `create_bot`, `update_bot`, `delete_bot`, `list_bot_templates`, `list_bot_models`, `create_group`, `update_group`, `delete_group`, `leave_group`, `post_to_group`, `bot_history`, `delegate_bot`, `check_work`, `cancel_work`, `ask_delegator` | Bot Lane 注入；其中 `delegate_bot`/`check_work`/`cancel_work` 与 Workbench 任务/IRC 体系重复 |
 | **隐藏工具 (`HIDDEN_TOOL_NAMES`)** | 3 | `yield`, `goal`, `think` | `goal` 在 Bot Lane 硬禁用 |
 
@@ -107,11 +107,11 @@ flowchart TB
 
 | 编号 | 分裂点 | Workbench 现状 | Bot 现状 | 收口方案 |
 | :---: | :--- | :--- | :--- | :--- |
-| **F1** | **安全脚本沙箱** | `eval`（Bun VM / Python 子进程，暴露宿主 `fs`/`fetch`）；`workflow/` 主进程裸 `import()` | `run_code` + `wait_for_script`（QuickJS-ng WASM 零宿主全局沙箱 + `tools.<name>()` 审批代理） | 将 QuickJS-ng WASM 运行时下沉至 L0/L1，同时供 Bot `run_code`、Workbench 安全脚本与 `/run-workflow` 复用 |
-| **F2** | **后台子 Agent** | `task/structured-subagent.ts` + `task/detach-spawn.ts` | `bots/lane-policy.ts` 禁用 `task`，另建 `bots/helpers/runtime.ts`（`run_subagent`，上限 4） | 将 `run_subagent` 收编为 `structured-subagent` 的异步托管 profile（带 UI 停止卡与结果回传） |
-| **F3** | **通信与委派状态机** | `irc/bus.ts`（内存邮箱 + `AgentLifecycleManager` 休眠唤醒） | `tools/bot-team.ts` + `bots/work.ts`（委派/取消/恢复/nudge） | 底层共享统一持久化消息/任务状态机，上层仅按 Lane 暴露不同动词 |
-| **F4** | **长会话交接** | 仅普通 compaction + 手动 `/handoff` | Conversation Parts（80%/95% 水位线 steward + `part-handoff` + `bot_history` FTS5） | 抽成 L2 通用 `handoff` 原语，服务 Bot 换段、Workbench 长任务与 `/teamwork` 里程碑交接 |
-| **F5** | **外部本地引擎** | `task/external.ts`（禁止 model/effort/schema/isolation 覆盖） | `local:<engineId>` via `local-acp`（完整发现、effort ladder、token/cost 记账） | 统一外部引擎适配层，消除双套 CLI 驱动 |
+| **F1** | **安全脚本沙箱** | `eval`（Bun VM / Python 子进程）+ `workflow/sandbox.ts`（QuickJS-ng WASM 隔离，默认启用） | `run_code` + `wait_for_script`（共享 `eval/js/quickjs-core.ts`） | **已落地（Phase 4A `1ac28847f`）**：抽出 L0 `eval/js/quickjs-core.ts`，`run_workflow` 默认走 QuickJS-ng WASM 沙箱并拦截外部 `import`/`require` |
+| **F2** | **后台子 Agent** | `task/structured-subagent.ts` + L0 `TASK_SUBAGENT_*` 事件通道 | `bots/helpers/subagent-bridge.ts` + `daemon/session-host.ts`（`run_subagent`） | **已落地（Phase 4B `6af7b55fe`）**：Bot helper 生命周期/进度全量投影到 L0 统一 subagent 通道，启动前接入统一 `BudgetGuard` |
+| **F3** | **通信与委派状态机** | `irc/bus.ts` + `irc/shared-board.ts`（持久化 JSONL Board） | `tools/bot-team.ts` + `bots/work.ts`（委派/取消/恢复/nudge） | 底层已补齐持久化 `SharedBoard`（Phase 3B），后续可按需渐进合并状态机 |
+| **F4** | **长会话交接** | `workflow/` `ctx.handoff()` + 普通 compaction / `/handoff` | Conversation Parts（80%/95% 水位线 steward + `part-handoff` + `bot_history` FTS5） | **已落地（Phase 3C `014c104aa`）**：L2 `ctx.handoff()` 原语已提供结构化交接包与 schema 继承校验 |
+| **F5** | **外部本地引擎** | `task/types.ts` (`ExternalAgentCapabilities`) + `task/structured-subagent.ts` + `task/isolation-runner.ts` | `local:<engineId>` via `local-acp` | **已落地（Phase 4C `b37c9c67f`）**：外部代理可按需声明 `externalCapabilities`（`model`/`effort`/`schema`/`isolation`），未声明保持 fail-closed，支持 worktree 隔离执行 |
 
 ---
 
@@ -119,7 +119,7 @@ flowchart TB
 
 | 优先级 | 位置 | 实证问题 | 状态与落地点 |
 | :---: | :--- | :--- | :--- |
-| **P0 安全** | `workflow/discovery.ts`<br/>`tools/workflow.ts` | `loadWorkflow()` 在主进程直接 `import(moduleUrl)` 执行未沙箱化 TS 代码，且 `formatApprovalDetails` 不展示 workflow 源码 | **部分已修（Phase 2 `b9b6cf303`）**：已加 `allowedRootDir` 真实路径禁闭并在审批卡强制展示源码与宿主执行提示；进程外/QuickJS 沙箱隔离保留至 Phase 4（F1） |
+| **P0 安全** | `workflow/discovery.ts`<br/>`tools/workflow.ts`<br/>`workflow/sandbox.ts` | `loadWorkflow()` 在主进程直接 `import(moduleUrl)` 执行未沙箱化 TS 代码，且 `formatApprovalDetails` 不展示 workflow 源码 | **已修复（Phase 2 `b9b6cf303` + Phase 4A `1ac28847f`）**：`run_workflow` 默认在 QuickJS-ng WASM 沙箱（128 MiB 内存上限 + 禁止外部 `import`/`require`）内执行，仅显式传 `sandbox: "host"` 时在审批卡标注宿主执行 |
 | **P0 Bug** | `workflow/runner.ts` | ① 未透传 `isolation`；② schema 模式吞掉 `exitCode !== 0 \|\| result.error`；③ 未查 `turnBudget` | **已修复（Phase 2 `b9b6cf303` + Phase 3A `d07bfed62`）**：已透传 `isolation`、先校验退出码再允许纯 schema 修复、接入 `BudgetGuard` |
 | **P1 安全** | `eval/confinement.ts` | `!context?.sandbox` 时静默回退 `"danger-full-access"` | **已修复（Phase 3A `d07bfed62`）**：`review` / `workspace-write` / `read-only` 缺沙箱插件时抛出 `ConfinementRequiredError`（fail-closed） |
 | **P1 Bug** | `eval/agent-bridge.ts` | 硬预算 `+Nk!` 无并发占位与执行中熔断 | **已修复（Phase 3A `d07bfed62`）**：统一为 `task/budget-guard.ts`（`acquireHardBudgetLease` 支持并发 sibling 协同熔断） |
@@ -136,4 +136,6 @@ flowchart TB
 3. **Phase 3B（已完成 — `5a4b79979`）**：新增持久化 append-only JSONL `SharedBoard`（原子认领、乐观锁、DAG 依赖、截断尾行恢复）并挂载到 `IrcBus`。
 4. **Phase 3C（已完成 — `014c104aa`）**：在 `workflow/` 补齐 `ctx.gate()`（默认 fail-closed + UI 确认代理）、`ctx.handoff()`（结构化交接包 + 继承 schema 校验）与 `ctx.verify()`（独立产出-验真-修复闭环）。
 5. **Phase 3D（已完成 — `80a090154`）**：注册薄封装 L3 编排模式 `/boost`、`/swarm`、`/teamwork`，补充防漂移断言并同步更新中英文 README 架构图。
-6. **Phase 4（可选深水收口待办）**：F1（将 QuickJS-ng WASM 沙箱下沉至 L0/L1 供 Workbench/Workflow 复用）、F2（将 Bot `run_subagent` 收编进 `structured-subagent` 异步 profile）、F5（统一外部本地引擎 `task/external.ts` 与 `local-acp` 适配层）。
+6. **Phase 4A（已完成 — `1ac28847f`）**：抽出 L0 `eval/js/quickjs-core.ts`，构建 QuickJS-ng WASM 工作流沙箱 `workflow/sandbox.ts`，并将 `run_workflow` 默认切换为 `sandbox: "quickjs"`（保留显式 `sandbox: "host"` 审批通道）。
+7. **Phase 4B（已完成 — `6af7b55fe`）**：新增 `bots/helpers/subagent-bridge.ts` 将 Bot `run_subagent` 后台助手投影到 L0 `TASK_SUBAGENT_LIFECYCLE_CHANNEL` / `TASK_SUBAGENT_PROGRESS_CHANNEL`，并在 `daemon/session-host.ts` 的 `#startBotHelper` 接入统一 `BudgetGuard` 硬预算校验。
+8. **Phase 4C（已完成 — `b37c9c67f`）**：在 `task/types.ts` 新增 `ExternalAgentCapabilities`，在 `task/structured-subagent.ts` 按能力声明放行外部代理的 `model`/`effort`/`schema`/`isolation`（默认全关保持 fail-closed），并在 `task/isolation-runner.ts` 支持外部代理在 git worktree 隔离目录中运行。
