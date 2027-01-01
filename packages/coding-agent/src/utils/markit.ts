@@ -1,13 +1,13 @@
 import * as path from "node:path";
 import { untilAborted } from "@musepi/pi-utils";
 import type { ConversionResult, Markit, StreamInfo } from "../markit";
-import { ToolAbortError } from "../tools/tool-errors";
 import {
 	markitConversionCacheKey,
 	type MarkitConversionCacheStatus,
 	readMarkitConversionCache,
 	writeMarkitConversionCache,
 } from "./markit-cache";
+import { ToolAbortError } from "./tool-errors";
 
 /**
  * File extensions markit can actually convert to markdown — one per registered

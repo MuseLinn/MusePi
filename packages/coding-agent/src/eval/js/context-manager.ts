@@ -11,8 +11,8 @@ import {
 import type { ToolSession } from "../../tools";
 import type { SandboxSurface } from "../../tools/context";
 import { ConfinementRequiredError, needsConfinement } from "../../tools/execution/confine";
-import { ToolAbortError, ToolError } from "../../tools/tool-errors";
 import { safeSend as safeSendIpc } from "../../utils/ipc";
+import { ToolAbortError, ToolError } from "../../utils/tool-errors";
 import { EVAL_TIMEOUT_PAUSE_OP, EVAL_TIMEOUT_RESUME_OP } from "../bridge-timeout";
 import { confineEvalCommand, resolveEvalConfinementMode } from "../confinement";
 import { attachSessionOwner, resolveOwnerScopedSessionKey, type SessionOwners } from "../executor-base";

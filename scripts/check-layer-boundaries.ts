@@ -27,6 +27,10 @@ const L0_PURE_FILES = new Set([
 	"task/budget-guard.ts",
 	"bots/record-id.ts",
 	"irc/shared-board.ts",
+	"utils/tool-errors.ts",
+	"utils/jtd-utils.ts",
+	"utils/jtd-to-json-schema.ts",
+	"utils/output-schema-validator.ts",
 ]);
 
 type LayerBoundaryRule = "reverse-to-daemon" | "reverse-to-slash-commands" | "reverse-to-tools" | "l0-core-purity";

@@ -6,7 +6,7 @@
  * rather than duplicating a separate validator implementation.
  */
 import type { JsonSchemaValidationIssue } from "@musepi/pi-ai/utils/schema";
-import { buildOutputValidator } from "../tools/output-schema-validator";
+import { buildOutputValidator } from "../utils/output-schema-validator";
 import type { WorkflowAgentRunOutput, WorkflowJsonSchema, WorkflowSchemaIssue } from "./types";
 
 /** Thrown when a workflow or agent declares a malformed JSON Schema. */

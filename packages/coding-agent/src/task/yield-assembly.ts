@@ -10,7 +10,7 @@
  */
 import { dereferenceJsonSchema } from "@musepi/pi-ai/utils/schema";
 import { isRecord } from "@musepi/pi-utils";
-import { buildOutputValidator } from "../tools/output-schema-validator";
+import { buildOutputValidator } from "../utils/output-schema-validator";
 import type { YieldItem } from "./types";
 
 /** Outcome of folding a run's yield calls into one payload, with provenance flags. */

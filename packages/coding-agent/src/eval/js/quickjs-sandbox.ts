@@ -15,7 +15,7 @@ import { logger } from "@musepi/pi-utils";
 import type { QuickJSContext, QuickJSDeferredPromise, QuickJSHandle, QuickJSRuntime } from "quickjs-emscripten-core";
 import { DEFAULT_MAX_BYTES, OutputSink } from "../../session/streaming-output";
 import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../../tools/output-meta";
-import { ToolAbortError, ToolError } from "../../tools/tool-errors";
+import { ToolAbortError, ToolError } from "../../utils/tool-errors";
 import { isEvalTimeoutControlEvent } from "../bridge-timeout";
 import { registerEvalOwnerDisposer } from "./context-manager";
 import type { JsExecutorOptions, JsResult } from "./executor";

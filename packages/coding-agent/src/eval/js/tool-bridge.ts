@@ -6,7 +6,7 @@ import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
 import { redactInlineBase64 } from "../../tools/run-code-output";
 import { jsonSchemaToTsType } from "../../tools/run-code-signatures";
-import { ToolError } from "../../tools/tool-errors";
+import { ToolError } from "../../utils/tool-errors";
 import { runEvalAgent } from "../agent-bridge";
 import {
 	EVAL_AGENT_BRIDGE_NAME,
