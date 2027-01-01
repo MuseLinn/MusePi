@@ -10,13 +10,14 @@ import { TaskTool } from "@musepi/pi-coding-agent/task";
 import * as discoveryModule from "@musepi/pi-coding-agent/task/discovery";
 import type { ToolSession } from "@musepi/pi-coding-agent/tools";
 
-const pluginNames = ["codex", "claude-code", "codebuddy", "kimi-code", "opencode"];
+const pluginNames = ["codex", "claude-code", "codebuddy", "kimi-code", "opencode", "dsh"];
 const entries = [
 	"subagent-codex",
 	"subagent-claude-code",
 	"subagent-codebuddy",
 	"subagent-kimi-code",
 	"subagent-opencode",
+	"subagent-dsh",
 ].map(directory => path.join(import.meta.dir, "../src/plugins/subagent", directory, "index.ts"));
 
 async function taskDescription(load: LoadExtensionsResult): Promise<string> {

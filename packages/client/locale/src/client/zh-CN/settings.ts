@@ -3917,6 +3917,11 @@ export const settings = {
 	"Emoji Autocomplete": "Emoji 自动补全",
 	"Enable 4-voice recall (vector, graph, fact, temporal) fused with reciprocal rank fusion":
 		"启用四路召回（向量、图、事实、时序），以倒数排名融合",
+	"Default runtime engine": "默认运行时引擎",
+	"Select the default agent runtime engine for new sessions. MusePi runs natively in-process; DeepSeek Harness (dsh) delegates over ACP (`dsh --profile acp`).":
+		"选择新会话默认使用的智能体运行时引擎。MusePi 在进程内原生运行；DeepSeek Harness (dsh) 通过 ACP（`dsh --profile acp`）委派执行。",
+	"MusePi (Native)": "MusePi（原生）",
+	"DeepSeek Harness (dsh / ACP)": "DeepSeek Harness（dsh / ACP）",
 	"Enable Advisor": "启用顾问",
 	"Enable Git Integration": "启用 Git 集成",
 	"Enable OpenRouter's web-search plugin": "启用 OpenRouter 的网络搜索插件",

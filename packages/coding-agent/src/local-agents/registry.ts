@@ -698,6 +698,29 @@ export const BUILTIN_LOCAL_AGENTS: readonly LocalAgentEngine[] = [
 		},
 		notes: "Credential location unverified — sign-in state stays unknown.",
 	},
+	{
+		id: "dsh",
+		name: "DeepSeek Harness",
+		kind: "acp",
+		driver: "acp",
+		badge: { glyph: "DS", ink: "accent" },
+		command: "dsh",
+		signIn: "dsh web",
+		args: ["--profile", "acp"],
+		credentialPaths: [".dsh/credentials.yaml"],
+		installHints: [".local/bin"],
+		release: { kind: "npm", package: "@deepseek-ai/dsh" },
+		install: {
+			managed: { kind: "npm", package: "@deepseek-ai/dsh", bin: "dsh" },
+			commands: {
+				darwin: "npm install -g @deepseek-ai/dsh",
+				linux: "npm install -g @deepseek-ai/dsh",
+				win32: "npm install -g @deepseek-ai/dsh",
+			},
+			docsUrl: "https://deepseek-harness.github.io/deepseek-harness/",
+		},
+		notes: "Driven over `dsh --profile acp` (ACP stdio server).",
+	},
 ];
 
 export function builtinLocalAgent(id: string): LocalAgentEngine | undefined {

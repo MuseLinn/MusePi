@@ -1,0 +1,4 @@
+{
+	"label": "DeepSeek Harness 子智能体",
+	"description": "通过现有的 task 工具以 headless JSON 模式调用本地 DeepSeek Harness CLI，不放宽权限限制。"
+}

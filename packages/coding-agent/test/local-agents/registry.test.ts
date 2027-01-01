@@ -2,11 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { bindableEngines, DRIVABLE_KINDS, validateEngineBinding } from "../../src/local-agents/binding";
 import { badgeOf, BUILTIN_LOCAL_AGENTS } from "../../src/local-agents/registry";
 
-describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
-	it("carries exactly the 24 dsbot CLIs with unique ids", () => {
-		expect(BUILTIN_LOCAL_AGENTS).toHaveLength(24);
+describe("builtin registry contract (25 CLIs including dsh)", () => {
+	it("carries all 25 builtin CLIs with unique ids", () => {
+		expect(BUILTIN_LOCAL_AGENTS).toHaveLength(25);
 		const ids = BUILTIN_LOCAL_AGENTS.map(engine => engine.id);
-		expect(new Set(ids).size).toBe(24);
+		expect(new Set(ids).size).toBe(25);
 		expect(ids).toEqual(
 			expect.arrayContaining([
 				"claude",
@@ -33,6 +33,7 @@ describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
 				"mistral-vibe",
 				"junie",
 				"iflow",
+				"dsh",
 			]),
 		);
 	});
@@ -126,8 +127,9 @@ describe("builtin registry contract (dsbot 24-CLI alignment)", () => {
 			"mistral-vibe": "vibe",
 			junie: "junie",
 			iflow: "iflow",
+			dsh: "dsh web",
 		};
-		expect(BUILTIN_LOCAL_AGENTS).toHaveLength(24);
+		expect(BUILTIN_LOCAL_AGENTS).toHaveLength(25);
 		for (const engine of BUILTIN_LOCAL_AGENTS) {
 			expect(engine.signIn, engine.id).toBe(expected[engine.id]);
 		}

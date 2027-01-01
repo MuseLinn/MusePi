@@ -1,0 +1,54 @@
+{
+	"fields": [
+		{
+			"key": "providerName",
+			"type": "string",
+			"label": "providerName",
+			"restart": "session",
+			"default": "",
+			"description": "注册名；留空使用默认名 dsh。",
+			"placeholder": "dsh",
+			"advanced": true
+		},
+		{
+			"key": "executable",
+			"type": "path",
+			"label": "executable",
+			"restart": "session",
+			"default": "",
+			"description": "留空时从 PATH 查找 dsh。",
+			"placeholder": "自动从 PATH 查找 dsh",
+			"pathKind": "executable"
+		},
+		{
+			"key": "permissionMode",
+			"type": "string",
+			"label": "permissionMode",
+			"restart": "session",
+			"default": "",
+			"description": "可选的 --permission-mode 预设名。",
+			"placeholder": "留空使用默认权限预设"
+		},
+		{
+			"key": "env",
+			"type": "string",
+			"label": "env",
+			"restart": "session",
+			"default": "",
+			"description": "可选的字符串键值 JSON 对象。",
+			"placeholder": "{\"KEY\": \"value\"}",
+			"advanced": true
+		},
+		{
+			"key": "disposeGraceMs",
+			"type": "number",
+			"label": "disposeGraceMs",
+			"restart": "session",
+			"default": 3000,
+			"min": 0,
+			"max": 2147483647,
+			"description": "退出宽限（毫秒）",
+			"advanced": true
+		}
+	]
+}

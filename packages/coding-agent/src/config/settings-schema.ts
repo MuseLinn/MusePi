@@ -635,6 +635,22 @@ export const SETTINGS_SCHEMA = {
 		type: "array",
 		default: [] as unknown[],
 	},
+	"runtime.defaultEngine": {
+		type: "enum",
+		values: ["musepi", "dsh"] as const,
+		default: "musepi",
+		ui: {
+			tab: "interaction",
+			group: "Agent",
+			label: "Default runtime engine",
+			description:
+				"Select the default agent runtime engine for new sessions. MusePi runs natively in-process; DeepSeek Harness (dsh) delegates over ACP (`dsh --profile acp`).",
+			options: [
+				{ value: "musepi", label: "MusePi (Native)" },
+				{ value: "dsh", label: "DeepSeek Harness (dsh / ACP)" },
+			],
+		},
+	},
 	"advisor.enabled": {
 		type: "boolean",
 		default: false,
