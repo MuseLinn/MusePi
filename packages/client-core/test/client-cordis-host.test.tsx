@@ -188,4 +188,69 @@ describe("client-core real @deepseek-ai/cordis browser host", () => {
 		expect(log).toEqual(["second", "first"]);
 		expect(resolveClientUISlotContributions(slot)).toHaveLength(0);
 	});
+
+	it("provides core browser Cordis services (i18n, theme, rpc) with fiber-scoped cleanup", async () => {
+		const host = createClientCordisHost();
+		expect(host.i18n).toBeDefined();
+		expect(host.theme).toBeDefined();
+		expect(host.rpc).toBeDefined();
+
+		const ns = "cordis.test.ns";
+		let translatedWhileMounted = "";
+		const rpcEvents: boolean[] = [];
+		const themeEvents: string[] = [];
+
+		const platformPlugin = {
+			name: "platform-services-consumer",
+			inject: ["i18n", "theme", "rpc"],
+			apply(ctx: Context) {
+				ctx.i18n.registerNamespace(ns, {
+					"en-US": { greeting: "Hello Cordis" },
+					"zh-CN": { greeting: "你好 Cordis" },
+				});
+				const tNs = ctx.i18n.bindNamespace(ns);
+				translatedWhileMounted = tNs("greeting");
+				ctx.theme.subscribe(() => {
+					themeEvents.push(ctx.theme.preference);
+				});
+				ctx.rpc.subscribe(client => {
+					rpcEvents.push(client !== null);
+				});
+			},
+		};
+
+		const fiber = host.plugin(platformPlugin);
+		await fiber;
+
+		expect(translatedWhileMounted === "Hello Cordis" || translatedWhileMounted === "你好 Cordis").toBe(true);
+		expect(host.i18n.tLoose(`${ns}:greeting`)).toBe(translatedWhileMounted);
+
+		await expect(host.rpc.request("system.ping")).rejects.toThrow("RPC client is not connected");
+		const mockRpc = {
+			request: async <T,>(method: string): Promise<T> => ({ ok: true, method }) as T,
+		} as never;
+		const releaseRpc = host.rpc.bind(mockRpc);
+		expect(host.rpc.connected).toBe(true);
+		expect(rpcEvents).toEqual([true]);
+		const ping = await host.rpc.request<{ ok: boolean; method: string }>("system.ping");
+		expect(ping).toEqual({ ok: true, method: "system.ping" });
+
+		const prevPref = host.theme.preference;
+		const nextPref = prevPref === "dark" ? "light" : "dark";
+		host.theme.setPreference(nextPref);
+		expect(host.theme.preference).toBe(nextPref);
+		expect(themeEvents).toContain(nextPref);
+
+		await fiber.dispose();
+		expect(host.i18n.tLoose(`${ns}:greeting`)).not.toBe(translatedWhileMounted);
+		expect(host.i18n.tLoose(`${ns}:greeting`)).toContain("greeting");
+
+		const themeCountAfterDispose = themeEvents.length;
+		const rpcCountAfterDispose = rpcEvents.length;
+		host.theme.setPreference(prevPref);
+		releaseRpc();
+		expect(host.rpc.connected).toBe(false);
+		expect(themeEvents.length).toBe(themeCountAfterDispose);
+		expect(rpcEvents.length).toBe(rpcCountAfterDispose);
+	});
 });

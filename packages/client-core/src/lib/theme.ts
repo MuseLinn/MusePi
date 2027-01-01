@@ -1258,6 +1258,21 @@ function subscribe(callback: () => void): () => void {
 	return () => listeners.delete(callback);
 }
 
+/** Snapshot of the current user theme preference (`"system"` / `"light"` / `"dark"`). */
+export function getThemePreference(): ThemePreference {
+	return preference;
+}
+
+/** Snapshot of the currently resolved color scheme (`"light"` / `"dark"`). */
+export function getResolvedSystemTheme(): SystemTheme {
+	return resolved;
+}
+
+/** Subscribe to theme preference / resolved color scheme changes. */
+export function subscribeTheme(callback: () => void): () => void {
+	return subscribe(callback);
+}
+
 /** Reader for the active resolved theme. Reflects system default and overrides. */
 export function useSystemTheme(): SystemTheme {
 	return useSyncExternalStore(

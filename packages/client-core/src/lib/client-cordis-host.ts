@@ -12,7 +12,25 @@ import { slotKindOf } from "@musepi/collab-proto/extension-slots";
 import type { ComponentType } from "react";
 import type { ImageGalleryItem } from "../tool-render/models/image-search-model";
 import type { ToolRenderer } from "../tool-render/types";
+import {
+	ClientI18nService,
+	type ClientI18nServiceApi,
+	ClientRpcService,
+	type ClientRpcServiceApi,
+	ClientThemeService,
+	type ClientThemeServiceApi,
+} from "./client-cordis-services";
+import type { RpcClient } from "./rpc";
 import { mergeListSeatEntries } from "./slot-core";
+
+export {
+	ClientI18nService,
+	ClientRpcService,
+	ClientThemeService,
+	type ClientI18nServiceApi,
+	type ClientRpcServiceApi,
+	type ClientThemeServiceApi,
+};
 
 export type ToolSlotDisposer = () => void;
 
@@ -278,11 +296,22 @@ export class ClientToolSlotsService extends Service implements ClientToolSlotSer
 	}
 }
 
-/** Create an isolated Cordis browser root with `slots` mounted synchronously. */
+/**
+ * Create an isolated Cordis browser root with core platform services
+ * (`slots`, `i18n`, `theme`, `rpc`) mounted synchronously.
+ */
 export function createClientCordisHost(): Context {
 	const root = new Context();
 	new ClientToolSlotsService(root);
+	new ClientI18nService(root);
+	new ClientThemeService(root);
+	new ClientRpcService(root);
 	return root;
+}
+
+/** Bind the active daemon `RpcClient` onto the shared browser Cordis root's `rpc` service. */
+export function bindClientCordisRpc(client: RpcClient | null): ToolSlotDisposer {
+	return getClientCordisRoot().rpc.bind(client);
 }
 
 let sharedRoot: Context | null = null;

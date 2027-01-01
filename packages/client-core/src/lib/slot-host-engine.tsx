@@ -76,6 +76,7 @@ import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import type { SessionArtifactFile } from "./artifact-index";
 import { importCompiledModule, resolveArtifactUrl } from "./artifact-module";
 import {
+	bindClientCordisRpc,
 	type ClientModuleScopeContext,
 	type ClientToolSlotService,
 	type ClientUISlotContribution,
@@ -1710,7 +1711,16 @@ export function SlotComponentMount({
  * 形状({ label?, Icon?, Summary, Body?, Card? })。任何宿主挂载一次即可 ——
  * registry 是全局单例(peer-client module 级)。
  */
+/** Bind the active shell `RpcClient` onto the browser Cordis root's `rpc` service. */
+export function useBindClientCordisRpc(rpc: RpcClient | null): void {
+	useEffect(() => {
+		if (!rpc) return;
+		return bindClientCordisRpc(rpc);
+	}, [rpc]);
+}
+
 export function useExtensionToolViews(rpc: RpcClient | null): void {
+	useBindClientCordisRpc(rpc);
 	const data = useExtensionRegistry(rpc);
 	const toolViews = data?.toolViews ?? [];
 	useEffect(() => {
