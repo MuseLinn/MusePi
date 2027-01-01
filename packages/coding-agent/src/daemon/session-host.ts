@@ -88,6 +88,7 @@ import {
 	stopBotHelper,
 	updateHelperProgress,
 } from "../bots/helpers/store";
+import { emitBotHelperSubagentTelemetry } from "../bots/helpers/subagent-bridge";
 import {
 	botComputerLevelSettings,
 	botHelperLaneSettings,
@@ -243,6 +244,7 @@ import {
 } from "../session/session-projections";
 import type { SnapcompactSavingsEstimate } from "../session/snapcompact-inline";
 import { resolvePromptInput } from "../system-prompt";
+import { checkHardBudgetExhausted, formatHardBudgetError } from "../task/budget-guard";
 import { type ConfiguredThinkingLevel, parseConfiguredThinkingLevel } from "../thinking";
 import { createBotHistoryTool } from "../tools/bot-history";
 import {
@@ -9730,6 +9732,7 @@ export class DaemonSessionHost {
 				}
 			}
 		}
+		emitBotHelperSubagentTelemetry(this.#eventBus, parentSessionId, kind, payload);
 		this.#notifyBotsActivity();
 	}
 
@@ -9792,6 +9795,12 @@ export class DaemonSessionHost {
 		// a workbench session, or another bot).
 		if (this.findBotSession(botId) !== parentLive.sessionId) {
 			return { ok: false, code: "unavailable", error: "run_subagent is only available in a bot's private chat." };
+		}
+		const exhaustedBudget = checkHardBudgetExhausted(
+			parentLive.agentSession as unknown as Parameters<typeof checkHardBudgetExhausted>[0],
+		);
+		if (exhaustedBudget) {
+			return { ok: false, code: "unavailable", error: formatHardBudgetError("Bot helper", exhaustedBudget) };
 		}
 		const reserved = reserveHelper(
 			{
