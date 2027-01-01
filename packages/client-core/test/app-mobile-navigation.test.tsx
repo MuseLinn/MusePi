@@ -132,11 +132,14 @@ describe("mobile workspace navigation", () => {
 		expect(create).not.toHaveBeenCalled();
 	});
 
-	it("opens settings from the session sheet and returns through the header", async () => {
+	it("opens settings from the bottom tab bar without duplicating it in the session sheet", async () => {
 		await renderWorkspace(true);
 		await openSessionSheet();
-		const actions = [...document.querySelectorAll<HTMLButtonElement>(".ss-footer-action")];
-		await act(async () => actions[2]?.click());
+		expect(document.querySelectorAll(".ss-footer-action")).toHaveLength(1);
+		await act(async () => document.querySelector<HTMLButtonElement>(".ss-close")?.click());
+		const settingsTab = document.querySelector<HTMLButtonElement>('.sh-tabbar-item[data-tab-slot="settings"]');
+		expect(settingsTab).not.toBeNull();
+		await act(async () => settingsTab?.click());
 		// MobileSettings is lazy-loaded; wait for the Suspense boundary to resolve.
 		for (let i = 0; i < 20 && !document.querySelector(".sh-mobile-settings"); i++) {
 			await act(async () => {

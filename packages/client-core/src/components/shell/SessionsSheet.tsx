@@ -1,7 +1,7 @@
 import { playSpark } from "@musepi/client-motion";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { ScrollEdgeBlur, SearchField, useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { Button, ScrollEdgeBlur, SearchField, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	Archive,
@@ -1053,6 +1053,8 @@ export function SessionsSheet({
 		}
 		return [...set];
 	}, [sessions]);
+	const hasTabBar = typeof document !== "undefined" && document.documentElement.classList.contains("sh-has-tabbar");
+	const showProjectPickerToggle = Boolean(onCreateSessionWithCwd) || knownProjects.length > 1;
 	const listRef = useRef<HTMLDivElement | null>(null);
 	useScrollShadow(listRef);
 
@@ -1554,13 +1556,9 @@ export function SessionsSheet({
 									}
 								}}
 							/>
-							<button
-								type="button"
-								className="ss-project-go"
-								onClick={() => createSessionInProject(projectCwdDraft)}
-							>
+							<Button variant="primary" size="sm" onClick={() => createSessionInProject(projectCwdDraft)}>
 								{t("projectDialog.create")}
-							</button>
+							</Button>
 						</div>
 						{knownProjects.length > 0 && (
 							<div className="ss-project-chips">
@@ -1580,30 +1578,50 @@ export function SessionsSheet({
 				)}
 				{surface && (
 					<div className="ss-footer">
-						<button type="button" className="ss-footer-action ss-footer-action--new" onClick={onNewSession}>
-							<SquarePen size={17} aria-hidden />
-							<span>{t("settings.newSession")}</span>
-						</button>
-						{(onCreateSessionWithCwd || knownProjects.length > 0) && (
-							<button
-								type="button"
-								className="ss-footer-project-btn"
+						<Button
+							variant="primary"
+							className="ss-footer-action ss-footer-new"
+							leadingIcon={<SquarePen />}
+							onClick={onNewSession}
+						>
+							{t("settings.newSession")}
+						</Button>
+						{showProjectPickerToggle && (
+							<Button
+								variant="secondary"
+								size="icon"
+								active={projectPickerOpen}
+								className="ss-footer-icon"
 								data-session-project-toggle=""
 								aria-label={t("tools.sessionProjectPlaceholder")}
 								title={t("tools.sessionProjectPlaceholder")}
+								aria-expanded={projectPickerOpen}
+								leadingIcon={<FolderPlus />}
 								onClick={() => setProjectPickerOpen(prev => !prev)}
-							>
-								<FolderPlus size={17} aria-hidden />
-							</button>
+							/>
 						)}
-						<button type="button" className="ss-footer-action" onClick={onOpenHosts}>
-							<Server size={17} aria-hidden />
-							<span>{t("settings.manageHosts")}</span>
-						</button>
-						<button type="button" className="ss-footer-action" onClick={onOpenSettings}>
-							<Settings size={17} aria-hidden />
-							<span>{t("settings.settings")}</span>
-						</button>
+						{!hasTabBar && (
+							<>
+								<Button
+									variant="secondary"
+									size="icon"
+									className="ss-footer-action ss-footer-icon"
+									aria-label={t("settings.manageHosts")}
+									title={t("settings.manageHosts")}
+									leadingIcon={<Server />}
+									onClick={onOpenHosts}
+								/>
+								<Button
+									variant="secondary"
+									size="icon"
+									className="ss-footer-action ss-footer-icon"
+									aria-label={t("settings.settings")}
+									title={t("settings.settings")}
+									leadingIcon={<Settings />}
+									onClick={onOpenSettings}
+								/>
+							</>
+						)}
 					</div>
 				)}
 			</div>

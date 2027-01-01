@@ -286,6 +286,12 @@
 
 .ms-lane-bar .gui-seg {
 	width: 100%;
+	min-height: 38px;
+	padding: 3px;
+}
+
+.ms-lane-bar .gui-seg-item {
+	min-height: 32px;
 }
 
 .ms-host-pill {
@@ -933,6 +939,12 @@
 
 .ss-lane-bar .gui-seg {
 	width: 100%;
+	min-height: 38px;
+	padding: 3px;
+}
+
+.ss-lane-bar .gui-seg-item {
+	min-height: 32px;
 }
 
 .ss-status-bar {
@@ -1090,87 +1102,16 @@
 	background: color-mix(in oklab, var(--bg-raised) 94%, var(--bg) 6%);
 }
 
-.ms-new-run-btn {
+.ms-sidebar-footer .ms-new-run-btn {
 	flex: 1 1 auto;
-	min-width: 0;
-	min-height: 44px;
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-	padding: 0 14px;
-	border: 1px solid var(--border-strong);
+	height: 38px;
 	border-radius: var(--radius-full);
-	background: var(--bg-raised);
-	color: var(--fg-muted);
-	font-size: 13px;
-	font-weight: 500;
-	cursor: pointer;
-	transition:
-		background 150ms var(--spring-snappy, ease),
-		border-color 150ms var(--spring-snappy, ease),
-		color 150ms var(--spring-snappy, ease),
-		transform 120ms var(--spring-snappy, ease);
 }
 
-.ms-new-run-btn:hover {
-	background: var(--bg-overlay);
-	border-color: color-mix(in oklab, var(--accent) 40%, var(--border-strong));
-	color: var(--fg);
-}
-
-.ms-new-run-btn:active {
-	transform: scale(0.98);
-}
-
-.ms-new-run-btn:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-}
-
-.ms-new-run-label {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.ms-search-toggle {
-	flex: none;
-	width: 44px;
-	height: 44px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border: 1px solid var(--border-strong);
+.ms-sidebar-footer .ms-footer-icon {
+	width: 38px;
+	height: 38px;
 	border-radius: var(--radius-full);
-	background: var(--bg-raised);
-	color: var(--fg-muted);
-	cursor: pointer;
-	transition:
-		background 150ms var(--spring-snappy, ease),
-		border-color 150ms var(--spring-snappy, ease),
-		color 150ms var(--spring-snappy, ease),
-		transform 120ms var(--spring-snappy, ease);
-}
-
-.ms-search-toggle:hover {
-	background: var(--bg-overlay);
-	color: var(--fg);
-}
-
-.ms-search-toggle:active {
-	transform: scale(0.95);
-}
-
-.ms-search-toggle:focus-visible {
-	outline: 2px solid var(--ring);
-	outline-offset: 2px;
-}
-
-.ms-search-toggle--active {
-	color: var(--accent);
-	border-color: color-mix(in oklab, var(--accent) 45%, var(--border-strong));
-	background: color-mix(in oklab, var(--accent) 14%, var(--bg-raised));
 }
 
 /* ── Split Detail Pane & Right Split Inspector ───────────────────────────── */
@@ -2097,8 +2038,6 @@
 	.ms-top-btn,
 	.ms-filter-chip,
 	.ms-session-row,
-	.ms-new-run-btn,
-	.ms-search-toggle,
 	.ms-sidebar-toggle,
 	.sh-welcome-pill,
 	.mi-pane--split,
@@ -2265,39 +2204,6 @@
 	gap: 8px;
 }
 
-.ss-project-go {
-	flex: none;
-	min-height: 36px;
-	padding: 0 12px;
-	border: 0;
-	border-radius: var(--radius-lg);
-	background: var(--accent);
-	color: var(--accent-fg);
-	font-size: 12.5px;
-	font-weight: 600;
-	cursor: pointer;
-}
-
-.ss-footer-project-btn {
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 44px;
-	min-height: 44px;
-	padding: 0;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background: color-mix(in oklab, var(--bg-overlay) 70%, transparent);
-	color: var(--fg-muted);
-	cursor: pointer;
-}
-
-.ss-footer-project-btn:hover {
-	background: var(--bg-overlay);
-	color: var(--fg);
-}
-
 .ss-project-chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -2383,8 +2289,6 @@
 :root.gui-motion-off .ms-top-btn,
 :root.gui-motion-off .ms-filter-chip,
 :root.gui-motion-off .ms-session-row,
-:root.gui-motion-off .ms-new-run-btn,
-:root.gui-motion-off .ms-search-toggle,
 :root.gui-motion-off .ms-sidebar-toggle,
 :root.gui-motion-off .sh-welcome-pill,
 :root.gui-motion-off .mi-pane--split,

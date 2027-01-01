@@ -78,4 +78,25 @@ describe("mobile progressive scroll-edge blur contracts", () => {
 			expect(block).not.toContain("backdrop-filter");
 		}
 	});
+
+	test("keeps mobile pill segmented thumbs concentric and HarmonyOS composer full-width", () => {
+		const tabbarThumb = /\.sh-has-tabbar\s+\.gui-seg-thumb\s*\{([^}]*)\}/.exec(SHELL_CSS)?.[1] ?? "";
+		expect(tabbarThumb).not.toBe("");
+		expect(tabbarThumb).not.toContain("border-radius: var(--radius-lg)");
+
+		const harmonyIndex = readFileSync(join(ROOT, "apps/harmony/entry/src/main/ets/pages/Index.ets"), "utf8");
+		expect(harmonyIndex).not.toContain("tabRowOpen");
+		const moreMenu = /headerMoreMenu\(\)\s*\{[\s\S]{0,2000}header_leave_session/.exec(harmonyIndex)?.[0] ?? "";
+		expect(moreMenu).toContain("app.string.tab_connect");
+	});
+
+	test("uses shared Button primitive for SessionsSheet and MobileSplitSidebar footers", () => {
+		expect(SESSIONS_SHEET_TSX).toContain("Button,");
+		expect(SESSIONS_SHEET_TSX).toContain("sh-has-tabbar");
+		expect(SESSIONS_SHEET_TSX).toContain("knownProjects.length > 1");
+		expect(SESSIONS_SHEET_TSX).not.toContain("ss-footer-project-btn");
+		expect(SPLIT_SIDEBAR_TSX).toContain("Button,");
+		expect(SPLIT_SIDEBAR_TSX).toContain("knownProjects.length > 1");
+		expect(SPLIT_SIDEBAR_TSX).not.toContain("ms-search-toggle");
+	});
 });

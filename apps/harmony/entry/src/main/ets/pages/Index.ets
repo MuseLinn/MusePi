@@ -988,10 +988,6 @@ struct Index {
 	private bridgeTts: MuseSpeechEngine = new MuseSpeechEngine();
 	private bridgeDictationActive: boolean = false;
 	private composerAsrBaseDraft: string = '';
-	/** Which of the two states the shared bottom row is in: false = tabs
-	 *  collapsed to a chip beside the input, true = tab bar out and the input
-	 *  collapsed to a chip. Only one of them owns the row at a time. */
-	@Local tabRowOpen: boolean = false;
 	/**
 	 * Remembered session-column width in vp. 0 means "whatever the breakpoint
 	 * prescribes" — a drag is a deliberate act, so it sticks across launches,
@@ -2693,16 +2689,6 @@ struct Index {
 			return this.tabTriggerChat;
 		}
 		return this.tabTriggerSettings;
-	}
-
-	private tabSymbolFor(index: number, active: boolean): Resource {
-		if (index === 0) {
-			return active ? $r('sys.symbol.desktop_fill') : $r('sys.symbol.desktop');
-		}
-		if (index === 1) {
-			return active ? $r('sys.symbol.message_fill') : $r('sys.symbol.message');
-		}
-		return active ? $r('sys.symbol.gearshape_fill') : $r('sys.symbol.gearshape');
 	}
 
 	/**
@@ -6054,6 +6040,15 @@ struct Index {
 					})
 			}
 			MenuItem({
+				content: $r('app.string.tab_connect'),
+				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.desktop'))
+					.fontColor([this.primaryTextColor()]),
+			})
+				.onClick(() => {
+					triggerHaptic('select');
+					this.activateTab(0);
+				})
+			MenuItem({
 				content: $r('app.string.sessions_settings'),
 				symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.gearshape'))
 					.fontColor([this.primaryTextColor()]),
@@ -6538,68 +6533,16 @@ struct Index {
 	 */
 	@Builder
 	composerBar() {
-		if (!this.tabRowOpen && !this.sideRailOn()) {
-			Row({ space: 8 }) {
-				Button() {
-					SymbolGlyph(this.tabSymbolFor(this.activeTab, true))
-						.fontSize(this.nativeFontSize(20))
-						.fontColor([this.activeAccentHex()])
-						.renderingStrategy(SymbolRenderingStrategy.SINGLE)
-						.symbolEffect(
-							new BounceSymbolEffect(EffectScope.WHOLE, EffectDirection.UP),
-							this.tabEffectTrigger(this.activeTab),
-						)
-				}
-				.width(44)
-				.height(44)
-				.borderRadius(22)
-				.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
-				.systemMaterial(this.chromeGlassMaterial())
-				.accessibilityText($r('app.string.tab_chat'))
-				.onClick(() => {
-					this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
-						this.tabRowOpen = true;
-					});
-				})
-
-				this.composerGlassCard()
-			}
-			.width('100%')
-			.padding({ left: 12, right: 12, bottom: 6 })
-			.alignItems(VerticalAlign.Bottom)
-		} else if (this.tabRowOpen && !this.sideRailOn()) {
-			Row({ space: 8 }) {
-				Button() {
-					Text(this.cDraft !== '' ? this.cDraft : this.cPlaceholder)
-						.fontSize(this.nativeFontSize(14.5))
-						.fontColor(this.cDraft !== '' ? this.primaryTextColor() : this.tabIdleColor())
-						.maxLines(1)
-						.textOverflow({ overflow: TextOverflow.Ellipsis })
-						.layoutWeight(1)
-						.textAlign(TextAlign.Start)
-				}
-				.layoutWeight(1)
-				.height(42)
-				.borderRadius(21)
-				.padding({ left: 14, right: 14 })
-				.backgroundColor(this.apiLevel >= 26 ? Color.Transparent : this.sidebarSurfaceBg())
-				.systemMaterial(this.chromeGlassMaterial())
-				.onClick(() => {
-					this.getUIContext().animateTo({ curve: motionSpatialDefault() }, () => {
-						this.tabRowOpen = false;
-					});
-				})
-			}
-			.width('100%')
-			.padding({ left: 12, right: 12, bottom: 6 })
-		} else {
-			Row() {
-				this.composerGlassCard()
-			}
-			.width('100%')
-			.constraintSize({ maxWidth: 860 })
-			.padding({ left: 14, right: 14, bottom: 6 })
+		Row() {
+			this.composerGlassCard()
 		}
+		.width('100%')
+		.constraintSize(this.sideRailOn() ? { maxWidth: 860 } : undefined)
+		.padding({
+			left: this.sideRailOn() ? 14 : 12,
+			right: this.sideRailOn() ? 14 : 12,
+			bottom: 6,
+		})
 	}
 
 	@Builder
@@ -9970,7 +9913,7 @@ struct Index {
 		// While the native composer owns the chat tab's bottom row, the bar and
 		// the input take turns in that one row: hidden here means "collapsed to
 		// the chip in the composer row", not "no navigation".
-		if (this.cLive && this.activeTab === 1 && !this.tabRowOpen) {
+		if (this.cLive && this.activeTab === 1) {
 			return Visibility.None;
 		}
 		return this.tabBarVisible ? Visibility.Visible : Visibility.None;
@@ -10413,7 +10356,7 @@ struct Index {
 					if (this.cLive && !this.cAskActive && !this.cApprovalActive && this.activeTab === 1 && !this.settingsOpen) {
 						Row()
 							.width('100%')
-							.height(this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8) + 94)
+							.height(this.insets().bottom + 8 + 94)
 							.linearGradient({ angle: 180, colors: this.bottomScrimStops() })
 							.position({ x: 0, y: '100%' })
 							.markAnchor({ x: 0, y: '100%' })
@@ -10426,7 +10369,7 @@ struct Index {
 						.alignItems(HorizontalAlign.Center)
 						.padding({
 							left: this.listPaneWidth() > 0 ? 0 : (this.paneShift() + this.insets().left),
-							bottom: this.insets().bottom + ((this.tabRowOpen && !this.sideRailOn()) ? BAR_HEIGHT : 8),
+							bottom: this.insets().bottom + 8,
 						})
 						.zIndex(6)
 						.bindSheet($$this.modelSheetOpen, this.modelThinkingSheetBody(), this.modelSheetOptions())

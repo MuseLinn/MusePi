@@ -1,6 +1,6 @@
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import { ScrollEdgeBlur, useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { Button, ScrollEdgeBlur, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import type { WorkspaceSessionInfo } from "@musepi/pi-wire";
 import {
 	CheckCheck,
@@ -737,6 +737,7 @@ export function MobileSplitSidebar({
 		}
 		return [...set];
 	}, [sessions]);
+	const showProjectPickerToggle = Boolean(onCreateSessionWithCwd) || knownProjects.length > 1;
 
 	const bots = useMemo(() => (laneIdentities ?? []).filter(identity => identity.kind === "bot"), [laneIdentities]);
 
@@ -1411,13 +1412,9 @@ export function MobileSplitSidebar({
 									}
 								}}
 							/>
-							<button
-								type="button"
-								className="ss-project-go"
-								onClick={() => createSessionInProject(projectCwdDraft)}
-							>
+							<Button variant="primary" size="sm" onClick={() => createSessionInProject(projectCwdDraft)}>
 								{t("projectDialog.create")}
-							</button>
+							</Button>
 						</div>
 						{knownProjects.length > 0 && (
 							<div className="ss-project-chips">
@@ -1437,34 +1434,41 @@ export function MobileSplitSidebar({
 				)}
 
 				<div className="ms-sidebar-footer">
-					<button type="button" className="ms-new-run-btn" data-split-new-run="" onClick={onNewSession}>
-						<Plus size={16} aria-hidden="true" />
-						<span className="ms-new-run-label">{t("shell.splitNewRun")}</span>
-					</button>
-					{(onCreateSessionWithCwd || knownProjects.length > 0) && (
-						<button
-							type="button"
-							className={projectPickerOpen ? "ms-search-toggle ms-search-toggle--active" : "ms-search-toggle"}
+					<Button
+						variant="primary"
+						className="ms-new-run-btn"
+						data-split-new-run=""
+						leadingIcon={<Plus />}
+						onClick={onNewSession}
+					>
+						{t("shell.splitNewRun")}
+					</Button>
+					{showProjectPickerToggle && (
+						<Button
+							variant="secondary"
+							size="icon"
+							active={projectPickerOpen}
+							className="ms-footer-icon"
 							data-split-project-toggle=""
-							onClick={() => setProjectPickerOpen(prev => !prev)}
 							aria-label={t("tools.sessionProjectPlaceholder")}
 							title={t("tools.sessionProjectPlaceholder")}
 							aria-expanded={projectPickerOpen}
-						>
-							<FolderPlus size={16} aria-hidden="true" />
-						</button>
+							leadingIcon={<FolderPlus />}
+							onClick={() => setProjectPickerOpen(prev => !prev)}
+						/>
 					)}
-					<button
-						type="button"
-						className={searchOpen ? "ms-search-toggle ms-search-toggle--active" : "ms-search-toggle"}
+					<Button
+						variant="secondary"
+						size="icon"
+						active={searchOpen}
+						className="ms-footer-icon"
 						data-split-search-toggle=""
-						onClick={toggleSearch}
 						aria-label={t("shell.splitSearchConversations")}
 						title={t("shell.splitSearchConversations")}
 						aria-expanded={searchOpen}
-					>
-						<Search size={16} aria-hidden="true" />
-					</button>
+						leadingIcon={<Search />}
+						onClick={toggleSearch}
+					/>
 				</div>
 			</div>
 			<SessionContextMenu
