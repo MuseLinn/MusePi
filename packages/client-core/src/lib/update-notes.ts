@@ -7,16 +7,25 @@
  * picks one language here.
  * Mirrors coding-agent/src/utils/changelog.ts `localizeChangelogContent`.
  */
+import { tFor } from "@musepi/client-locale";
 import {
 	localizeReleaseHeading,
 	localizeReleaseSummary,
+	releaseCategoryOfHeading,
 	releaseSummaryPrefix,
 } from "@musepi/client-locale/release-notes";
+import { type ChangelogSurface, filterChangelogMarkdownForSurface } from "./changelog-highlights";
 
 export interface LocalizeUpdateNotesOptions {
 	/** Drop the leading `## [x.y.z] - date` heading when the host UI already
-	 *  renders the version label above the notes (e.g. toast/dialog headers). */
+	 *  renders the version label above the notes (e.g. toast/dialog headers).
+	 *  Ignored when multiple version sections are present so each version keeps
+	 *  its own divider heading. */
 	stripVersionHeading?: boolean;
+	/** Filter entries down to items relevant to this surface (`shared` + exact
+	 *  matches), recomputing each section's summary counts and falling back to
+	 *  the unfiltered sections if filtering removes everything. */
+	surface?: ChangelogSurface;
 }
 
 /** Drop a single leading `## [version]` heading line (and blank lines after it). */
@@ -32,11 +41,65 @@ function normalizeBlankLines(markdown: string): string {
 		.replace(/^\n+|\n+$/g, "");
 }
 
-export function localizeUpdateNotes(markdown: string, locale: string, options?: LocalizeUpdateNotesOptions): string {
-	if (markdown === "") return "";
+function splitVersionSections(markdown: string): string[] {
+	const lines = markdown.split("\n");
+	const sections: string[] = [];
+	let current: string[] = [];
+	for (const line of lines) {
+		if (/^##\s+\[/.test(line) && current.length > 0 && current.some(l => l.trim() !== "")) {
+			sections.push(normalizeBlankLines(current.join("\n")));
+			current = [line];
+		} else {
+			current.push(line);
+		}
+	}
+	if (current.length > 0 && current.some(l => l.trim() !== "")) {
+		sections.push(normalizeBlankLines(current.join("\n")));
+	}
+	return sections;
+}
+
+function formatCanonicalSummary(markdown: string): string {
+	let added = 0;
+	let changed = 0;
+	let fixed = 0;
+	let other = 0;
+	let category: "added" | "changed" | "fixed" | "other" = "other";
+	for (const line of markdown.split("\n")) {
+		const heading = line.match(/^###\s+(.+?)\s*$/);
+		if (heading) {
+			category = releaseCategoryOfHeading(heading[1]) ?? "other";
+			continue;
+		}
+		if (!/^-\s+\S/.test(line)) continue;
+		if (category === "added") added += 1;
+		else if (category === "changed") changed += 1;
+		else if (category === "fixed") fixed += 1;
+		else other += 1;
+	}
+	const prefix = releaseSummaryPrefix("zh-CN");
+	const parts: string[] = [];
+	if (added > 0) parts.push(`${added} ${tFor("zh-CN", "release summary new feature many")}`);
+	if (changed > 0) parts.push(`${changed} ${tFor("zh-CN", "release summary improvement many")}`);
+	if (fixed > 0) parts.push(`${fixed} ${tFor("zh-CN", "release summary fix many")}`);
+	if (other > 0) parts.push(`${other} ${tFor("zh-CN", "release summary other change many")}`);
+	if (parts.length === 0) return `${prefix}${tFor("zh-CN", "release summary empty")}`;
+	return `${prefix}${parts.join(" · ")}`;
+}
+
+function rewriteSectionSummary(markdown: string): string {
+	const summaryPrefix = releaseSummaryPrefix("zh-CN");
+	const nextSummary = formatCanonicalSummary(markdown);
+	return markdown
+		.split("\n")
+		.map(line => (line.startsWith(summaryPrefix) ? nextSummary : line))
+		.join("\n");
+}
+
+function localizeSection(markdown: string, locale: string): string {
 	const english = locale.toLowerCase().startsWith("en");
 	const summaryPrefix = releaseSummaryPrefix("zh-CN");
-	const lines = markdown.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+	const lines = markdown.split("\n");
 	const out: string[] = [];
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i] ?? "";
@@ -74,6 +137,30 @@ export function localizeUpdateNotes(markdown: string, locale: string, options?: 
 		}
 		out.push(line);
 	}
-	const result = normalizeBlankLines(out.join("\n"));
-	return options?.stripVersionHeading ? stripLeadingVersionHeading(result) : result;
+	return normalizeBlankLines(out.join("\n"));
+}
+
+export function localizeUpdateNotes(markdown: string, locale: string, options?: LocalizeUpdateNotesOptions): string {
+	if (markdown === "") return "";
+	const cleaned = normalizeBlankLines(markdown.replace(/<!--[\s\S]*?-->/g, ""));
+	if (cleaned === "") return "";
+	const rawSections = splitVersionSections(cleaned);
+	const surface = options?.surface;
+	let sections = rawSections;
+	if (surface && surface !== "all") {
+		const filtered: string[] = [];
+		for (const section of rawSections) {
+			const res = filterChangelogMarkdownForSurface(section, surface);
+			if (res.matchedCount === 0 && res.otherCount > 0) continue;
+			if (res.otherCount > 0 && res.matchedCount > 0) {
+				filtered.push(rewriteSectionSummary(res.markdown));
+			} else {
+				filtered.push(section);
+			}
+		}
+		if (filtered.length > 0) sections = filtered;
+	}
+	const result = sections.map(section => localizeSection(section, locale)).join("\n\n");
+	const headingCount = (result.match(/^##\s+\[/gm) ?? []).length;
+	return options?.stripVersionHeading && headingCount <= 1 ? stripLeadingVersionHeading(result) : result;
 }

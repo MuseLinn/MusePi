@@ -5,6 +5,7 @@ import {
 	buildDownloadTable,
 	buildReleaseLinks,
 	buildUpdateNotes,
+	buildUpdateRecentReleases,
 	classifyReleaseEntry,
 	countReleaseEntries,
 	DEFAULT_REPO,
@@ -587,6 +588,82 @@ describe("stable-to-stable rollup", () => {
 		expect(scope.previousVersion).toBe("2.0.0-beta.1");
 		expect(scope.rolledUpVersions).toEqual(["2.0.0-beta.2"]);
 		expect(scope.body).not.toContain("**Beta 改进**");
+	});
+
+	test("buildUpdateRecentReleases handles beta targets, same-cycle betas, older stable rollups, limit, and byte cap", () => {
+		const history = [
+			"## [0.9.3-beta.3] - 2027-01-03",
+			"",
+			"### 新功能",
+			"",
+			"- **Beta 3**：三。",
+			"  - EN: Beta 3: three.",
+			"",
+			"## [0.9.3-beta.2] - 2027-01-02",
+			"",
+			"### 改进",
+			"",
+			"- **Beta 2**：二。",
+			"  - EN: Beta 2: two.",
+			"",
+			"## [0.9.3-beta.1] - 2027-01-01",
+			"",
+			"### 修复",
+			"",
+			"- **Beta 1**：一。",
+			"  - EN: Beta 1: one.",
+			"",
+			"## [0.9.2] - 2026-12-31",
+			"",
+			"### 新功能",
+			"",
+			"- **0.9.2 正式**：定稿。",
+			"  - EN: 0.9.2 stable: final.",
+			"",
+			"## [0.9.2-beta.1] - 2026-12-30",
+			"",
+			"### 修复",
+			"",
+			"- **0.9.2 beta 项**：已并入 0.9.2。",
+			"  - EN: 0.9.2 beta item: rolled into 0.9.2.",
+			"",
+			"## [0.9.1] - 2026-12-29",
+			"",
+			"### 修复",
+			"",
+			"- **0.9.1 正式**：旧正式版。",
+			"  - EN: 0.9.1 stable: older stable.",
+			"",
+		].join("\n");
+		const sections = listReleaseSections(history);
+
+		// Targeting beta.3 emits beta.3, beta.2, beta.1 individually, then rolls up 0.9.2 (including 0.9.2-beta.1), then 0.9.1.
+		const betaEntries = buildUpdateRecentReleases(sections, "0.9.3-beta.3");
+		expect(betaEntries.map(entry => entry.version)).toEqual([
+			"0.9.3-beta.3",
+			"0.9.3-beta.2",
+			"0.9.3-beta.1",
+			"0.9.2",
+			"0.9.1",
+		]);
+		expect(betaEntries[3]?.notes).toContain("0.9.2 beta 项");
+		expect(betaEntries.some(entry => entry.version === "0.9.2-beta.1")).toBe(false);
+
+		// Targeting stable 0.9.2 rolls up 0.9.2-beta.1 into 0.9.2, then 0.9.1.
+		const stableEntries = buildUpdateRecentReleases(sections, "0.9.2");
+		expect(stableEntries.map(entry => entry.version)).toEqual(["0.9.2", "0.9.1"]);
+		expect(stableEntries[0]?.notes).toContain("0.9.2 beta 项");
+
+		// Respects limit.
+		expect(buildUpdateRecentReleases(sections, "0.9.3-beta.3", { limit: 2 }).map(e => e.version)).toEqual([
+			"0.9.3-beta.3",
+			"0.9.3-beta.2",
+		]);
+
+		// Respects byte budget while always keeping the first entry.
+		const capped = buildUpdateRecentReleases(sections, "0.9.3-beta.3", { maxBytes: 1 });
+		expect(capped).toHaveLength(1);
+		expect(capped[0]?.version).toBe("0.9.3-beta.3");
 	});
 });
 

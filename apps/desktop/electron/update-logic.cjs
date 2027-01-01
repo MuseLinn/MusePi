@@ -391,6 +391,22 @@ function createManifestCache({ getUrl, fetchImpl = fetch, timeoutMs = 8_000, log
 					data?.downloads && typeof data.downloads === "object" && !Array.isArray(data.downloads)
 						? data.downloads
 						: {};
+				const rawReleases = Array.isArray(data?.releases) ? data.releases : [];
+				const releases = rawReleases
+					.filter(
+						entry =>
+							entry &&
+							typeof entry === "object" &&
+							typeof entry.version === "string" &&
+							entry.version &&
+							typeof entry.notes === "string" &&
+							entry.notes,
+					)
+					.map(entry => ({
+						version: entry.version,
+						date: typeof entry.date === "string" ? entry.date : "",
+						notes: entry.notes,
+					}));
 				const parsed = {
 					version: typeof data?.version === "string" && data.version ? data.version : null,
 					notes: typeof data?.notes === "string" && data.notes ? data.notes : null,
@@ -398,6 +414,7 @@ function createManifestCache({ getUrl, fetchImpl = fetch, timeoutMs = 8_000, log
 					downloads: Object.fromEntries(
 						Object.entries(rawDownloads).filter(([, value]) => typeof value === "string" && value),
 					),
+					...(releases.length > 0 ? { releases } : {}),
 				};
 				if (getUrl() === url) {
 					cache = parsed;
@@ -424,6 +441,33 @@ function createManifestCache({ getUrl, fetchImpl = fetch, timeoutMs = 8_000, log
 
 function manifestMatchesVersion(meta, latestVersion) {
 	return !meta?.version || !latestVersion || meta.version === latestVersion;
+}
+
+/**
+ * Select cumulative release notes for `(currentVersion, targetVersion]` from
+ * `manifest.releases` when available, falling back to `manifest.notes`.
+ */
+function selectManifestNotesForRange(manifest, currentVersion, targetVersion) {
+	if (!manifest) return null;
+	const releases = Array.isArray(manifest.releases) ? manifest.releases : [];
+	if (releases.length > 0 && parseChannelVersion(currentVersion)) {
+		const selected = releases.filter(
+			entry =>
+				entry &&
+				typeof entry.version === "string" &&
+				typeof entry.notes === "string" &&
+				isNewerVersion(entry.version, currentVersion) &&
+				(!targetVersion || !isNewerVersion(entry.version, targetVersion)),
+		);
+		if (selected.length > 0) {
+			const joined = selected
+				.map(entry => entry.notes.trim())
+				.filter(Boolean)
+				.join("\n\n");
+			if (joined) return joined;
+		}
+	}
+	return manifest.notes ?? null;
 }
 
 module.exports = {
@@ -453,6 +497,7 @@ module.exports = {
 	releaseDownloadUrl,
 	createManifestCache,
 	manifestMatchesVersion,
+	selectManifestNotesForRange,
 	isAllowedInstallerUrl,
 	isNewerVersion,
 	updateFeedForChannel,

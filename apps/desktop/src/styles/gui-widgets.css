@@ -4412,7 +4412,7 @@
 .gui-update-result-notes {
 	width: 100%;
 	max-width: 560px;
-	max-height: 180px;
+	max-height: 260px;
 	overflow-y: auto;
 	overflow-x: clip;
 	padding: 10px 12px;
@@ -4422,6 +4422,11 @@
 	font-size: 12.5px;
 	line-height: 1.6;
 	color: var(--color-text-muted);
+}
+.gui-update-result-notes h2:not(:first-child) {
+	margin-top: 14px;
+	padding-top: 10px;
+	border-top: 1px solid var(--border);
 }
 .gui-update-result-actions {
 	display: flex;

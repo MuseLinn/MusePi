@@ -1,4 +1,5 @@
 import { Markdown, t, useLocale } from "@musepi/client-core";
+import { detectChangelogSurface } from "@musepi/client-core/src/lib/changelog-highlights";
 import {
 	checkAppUpdates,
 	downloadInstaller,
@@ -26,7 +27,7 @@ import {
 	UPDATE_ERROR_BODY_KEYS,
 } from "@musepi/client-core/src/lib/update-ux";
 import { DialogFrame, Disclosure } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 /**
  * L-dialog layer over the update toast (design §3.2 — 分层共存, never a
@@ -73,6 +74,7 @@ function recordNudgedVersion(version: string | null | undefined): void {
 
 export function UpdateDialog(): ReactNode {
 	const locale = useLocale();
+	const currentSurface = useMemo(() => detectChangelogSurface(), []);
 	const [open, setOpen] = useState(false);
 	const [mode, setMode] = useState<"reboot" | "failure" | "manual" | "force">("reboot");
 	const [forceInFlight, setForceInFlight] = useState(0);
@@ -368,7 +370,9 @@ export function UpdateDialog(): ReactNode {
 				: mode === "manual"
 					? manualBody
 					: t(UPDATE_ERROR_BODY_KEYS[failureInfo?.kind ?? "install"]);
-	const localizedNotes = notes ? localizeUpdateNotes(notes, locale, { stripVersionHeading: true }) : null;
+	const localizedNotes = notes
+		? localizeUpdateNotes(notes, locale, { stripVersionHeading: true, surface: currentSurface })
+		: null;
 
 	// DialogFrame is ALWAYS rendered (never conditionally mounted) — it owns
 	// the 180ms exit animation internally; unmounting it here would kill the

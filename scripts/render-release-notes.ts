@@ -1288,6 +1288,76 @@ export function renderReleaseNotes(input: RenderReleaseNotesInput): string {
 	return body;
 }
 
+export const OTA_RECENT_RELEASE_LIMIT = 10;
+export const OTA_RECENT_RELEASES_MAX_BYTES = 96 * 1024;
+
+export interface OtaReleaseEntry {
+	version: string;
+	date: string;
+	notes: string;
+}
+
+function baseSeries(version: string): string {
+	return version.split("-")[0] ?? version;
+}
+
+/**
+ * Build the ordered (newest-first) list of recent OTA release slices ending
+ * at `version` so clients can render cumulative `current → target` notes.
+ *
+ * - The target version uses `resolveReleaseScope` (stable rolls up trailing betas;
+ *   beta stays incremental).
+ * - Earlier betas from the same unreleased cycle are emitted individually so
+ *   jumping from `X.Y.Z-beta.1` to `X.Y.Z-beta.3` includes beta.2 and beta.3.
+ * - Older stable releases roll up their own trailing betas via `resolveReleaseScope`,
+ *   skipping superseded betas from older cycles.
+ * - Always keeps the first entry even if it alone exceeds `maxBytes`.
+ */
+export function buildUpdateRecentReleases(
+	sections: readonly ReleaseSection[],
+	version: string,
+	options?: { limit?: number; maxBytes?: number },
+): OtaReleaseEntry[] {
+	const startIdx = sections.findIndex(section => section.version === version);
+	if (startIdx < 0) return [];
+	const limit = options?.limit ?? OTA_RECENT_RELEASE_LIMIT;
+	const maxBytes = options?.maxBytes ?? OTA_RECENT_RELEASES_MAX_BYTES;
+	const targetIsPre = isPrereleaseVersion(version);
+	const targetBase = baseSeries(version);
+	const out: OtaReleaseEntry[] = [];
+	let totalBytes = 0;
+
+	for (let i = startIdx; i < sections.length && out.length < limit;) {
+		const sec = sections[i]!;
+		let entry: OtaReleaseEntry;
+		let step = 1;
+		if (i === startIdx || !isPrereleaseVersion(sec.version)) {
+			const scope = resolveReleaseScope(sections, sec.version);
+			entry = {
+				version: scope.version,
+				date: scope.date,
+				notes: buildUpdateNotes(scope).trim(),
+			};
+			step = Math.max(1, scope.rolledUpVersions.length);
+		} else if (targetIsPre && baseSeries(sec.version) === targetBase) {
+			entry = {
+				version: sec.version,
+				date: sec.date,
+				notes: buildUpdateNotes(sec).trim(),
+			};
+		} else {
+			i += 1;
+			continue;
+		}
+		const entryBytes = Buffer.byteLength(entry.notes, "utf8");
+		if (out.length > 0 && totalBytes + entryBytes > maxBytes) break;
+		out.push(entry);
+		totalBytes += entryBytes;
+		i += step;
+	}
+	return out;
+}
+
 /**
  * OTA `update-manifest.json` notes: the version heading, the counts line and
  * the categorized entries. The update dialog clamps to ~200 characters, so the
@@ -1316,6 +1386,7 @@ interface CliOptions {
 	allowMissingSection: boolean;
 	out: string;
 	otaOut?: string;
+	otaReleasesOut?: string;
 	maxChars?: number;
 	fetchContributors: boolean;
 	previousTag?: string;
@@ -1352,6 +1423,7 @@ function parseOptions(argv: string[]): CliOptions {
 			"allow-missing-section": { type: "boolean" },
 			out: { type: "string" },
 			"ota-out": { type: "string" },
+			"ota-releases-out": { type: "string" },
 			"max-chars": { type: "string" },
 			"fetch-contributors": { type: "boolean" },
 			"previous-tag": { type: "string" },
@@ -1374,6 +1446,7 @@ function parseOptions(argv: string[]): CliOptions {
 				"  --allow-missing-section     render a minimal summary when --version has no section in CHANGELOG.musepi.md yet",
 				"  --out <path>                release body output (default: dist/RELEASE_NOTES.md)",
 				"  --ota-out <path>            also write the update-manifest notes",
+				"  --ota-releases-out <path>   also write the update-manifest recent releases JSON array",
 				"  --max-chars <n>             cap the page body at n characters, trimming whole entries (default: no cap)",
 				"  --fetch-contributors        fetch PRs and @contributors from GitHub API (needs GITHUB_TOKEN/GH_TOKEN)",
 				"  --previous-tag <tag>        base tag override for --fetch-contributors",
@@ -1395,6 +1468,7 @@ function parseOptions(argv: string[]): CliOptions {
 		allowMissingSection: values["allow-missing-section"] ?? false,
 		out: values.out ?? "dist/RELEASE_NOTES.md",
 		otaOut: values["ota-out"],
+		otaReleasesOut: values["ota-releases-out"],
 		maxChars: parseCharBudget(values["max-chars"]),
 		fetchContributors: values["fetch-contributors"] ?? false,
 		previousTag: values["previous-tag"],
@@ -1547,6 +1621,13 @@ async function main(): Promise<number> {
 			ensureParentDir(options.otaOut);
 			fs.writeFileSync(options.otaOut, buildUpdateNotes(scope));
 			console.log(`release-notes: OTA notes → ${options.otaOut}`);
+		}
+		if (options.otaReleasesOut) {
+			ensureParentDir(options.otaReleasesOut);
+			const releases =
+				options.allowMissingSection && !hasSection ? [] : buildUpdateRecentReleases(sections, version);
+			fs.writeFileSync(options.otaReleasesOut, `${JSON.stringify(releases, null, "\t")}\n`);
+			console.log(`release-notes: OTA recent releases (${releases.length}) → ${options.otaReleasesOut}`);
 		}
 		return 0;
 	} catch (error) {

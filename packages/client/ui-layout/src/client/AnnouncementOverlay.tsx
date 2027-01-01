@@ -14,6 +14,7 @@ import {
 	type ChangelogHighlightKind,
 	type ChangelogSurface,
 	type ChangelogVersion,
+	detectChangelogSurface,
 	localizeChangelogMarkdown,
 	parseChangelogHighlights,
 } from "@musepi/client-core/src/lib/changelog-highlights";
@@ -57,24 +58,6 @@ const KIND_ICONS: Record<ChangelogHighlightKind, typeof Sparkles> = {
 	removed: Trash2,
 	note: Info,
 };
-
-/** Detect the active client surface so release notes prioritize relevant items. */
-function detectAnnouncementSurface(): Exclude<ChangelogSurface, "all"> {
-	if (typeof window === "undefined") return "desktop";
-	const win = window as {
-		harmonyNative?: unknown;
-		Capacitor?: { isNativePlatform?: () => boolean };
-		electronAPI?: unknown;
-		musepiElectron?: unknown;
-		omp?: unknown;
-	};
-	if (win.harmonyNative) return "harmony";
-	if (win.Capacitor?.isNativePlatform?.() === true) return "mobile";
-	if (win.electronAPI || win.musepiElectron || win.omp) return "desktop";
-	const platform = document.documentElement?.dataset?.platform;
-	if (platform === "win32" || platform === "darwin" || platform === "linux") return "desktop";
-	return "web";
-}
 
 /** One structured highlight card: kind icon + bold title + ≤2-line
  *  description (the parser already provides only the first sentence; the
@@ -220,7 +203,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 	useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
 	const backdropDismiss = useBackdropDismiss(requestClose);
-	const currentSurface = useMemo(() => detectAnnouncementSurface(), []);
+	const currentSurface = useMemo(() => detectChangelogSurface(), []);
 
 	useEffect(() => {
 		if (!rpc) return;

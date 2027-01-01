@@ -36,6 +36,24 @@ export interface ChangelogVersionCounts {
 export type ChangelogSurface = "desktop" | "web" | "mobile" | "harmony" | "tui" | "all";
 export type ChangelogEntrySurface = Exclude<ChangelogSurface, "all"> | "shared";
 
+/** Detect the active client surface so release notes prioritize relevant items. */
+export function detectChangelogSurface(): Exclude<ChangelogSurface, "all"> {
+	if (typeof window === "undefined") return "desktop";
+	const win = window as {
+		harmonyNative?: unknown;
+		Capacitor?: { isNativePlatform?: () => boolean };
+		electronAPI?: unknown;
+		musepiElectron?: unknown;
+		omp?: unknown;
+	};
+	if (win.harmonyNative) return "harmony";
+	if (win.Capacitor?.isNativePlatform?.() === true) return "mobile";
+	if (win.electronAPI || win.musepiElectron || win.omp) return "desktop";
+	const platform = document.documentElement?.dataset?.platform;
+	if (platform === "win32" || platform === "darwin" || platform === "linux") return "desktop";
+	return "web";
+}
+
 export interface ChangelogVersion {
 	version: string;
 	/** Date from the `## [x.y.z] - date` heading ("" when it carries none). */

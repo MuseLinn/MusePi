@@ -17,7 +17,7 @@ import { SplashMascotView } from "@musepi/client-ui-layout/src/client/StartupSpl
 import { Button, GuiSelect, Reveal } from "@musepi/client-ui-primitives";
 import { dispatchSettingsChanged, SchemaTabSection, Switch } from "@musepi/client-ui-settings-form";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	checkAppUpdates,
 	downloadInstaller,
@@ -39,6 +39,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
+import { detectChangelogSurface } from "@musepi/client-core/src/lib/changelog-highlights";
 import { useComposerMarkdown, writeComposerMarkdown } from "@musepi/client-core/src/lib/composer-markdown-pref";
 import { localizeUpdateNotes } from "@musepi/client-core/src/lib/update-notes";
 import { UPDATE_ERROR_BODY_KEYS } from "@musepi/client-core/src/lib/update-ux";
@@ -321,6 +322,7 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 		}
 	})();
 	const versions = projectRuntimeVersions({ appVersion: shellVersion, meta: info, update: updateResult });
+	const currentSurface = useMemo(() => detectChangelogSurface(), []);
 	const configDir = info?.configDir ?? info?.dataRoot ?? "";
 	const changeUpdateChannel = (next: string): void => {
 		if (!rpc) return;
@@ -705,7 +707,11 @@ export default function GeneralSettingsPage({ rpc }: SlotProps): ReactNode {
 									<div className="gui-update-result">
 										{updateResult.notes ? (
 											<div className="gui-update-result-notes">
-												<Markdown text={localizeUpdateNotes(updateResult.notes, locale)} />
+												<Markdown
+													text={localizeUpdateNotes(updateResult.notes, locale, {
+														surface: currentSurface,
+													})}
+												/>
 											</div>
 										) : null}
 										<div className="gui-update-result-actions">

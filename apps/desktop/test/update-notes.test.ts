@@ -103,4 +103,79 @@ describe("localizeUpdateNotes", () => {
 		expect(stripLeadingVersionHeading("## [0.8.5] - 2026-12-23\n\n### 修复\n\n- A")).toBe("### 修复\n\n- A");
 		expect(stripLeadingVersionHeading("### 修复\n\n- A")).toBe("### 修复\n\n- A");
 	});
+
+	test("filters by surface, recomputes summary counts in zh-CN and en-US, and keeps multi-version headings", () => {
+		const multi = `## [0.9.3-beta.1] - 2027-01-01
+
+本次发布：2 项新功能 · 1 项修复
+
+### 新功能
+
+- **[桌面端] 桌面特性**：桌面说明。
+  - EN: [Desktop] Desktop feature: desktop description.
+- **[鸿蒙] 鸿蒙特性**：鸿蒙说明。
+  - EN: [HarmonyOS] Harmony feature: harmony description.
+
+### 修复
+
+- **[移动端] 移动修复**：移动说明。
+  - EN: [Mobile] Mobile fix: mobile description.
+
+## [0.9.2] - 2026-12-31
+
+本次发布：1 项新功能
+
+### 新功能
+
+- **[鸿蒙] 仅鸿蒙版本**：鸿蒙说明。
+  - EN: [HarmonyOS] Harmony-only version: harmony description.
+
+## [0.9.1] - 2026-12-30
+
+本次发布：1 项修复
+
+### 修复
+
+- **通用修复**：所有端生效。
+  - EN: Shared fix: applies everywhere.
+`;
+
+		const zh = localizeUpdateNotes(multi, "zh-CN", { surface: "desktop", stripVersionHeading: true });
+		expect(zh).toContain("## [0.9.3-beta.1]");
+		expect(zh).toContain("## [0.9.1]");
+		expect(zh).not.toContain("## [0.9.2]");
+		expect(zh).toContain("本次发布：1 项新功能");
+		expect(zh).toContain("[桌面端] 桌面特性");
+		expect(zh).not.toContain("[鸿蒙]");
+		expect(zh).not.toContain("[移动端]");
+		expect(zh).not.toContain("### 修复\n\n## [0.9.1]");
+		expect(zh).toContain("通用修复");
+
+		const en = localizeUpdateNotes(multi, "en-US", { surface: "desktop", stripVersionHeading: true });
+		expect(en).toContain("## [0.9.3-beta.1]");
+		expect(en).toContain("## [0.9.1]");
+		expect(en).not.toContain("## [0.9.2]");
+		expect(en).toContain("This release: 1 new feature");
+		expect(en).toContain("[Desktop] Desktop feature: desktop description.");
+		expect(en).not.toContain("[HarmonyOS]");
+		expect(en).not.toContain("[Mobile]");
+		expect(en).toContain("Shared fix: applies everywhere.");
+	});
+
+	test("falls back to unfiltered sections when surface filtering removes everything, and preserves prose-only notes", () => {
+		const harmonyOnly = `## [0.9.2] - 2026-12-31
+
+本次发布：1 项新功能
+
+### 新功能
+
+- **[鸿蒙] 鸿蒙特性**：仅鸿蒙。
+  - EN: [HarmonyOS] Harmony feature: harmony only.
+`;
+		const fallback = localizeUpdateNotes(harmonyOnly, "zh-CN", { surface: "desktop" });
+		expect(fallback).toContain("[鸿蒙] 鸿蒙特性");
+
+		const proseOnly = "## [1.2.3]\n\n说明第一段出现了。";
+		expect(localizeUpdateNotes(proseOnly, "zh-CN", { surface: "desktop" })).toBe(proseOnly);
+	});
 });

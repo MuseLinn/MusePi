@@ -1,4 +1,5 @@
 import { Markdown, t, tLoose, useLocale } from "@musepi/client-core";
+import { detectChangelogSurface } from "@musepi/client-core/src/lib/changelog-highlights";
 import {
 	downloadInstaller,
 	downloadUpdate,
@@ -20,7 +21,7 @@ import {
 	UPDATE_ERROR_BODY_KEYS,
 } from "@musepi/client-core/src/lib/update-ux";
 import { FLOATING_NOTICE_EXIT_MS, FloatingNoticeCard, Icon } from "@musepi/client-ui-primitives";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 /**
  * OTA update notice (opencode/electron-updater parity): the Electron main
@@ -61,6 +62,7 @@ function formatMB(bytes: number): string {
 
 export function UpdateToast(): ReactNode {
 	const locale = useLocale();
+	const currentSurface = useMemo(() => detectChangelogSurface(), []);
 	const [notice, setNotice] = useState<UpdateCheckResult | null>(null);
 	const [state, setState] = useState<UpdaterState | null>(null);
 	const [notes, setNotes] = useState<string | null>(null);
@@ -159,7 +161,9 @@ export function UpdateToast(): ReactNode {
 	const percent = Math.min(100, Math.round(progress?.percent ?? 0));
 	const total = progress?.total ?? 0;
 	const speed = progress?.bytesPerSecond ?? 0;
-	const localizedNotes = notes ? localizeUpdateNotes(notes, locale, { stripVersionHeading: true }) : null;
+	const localizedNotes = notes
+		? localizeUpdateNotes(notes, locale, { stripVersionHeading: true, surface: currentSurface })
+		: null;
 	const hasNotes = localizedNotes !== null && localizedNotes.trim().length > 0;
 	/** Count of requests still running, for the idle-handoff hint. */
 	const hint = restartHint(state?.restart);

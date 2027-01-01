@@ -68,6 +68,7 @@ const {
 	isMissingUpdateFeedError,
 	isNewerVersion,
 	manifestMatchesVersion,
+	selectManifestNotesForRange,
 	normalizeUpdateChannel,
 	pickNewerReleaseCandidate,
 	releaseChannelForVersion,
@@ -191,7 +192,9 @@ function fetchManifest(options = {}, channel = activeFeedChannel) {
 }
 
 function fetchManifestNotes() {
-	return fetchManifest(undefined, activeFeedChannel).then(meta => meta?.notes ?? null);
+	return fetchManifest(undefined, activeFeedChannel).then(meta =>
+		selectManifestNotesForRange(meta, app.getVersion(), state.version || meta?.version || null),
+	);
 }
 
 /** Cached manifest metadata ({notes, url, downloads}) — resolves null when unavailable. */
@@ -716,7 +719,7 @@ async function checkForUpdates() {
 				newer,
 				latest,
 				current,
-				notes: notesMatch ? (meta?.notes ?? null) : null,
+				notes: notesMatch ? selectManifestNotesForRange(meta, current, latest) : null,
 				/** Platform-matched installer, or the releases page when none is published. */
 				url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
 				/** false ⇒ Squirrel cannot install here (ad-hoc signed macOS build);
@@ -769,7 +772,7 @@ async function checkForUpdates() {
 				newer,
 				latest,
 				current,
-				notes: notesMatch ? (meta?.notes ?? null) : null,
+				notes: notesMatch ? selectManifestNotesForRange(meta, current, latest) : null,
 				url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
 				otaCapable: otaCapable(),
 			};
@@ -843,7 +846,7 @@ async function checkForUpdates() {
 			newer,
 			latest,
 			current,
-			notes: notesMatch ? (meta?.notes ?? null) : null,
+			notes: notesMatch ? selectManifestNotesForRange(meta, current, latest) : null,
 			url: notesMatch ? releaseDownloadUrl(meta, process.platform, process.arch, RELEASES_PAGE) : RELEASES_PAGE,
 			otaCapable: otaCapable(),
 		};

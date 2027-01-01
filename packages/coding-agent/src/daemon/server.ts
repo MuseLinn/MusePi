@@ -34,6 +34,7 @@ import { resolveUsedFraction, type UsageReport } from "@musepi/pi-ai";
 import { resolveModelCapabilities } from "@musepi/pi-catalog/identity";
 import type { DesktopSession } from "@musepi/pi-natives";
 import {
+	compareVersions,
 	getAgentDir,
 	getApprovalAuditPath,
 	getBlobsDir,
@@ -3926,14 +3927,30 @@ export class DaemonServer {
 						// CHANGELOG.musepi section, bilingual-mixed); the {zh,en} shape
 						// is reserved for a future split manifest. Pass either through.
 						notes?: string | { zh?: string; en?: string };
+						releases?: unknown;
 					};
 					const latest = typeof data.version === "string" ? data.version : undefined;
-					const notes =
+					let notes: string | { zh?: string; en?: string } | null =
 						typeof data.notes === "string"
 							? data.notes
 							: data.notes && typeof data.notes === "object"
 								? data.notes
 								: null;
+					if (latest && latest !== currentVersion && Array.isArray(data.releases)) {
+						const selected = data.releases
+							.filter(
+								(entry): entry is { version: string; notes: string } =>
+									entry !== null &&
+									typeof entry === "object" &&
+									typeof (entry as { version?: unknown }).version === "string" &&
+									typeof (entry as { notes?: unknown }).notes === "string" &&
+									compareVersions((entry as { version: string }).version, currentVersion) > 0 &&
+									compareVersions((entry as { version: string }).version, latest) <= 0,
+							)
+							.map(entry => entry.notes.trim())
+							.filter(Boolean);
+						if (selected.length > 0) notes = selected.join("\n\n");
+					}
 					return {
 						latest: latest && latest !== currentVersion ? latest : null,
 						notes,

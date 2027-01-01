@@ -496,18 +496,21 @@ jobs:
                 local notes_out="$2"
                 local ota_out="$3"
                 local manifest_out="$4"
+                local ota_releases_out="$5"
                 bun scripts/render-release-notes.ts \
                   --version "${app_version}" \
                   --tag "${GITHUB_REF_NAME}" \
                   --assets-tag "${assets_tag}" \
                   --fetch-contributors \
                   --out "${notes_out}" \
-                  --ota-out "${ota_out}"
-                RELEASE_TAG="${assets_tag}" OTA_NOTES="${ota_out}" MANIFEST_OUT="${manifest_out}" node --input-type=module <<'EOF'
+                  --ota-out "${ota_out}" \
+                  --ota-releases-out "${ota_releases_out}"
+                RELEASE_TAG="${assets_tag}" OTA_NOTES="${ota_out}" OTA_RELEASES="${ota_releases_out}" MANIFEST_OUT="${manifest_out}" node --input-type=module <<'EOF'
               import fs from "node:fs";
               const pkg = JSON.parse(fs.readFileSync("apps/desktop/package.json", "utf8"));
               const releaseTag = process.env.RELEASE_TAG;
               const notes = fs.readFileSync(process.env.OTA_NOTES, "utf8").trim();
+              const releases = JSON.parse(fs.readFileSync(process.env.OTA_RELEASES, "utf8"));
               const asset = (name) => `https://github.com/MuseLinn/MusePi/releases/download/${releaseTag}/${name}`;
               const manifest = {
                 version: pkg.version,
@@ -520,18 +523,19 @@ jobs:
                   "linux-arm64": asset(`MusePi-${pkg.version}-arm64.AppImage`),
                 },
                 notes,
+                ...(Array.isArray(releases) && releases.length > 0 ? { releases } : {}),
               };
               fs.writeFileSync(process.env.MANIFEST_OUT, JSON.stringify(manifest, null, "\t") + "\n");
               console.log("update-manifest:", releaseTag, manifest.version, manifest.url);
               EOF
               }
               # Immutable versioned release (both stable vX.Y.Z and beta vX.Y.Z-beta.N)
-              generate_notes_and_manifest "${GITHUB_REF_NAME}" dist/RELEASE_NOTES.md dist/RELEASE_NOTES.ota.md dist/update-manifest.json
+              generate_notes_and_manifest "${GITHUB_REF_NAME}" dist/RELEASE_NOTES.md dist/RELEASE_NOTES.ota.md dist/update-manifest.json dist/RELEASE_NOTES.ota-releases.json
               cp dist/update-manifest.json apps/desktop/update-manifest.json
               # For beta tags, also prepare rolling channel-beta feed manifest for existing OTA clients
               if [[ "${GITHUB_REF_NAME}" == *-beta.* ]]; then
                 mkdir -p dist-channel
-                generate_notes_and_manifest channel-beta dist-channel/RELEASE_NOTES.md dist-channel/RELEASE_NOTES.ota.md dist-channel/update-manifest.json
+                generate_notes_and_manifest channel-beta dist-channel/RELEASE_NOTES.md dist-channel/RELEASE_NOTES.ota.md dist-channel/update-manifest.json dist-channel/RELEASE_NOTES.ota-releases.json
               fi
 
          - name: Reject beta channel rollback
