@@ -125,10 +125,10 @@ MusePi separates user-facing entry surfaces from model-facing execution primitiv
 
 ```mermaid
 flowchart TB
-  L3["L3 User-side Entry — Modes (/plan, /vibe, /goal, /loop), /run-workflow (aliases /wf, /workflowz), magic keywords (ultrathink, orchestrate, workflowz)"]
+  L3["L3 User-side Entry — Modes (/plan, /vibe, /goal, /loop), Orchestration (/run-workflow [/wf, /workflowz], /boost, /swarm, /teamwork), magic keywords"]
   L2["L2 Model-side Tools & Lane Policy — BUILTIN_TOOLS (task, list_workflows, run_workflow, eval, IRC peer verbs) | Bot Lane policy (BOT_DENIED_TOOL_NAMES + BOT_TOOL_NAMES)"]
-  L1["L1 Orchestration Engine — Dynamic Workflows (workflow/), Eval REPL Bridges (eval/), Bot Delegation & Rooms (bots/)"]
-  L0["L0 Execution Primitives — runStructuredSubagent (task/structured-subagent.ts), Worktree Isolation, Hard Turn Budget, IRC Event Bus"]
+  L1["L1 Orchestration Engine — Dynamic Workflows (workflow/: phase/parallel/pipeline/agent/gate/handoff/verify), Eval REPL Bridges (eval/), Bot Delegation & Rooms (bots/)"]
+  L0["L0 Execution Primitives — runStructuredSubagent (task/structured-subagent.ts), BudgetGuard (task/budget-guard.ts), Fail-Closed Confinement, Worktree Isolation, IrcBus + SharedBoard"]
   L3 --> L2 --> L1 --> L0
 ```
 

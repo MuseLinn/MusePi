@@ -80,6 +80,13 @@ for (const cmd of BUILTIN_SLASH_COMMAND_DEFS) {
 	}
 }
 
+const REQUIRED_L3_ORCHESTRATION_MODES = ["run-workflow", "boost", "swarm", "teamwork"] as const;
+for (const modeName of REQUIRED_L3_ORCHESTRATION_MODES) {
+	if (!seenSlash.has(modeName)) {
+		errors.push(`Required L3 orchestration slash command "/${modeName}" is missing from BUILTIN_SLASH_COMMAND_DEFS.`);
+	}
+}
+
 console.log(
 	[
 		"MusePi Capability Map Check",

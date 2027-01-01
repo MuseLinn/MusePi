@@ -12,6 +12,17 @@ import type { ComputerTool } from "../tools/computer";
 import { computerExposureMode } from "../tools/computer/exposure";
 import type { InspectImageMode } from "../utils/inspect-image-mode";
 import { discoverWorkflows, WORKFLOWS_RELATIVE_DIR } from "../workflow";
+import {
+	BOOST_USAGE,
+	buildBoostPrompt,
+	buildSwarmPrompt,
+	buildTeamworkPrompt,
+	parseBoostArgs,
+	parseSwarmArgs,
+	parseTeamworkArgs,
+	SWARM_USAGE,
+	TEAMWORK_USAGE,
+} from "./helpers/orchestration-modes";
 import { commandConsumed, errorMessage, usage } from "./helpers/parse";
 import { handleSecurityCommand } from "./helpers/security";
 import type { ParsedSlashCommand, SlashCommandSpec, TuiSlashCommandRuntime } from "./types";
@@ -402,6 +413,45 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				return { prompt };
 			}
 			return { prompt: `workflowz ${rawArgs}` };
+		},
+	},
+	{
+		name: "boost",
+		icon: "rocket",
+		description: "High-rigor execution with mandatory independent verification and repair loop",
+		inlineHint: "[--verify <1-5>] <task>",
+		allowArgs: true,
+		handle: async (command, runtime) => {
+			const parsed = parseBoostArgs(command.args);
+			if (parsed.error) return usage(parsed.error, runtime);
+			if (!parsed.task) return usage(BOOST_USAGE, runtime);
+			return { prompt: buildBoostPrompt(parsed) };
+		},
+	},
+	{
+		name: "swarm",
+		icon: "broadcast",
+		description: "Coordinate bounded parallel workers over IRC SharedBoard with isolated edits",
+		inlineHint: "[--workers <2-8>] [--board <id>] <task>",
+		allowArgs: true,
+		handle: async (command, runtime) => {
+			const parsed = parseSwarmArgs(command.args);
+			if (parsed.error) return usage(parsed.error, runtime);
+			if (!parsed.task) return usage(SWARM_USAGE, runtime);
+			return { prompt: buildSwarmPrompt(parsed) };
+		},
+	},
+	{
+		name: "teamwork",
+		icon: "handoff",
+		description: "Multi-role Planner -> Implementer -> Reviewer pipeline with optional approval gate",
+		inlineHint: "[--gate] <task>",
+		allowArgs: true,
+		handle: async (command, runtime) => {
+			const parsed = parseTeamworkArgs(command.args);
+			if (parsed.error) return usage(parsed.error, runtime);
+			if (!parsed.task) return usage(TEAMWORK_USAGE, runtime);
+			return { prompt: buildTeamworkPrompt(parsed) };
 		},
 	},
 	{

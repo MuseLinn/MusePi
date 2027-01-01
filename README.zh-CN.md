@@ -125,10 +125,10 @@ MusePi 将面向用户的交互入口与面向模型的执行原语按四层解�
 
 ```mermaid
 flowchart TB
-  L3["L3 用户侧入口 — 模式命令（/plan、/vibe、/goal、/loop）、/run-workflow（别名 /wf、/workflowz）、魔法关键词（ultrathink、orchestrate、workflowz）"]
+  L3["L3 用户侧入口 — 模式命令（/plan、/vibe、/goal、/loop）、编排模式（/run-workflow [/wf、/workflowz]、/boost、/swarm、/teamwork）、魔法关键词"]
   L2["L2 模型侧工具与车道策略 — BUILTIN_TOOLS（task、list_workflows、run_workflow、eval、IRC 协作原语）| Bot 车道策略（BOT_DENIED_TOOL_NAMES + BOT_TOOL_NAMES）"]
-  L1["L1 编排引擎层 — 动态工作流（workflow/）、Eval REPL 桥接（eval/）、Bot 委派与群聊房间（bots/）"]
-  L0["L0 执行原语底座 — runStructuredSubagent（task/structured-subagent.ts）、Worktree 隔离、硬预算控制、IRC 总线"]
+  L1["L1 编排引擎层 — 动态工作流（workflow/：phase/parallel/pipeline/agent/gate/handoff/verify）、Eval REPL 桥接（eval/）、Bot 委派与群聊房间（bots/）"]
+  L0["L0 执行原语底座 — runStructuredSubagent（task/structured-subagent.ts）、BudgetGuard 硬预算（task/budget-guard.ts）、Fail-Closed 沙箱约束、Worktree 隔离、IrcBus + SharedBoard"]
   L3 --> L2 --> L1 --> L0
 ```
 
