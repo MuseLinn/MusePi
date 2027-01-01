@@ -4624,6 +4624,8 @@
 .gui-notification-columns-detail {
 	display: flex;
 	flex-direction: column;
+	align-self: flex-start;
+	max-height: 100%;
 	min-height: 0;
 	flex: 1;
 	min-width: 0;
@@ -4632,6 +4634,7 @@
 	backdrop-filter: blur(var(--glass-blur-regular, 8px));
 	-webkit-backdrop-filter: blur(var(--glass-blur-regular, 8px));
 	border: 1px solid var(--glass-hairline);
+	box-shadow: 0 12px 32px color-mix(in oklab, var(--color-bg) 42%, transparent);
 	overflow: hidden;
 	animation: gui-notification-detail-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -4663,6 +4666,8 @@
 	.gui-notification-columns-detail {
 		position: absolute;
 		inset: 8px 8px 8px 0;
+		align-self: stretch;
+		max-height: none;
 		z-index: 1;
 	}
 }
@@ -5205,6 +5210,7 @@
 	margin-top: 17px;
 }
 
+.gui-notification-stack-action.gui-notification-row-action,
 .gui-notification-row-action {
 	display: inline-flex;
 	align-items: center;
@@ -5850,7 +5856,7 @@
 }
 
 .gui-notification-detail-body {
-	flex: 1;
+	flex: 0 1 auto;
 	min-height: 0;
 	padding: 12px;
 	overflow-y: auto;

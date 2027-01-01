@@ -6394,23 +6394,47 @@ function AppInner(): ReactNode {
 			setLinkRttMs(null);
 			return;
 		}
-		const readRtt = (): void => setLinkRttMs(rpcRef.current?.lastRttMs ?? null);
+		let lastPingSeq = -1;
+		let consecutiveSlow = 0;
+		const readRtt = (): void => {
+			if (document.visibilityState === "hidden") {
+				consecutiveSlow = 0;
+				setLinkRttMs(null);
+				return;
+			}
+			const client = rpcRef.current;
+			if (!client) {
+				setLinkRttMs(null);
+				return;
+			}
+			const seq = client.pingSeq;
+			if (seq === lastPingSeq) return;
+			lastPingSeq = seq;
+			const rtt = client.lastRttMs;
+			if (typeof rtt === "number" && rtt >= 800) {
+				consecutiveSlow += 1;
+				if (consecutiveSlow >= 2) setLinkRttMs(rtt);
+			} else {
+				consecutiveSlow = 0;
+				setLinkRttMs(rtt);
+			}
+		};
 		readRtt();
 		const timer = setInterval(readRtt, 5_000);
 		return () => clearInterval(timer);
 	}, [status]);
 
 	// Route transient connection health notices (offline, reconnecting, high latency)
-	// into the unified corner ActionToastStack instead of full-width top banners that
-	// shift the workspace layout.
+	// into the unified corner ActionToastStack as ephemeral toasts so they never
+	// shift the workspace layout or pollute persistent notification history.
 	useEffect(() => {
 		if (!browserOnline) {
 			dismissActionToastSource("conn:reconnecting");
 			dismissActionToastSource("conn:high-latency");
 			pushActionToast({
 				kind: "error",
-				sourceKey: "conn:offline",
 				dedupeKey: "conn:offline",
+				ephemeral: true,
 				message: t("shell.webGatewayOffline"),
 			});
 			return;
@@ -6420,19 +6444,23 @@ function AppInner(): ReactNode {
 			dismissActionToastSource("conn:high-latency");
 			pushActionToast({
 				kind: "info",
-				sourceKey: "conn:reconnecting",
 				dedupeKey: "conn:reconnecting",
+				ephemeral: true,
 				message: t("shell.webGatewayReconnecting"),
 			});
 			return;
 		}
 		dismissActionToastSource("conn:reconnecting");
 		if (status === "open" && typeof linkRttMs === "number" && linkRttMs >= 800) {
+			const url = rpcRef.current?.connectedUrl ?? "";
+			const isLoopback = /^wss?:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::|\/|$)/i.test(url);
 			pushActionToast({
 				kind: "info",
-				sourceKey: "conn:high-latency",
 				dedupeKey: "conn:high-latency",
-				message: t("shell.webGatewayHighLatency", { ms: linkRttMs }),
+				ephemeral: true,
+				message: t(isLoopback ? "shell.webGatewayHighLatencyLocal" : "shell.webGatewayHighLatency", {
+					ms: linkRttMs,
+				}),
 			});
 			return;
 		}

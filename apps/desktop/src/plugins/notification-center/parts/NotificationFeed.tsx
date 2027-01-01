@@ -109,7 +109,7 @@ function kindLabelOf(entry: NotificationHistoryEntry): string {
  *
  * The fallback is the note kind, which is what the reader can act on.
  */
-function stackLabelOf(entry: NotificationHistoryEntry): string {
+export function stackLabelOf(entry: NotificationHistoryEntry): string {
 	if (entry.meta?.pluginName) return entry.meta.pluginName;
 	const source = entry.source ?? "";
 	const separator = source.indexOf(":");
@@ -130,16 +130,17 @@ function stackLabelOf(entry: NotificationHistoryEntry): string {
 		if (feature === "compaction") return t("shell.notificationSourceCompaction");
 		return kindLabelOf(entry);
 	}
+	if (head === "conn") return t("shell.notificationSourceConnection");
 	// A scheduled run's source is `cron:<task>:<run>`: the tail is an id, not a
 	// name. The sender is the origin itself, which is what the reader calls it.
 	if (head === "cron") return t("shell.notificationOriginCron");
 	return kindLabelOf(entry);
 }
 
-/** Resolve a scannable card title: when the note only carries the generic
+/** Resolve a scannable card/detail title: when the note only carries the generic
  *  placeholder ("通知" / "Notification") but has a named source (retry,
- *  compaction, plugin, scheduled task), promote that source label instead. */
-function cardTitleOf(entry: NotificationHistoryEntry, rawTitle: string): string {
+ *  compaction, connection, plugin, scheduled task), promote that source label. */
+export function cardTitleOf(entry: NotificationHistoryEntry, rawTitle: string): string {
 	const trimmed = rawTitle.trim();
 	const genericUntitled = t("shell.notificationUntitled");
 	const isGeneric =
@@ -152,6 +153,17 @@ function cardTitleOf(entry: NotificationHistoryEntry, rawTitle: string): string 
 	const sourceLabel = stackLabelOf(entry);
 	if (sourceLabel && sourceLabel !== kindLabelOf(entry)) return sourceLabel;
 	return genericUntitled;
+}
+
+/** Human-readable source label for the detail panel, hiding raw internal keys
+ *  such as `conn:high-latency` or `message:...` when a semantic name exists. */
+export function sourceDisplayLabelOf(entry: NotificationHistoryEntry): string | null {
+	const source = entry.source?.trim();
+	if (!source) return null;
+	if (source.startsWith("message:")) return null;
+	const label = stackLabelOf(entry);
+	if (label && label !== kindLabelOf(entry)) return label;
+	return source;
 }
 
 /**

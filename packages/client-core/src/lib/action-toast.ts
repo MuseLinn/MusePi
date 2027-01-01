@@ -119,6 +119,8 @@ export type ActionToastInput = Omit<ActionToast, "id" | "expiresAt" | "kind"> & 
 	ttlMs?: number;
 	/** Record the bell row without placing a live card. */
 	historyOnly?: boolean;
+	/** Show the live corner toast without writing a permanent Notification Center history row. */
+	ephemeral?: boolean;
 	/** Initial read state for the history row. */
 	read?: boolean;
 };
@@ -132,7 +134,7 @@ export function pushActionToast(toast: ActionToastInput): number {
 	const id = nextNotificationHistoryId();
 	const kind = toast.kind ?? "info";
 	const dedupeKey = toast.dedupeKey ?? `message:${toast.message}`;
-	const { ttlMs, historyOnly, read, ...rest } = toast;
+	const { ttlMs, historyOnly, ephemeral, read, ...rest } = toast;
 	const createdAt = Date.now();
 	const next: ActionToast = {
 		...rest,
@@ -158,34 +160,36 @@ export function pushActionToast(toast: ActionToastInput): number {
 		}
 		toasts = retained;
 	}
-	recordNotificationHistory({
-		id,
-		kind,
-		origin: next.origin,
-		priority: next.priority,
-		group: next.group,
-		url: next.url,
-		actions: next.actions,
-		channel: next.channel,
-		silenced: next.silenced,
-		i18n: next.i18n,
-		sessionId: next.sessionId,
-		meta: next.meta,
-		// History requires a headline even when the toast was message-only; the
-		// views translate this placeholder, so a reader sees their language.
-		title: next.title ?? UNTITLED_NOTE_TITLE,
-		message: next.message,
-		details: next.details,
-		source: dedupeKey,
-		createdAt,
-		read,
-		replaced: previousLive?.kind === kind,
-	});
-	// A live progress card replacing itself is the same unread news. Drop the
-	// previous unread row so retry ticks do not pile up in the bell; a later
-	// severity change (retrying → failed) still keeps both rows.
-	if (previousLive && previousLive.kind === kind) {
-		removeNotificationHistoryEntry(previousLive.id);
+	if (!ephemeral || historyOnly) {
+		recordNotificationHistory({
+			id,
+			kind,
+			origin: next.origin,
+			priority: next.priority,
+			group: next.group,
+			url: next.url,
+			actions: next.actions,
+			channel: next.channel,
+			silenced: next.silenced,
+			i18n: next.i18n,
+			sessionId: next.sessionId,
+			meta: next.meta,
+			// History requires a headline even when the toast was message-only; the
+			// views translate this placeholder, so a reader sees their language.
+			title: next.title ?? UNTITLED_NOTE_TITLE,
+			message: next.message,
+			details: next.details,
+			source: dedupeKey,
+			createdAt,
+			read,
+			replaced: previousLive?.kind === kind,
+		});
+		// A live progress card replacing itself is the same unread news. Drop the
+		// previous unread row so retry ticks do not pile up in the bell; a later
+		// severity change (retrying → failed) still keeps both rows.
+		if (previousLive && previousLive.kind === kind) {
+			removeNotificationHistoryEntry(previousLive.id);
+		}
 	}
 	if (!historyOnly) emit();
 	return id;

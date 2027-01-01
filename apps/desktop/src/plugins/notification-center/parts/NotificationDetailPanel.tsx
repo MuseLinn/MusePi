@@ -37,6 +37,7 @@ import {
 } from "./mail-connect-decision";
 import { mailSendOf, type NotificationMailSendHandler } from "./mail-send-decision";
 import { mcpAuthOf, type NotificationMcpAuthAction, type NotificationMcpAuthHandler } from "./mcp-auth-action";
+import { cardTitleOf, sourceDisplayLabelOf } from "./NotificationFeed";
 import { type NotificationWorkAction, type NotificationWorkHandler, workOf } from "./work-action";
 
 function workStatusText(status: string): string {
@@ -330,7 +331,7 @@ export function NotificationDetailPanel({
 						data-origin={entry.origin}
 					/>
 				)}
-				<div className="gui-notification-detail-title">{copy.title || copy.message}</div>
+				<div className="gui-notification-detail-title">{cardTitleOf(entry, copy.title || copy.message)}</div>
 				<button
 					ref={closeRef}
 					type="button"
@@ -645,12 +646,16 @@ export function NotificationDetailPanel({
 						<pre>{entry.details}</pre>
 					</div>
 				)}
-				{entry.source && (
-					<div className="gui-notification-detail-source">
-						<span>{t("shell.notificationSource")}</span>
-						<code>{entry.source}</code>
-					</div>
-				)}
+				{(() => {
+					const sourceLabel = sourceDisplayLabelOf(entry);
+					if (!sourceLabel) return null;
+					return (
+						<div className="gui-notification-detail-source">
+							<span>{t("shell.notificationSource")}</span>
+							<code>{sourceLabel}</code>
+						</div>
+					);
+				})()}
 			</div>
 			<footer className="gui-notification-detail-foot">
 				{/* A live approval is decided here, on the note that carries it —

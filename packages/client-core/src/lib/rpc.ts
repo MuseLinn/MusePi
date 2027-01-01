@@ -114,7 +114,8 @@ export class RpcClient {
 	#closedByUser = false;
 	#lastClose: { code: number; reason: string } | null = null;
 	#lastRttMs: number | null = null;
-	readonly #requestSentAt = new Map<number, number>();
+	#pingSeq = 0;
+	readonly #pingSentAt = new Map<number, number>();
 	// ── Auto-reconnect (openchamber parity: terminalApi.scheduleReconnect).
 	// Exponential backoff capped at 8s (60s while the tab is hidden or the
 	// machine offline — i.e. the lid is closed); becoming visible again or
@@ -147,9 +148,14 @@ export class RpcClient {
 		return this.#lastClose;
 	}
 
-	/** Round-trip of the latest JSON-RPC response, or null before the first reply. */
+	/** Round-trip of the latest `system.ping` probe, or null before the first reply. */
 	get lastRttMs(): number | null {
 		return this.#lastRttMs;
+	}
+
+	/** Monotonic counter incremented on every measured `system.ping` reply. */
+	get pingSeq(): number {
+		return this.#pingSeq;
 	}
 
 	set onEvent(handler: ((event: StreamEvent) => void) | null) {
@@ -257,7 +263,10 @@ export class RpcClient {
 				// the request timeout) updates #lastPongAt via the message
 				// handler, and a stale entry is cleaned up on timeout/close.
 				const id = this.#nextId++;
-				this.#requestSentAt.set(id, Date.now());
+				const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+				if (!hidden) {
+					this.#pingSentAt.set(id, typeof performance !== "undefined" ? performance.now() : Date.now());
+				}
 				this.#pending.set(id, {
 					resolve: () => {},
 					reject: () => {},
@@ -316,7 +325,7 @@ export class RpcClient {
 			// reject them instead of hanging the caller forever.
 			for (const { reject } of this.#pending.values()) reject(new Error("connection closed"));
 			this.#pending.clear();
-			this.#requestSentAt.clear();
+			this.#pingSentAt.clear();
 			this.#scheduleReconnect();
 		}
 	}
@@ -329,7 +338,8 @@ export class RpcClient {
 		this.#ws = null;
 		for (const { reject } of this.#pending.values()) reject(new Error("connection closed"));
 		this.#pending.clear();
-		this.#requestSentAt.clear();
+		this.#pingSentAt.clear();
+		this.#lastRttMs = null;
 	}
 
 	request<T = unknown>(method: string, params?: unknown, opts?: RpcRequestOptions): Promise<T> {
@@ -344,9 +354,15 @@ export class RpcClient {
 			const timer = setTimeout(() => {
 				if (!this.#pending.has(id)) return;
 				this.#pending.delete(id);
+				this.#pingSentAt.delete(id);
 				reject(new Error(`request timeout: ${method}`));
 			}, opts?.timeoutMs ?? REQUEST_TIMEOUT_MS);
-			this.#requestSentAt.set(id, Date.now());
+			if (method === "system.ping") {
+				const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+				if (!hidden) {
+					this.#pingSentAt.set(id, typeof performance !== "undefined" ? performance.now() : Date.now());
+				}
+			}
 			this.#pending.set(id, {
 				resolve: v => {
 					clearTimeout(timer);
@@ -384,10 +400,15 @@ export class RpcClient {
 				// JSON-RPC response — any response proves the socket is alive.
 				this.#lastPongAt = Date.now();
 				const id = m.id as number;
-				const sentAt = this.#requestSentAt.get(id);
+				const sentAt = this.#pingSentAt.get(id);
 				if (sentAt !== undefined) {
-					this.#requestSentAt.delete(id);
-					this.#lastRttMs = Math.max(0, Date.now() - sentAt);
+					this.#pingSentAt.delete(id);
+					const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+					if (!hidden) {
+						const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+						this.#lastRttMs = Math.max(0, Math.round(now - sentAt));
+						this.#pingSeq += 1;
+					}
 				}
 				const pending = this.#pending.get(id);
 				if (!pending) return;
@@ -435,7 +456,8 @@ export class RpcClient {
 				console.error(`[rpc] ${message}`);
 				for (const { reject } of this.#pending.values()) reject(new Error(message));
 				this.#pending.clear();
-				this.#requestSentAt.clear();
+				this.#pingSentAt.clear();
+				this.#lastRttMs = null;
 				this.#onStatus?.("closed");
 				// Unannounced drop (daemon restart, machine sleep): retry forever.
 				this.#scheduleReconnect();
