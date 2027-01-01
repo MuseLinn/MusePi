@@ -5,9 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
 	createClientCordisHost,
 	getClientCordisRoot,
+	mountClientCordisPlugin,
+	mountClientModuleScope,
+	resolveClientUISlotContributions,
 	resolveToolImageGallerySlot,
 	type ToolImageGalleryProps,
 } from "../src/lib/client-cordis-host";
+import { type SlotComponentBaseProps, SlotComponentHost } from "../src/lib/slot-host-engine";
 import { resolveToolRenderer } from "../src/tool-render/registry";
 import { DefaultToolImageGallery, imageSearchRenderer } from "../src/tool-render/tools/image-search";
 import type { ToolRenderProps } from "../src/tool-render/types";
@@ -17,6 +21,7 @@ const MOCK_ORIGIN = "https://www.bing.com";
 declare module "@deepseek-ai/cordis" {
 	interface Context {
 		demoGalleryBadge?: { readonly tag: string };
+		demoSidebarState?: { readonly heading: string };
 	}
 }
 
@@ -24,6 +29,13 @@ class DemoGalleryBadgeService extends Service {
 	readonly tag = "cordis-live";
 	constructor(ctx: Context) {
 		super(ctx, "demoGalleryBadge");
+	}
+}
+
+class DemoSidebarStateService extends Service {
+	readonly heading = "Cordis Sidebar";
+	constructor(ctx: Context) {
+		super(ctx, "demoSidebarState");
 	}
 }
 
@@ -94,5 +106,86 @@ describe("client-core real @deepseek-ai/cordis browser host", () => {
 		expect(resolveToolImageGallerySlot()).toBe(DefaultToolImageGallery);
 
 		await depFiber.dispose();
+	});
+
+	it("renders browser Cordis UI slot plugins in SlotComponentHost and restores fallback on cascading dispose", async () => {
+		const slot = "sidebar.footer";
+		const fallbackHtml = renderToStaticMarkup(
+			<SlotComponentHost rpc={null} slot={slot} fallback={<span>builtin-footer</span>} />,
+		);
+		expect(fallbackHtml).toContain("builtin-footer");
+
+		const uiPlugin = {
+			name: "cordis-sidebar-footer-plugin",
+			inject: ["slots", "demoSidebarState"],
+			apply(ctx: Context) {
+				const heading = ctx.demoSidebarState!.heading;
+				const FooterBadge = ({ slot: s }: SlotComponentBaseProps): ReactNode => (
+					<div data-cordis-slot={s}>{heading}</div>
+				);
+				ctx.slots.inject(slot, function* () {
+					yield ctx.slots.register(
+						{ name: slot, id: "cordis-footer-badge", order: 10, extensionId: "cordis-sidebar-footer-plugin" },
+						FooterBadge,
+					);
+				});
+			},
+		};
+
+		const pluginFiber = mountClientCordisPlugin(uiPlugin);
+		expect(resolveClientUISlotContributions(slot)).toHaveLength(0);
+
+		const svcFiber = mountClientCordisPlugin(DemoSidebarStateService);
+		await svcFiber;
+		await pluginFiber;
+
+		const liveHtml = renderToStaticMarkup(
+			<SlotComponentHost rpc={null} slot={slot} fallback={<span>builtin-footer</span>} />,
+		);
+		expect(liveHtml).toContain('data-cordis-slot="sidebar.footer"');
+		expect(liveHtml).toContain("Cordis Sidebar");
+		expect(liveHtml).not.toContain("builtin-footer");
+
+		await svcFiber.dispose();
+		expect(resolveClientUISlotContributions(slot)).toHaveLength(0);
+		const restoredHtml = renderToStaticMarkup(
+			<SlotComponentHost rpc={null} slot={slot} fallback={<span>builtin-footer</span>} />,
+		);
+		expect(restoredHtml).toContain("builtin-footer");
+
+		await pluginFiber.dispose();
+	});
+
+	it("supports list slot order + id replacement and module scope reverse-order teardown", () => {
+		const slot = "sidebar.footer";
+		const log: string[] = [];
+		let capturedSignal: AbortSignal | null = null;
+
+		const disposeScope = mountClientModuleScope("demo-module@sidebar.footer", scope => {
+			capturedSignal = scope.signal;
+			expect(scope.cordis).toBeInstanceOf(Context);
+			scope.effect(() => log.push("first"));
+			scope.effect(() => log.push("second"));
+
+			const First = (): ReactNode => <span>first-pill</span>;
+			const Second = (): ReactNode => <span>second-pill</span>;
+			const Replacement = (): ReactNode => <span>replaced-pill</span>;
+
+			scope.slots.register({ name: slot, id: "pill-a", order: 20 }, First);
+			scope.slots.register({ name: slot, id: "pill-b", order: 5 }, Second);
+			scope.slots.register({ name: slot, id: "pill-a", order: 20 }, Replacement);
+		});
+
+		expect(capturedSignal!.aborted).toBe(false);
+		const html = renderToStaticMarkup(<SlotComponentHost rpc={null} slot={slot} />);
+		expect(html).toContain("second-pill");
+		expect(html).toContain("replaced-pill");
+		expect(html).not.toContain("first-pill");
+		expect(html.indexOf("second-pill")).toBeLessThan(html.indexOf("replaced-pill"));
+
+		disposeScope();
+		expect(capturedSignal!.aborted).toBe(true);
+		expect(log).toEqual(["second", "first"]);
+		expect(resolveClientUISlotContributions(slot)).toHaveLength(0);
 	});
 });

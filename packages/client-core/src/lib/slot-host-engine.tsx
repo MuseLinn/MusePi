@@ -69,13 +69,24 @@ import {
 	t,
 	unregisterTranslationNamespace,
 } from "../i18n/index.js";
-import { registerExternalToolRenderers } from "../tool-render/registry";
 import type { ToolRenderer } from "../tool-render/types";
 import { loadExtensionWidgets } from "../widgets/extension-widgets";
 import { registerExternalWidgets } from "../widgets/registry";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import type { SessionArtifactFile } from "./artifact-index";
 import { importCompiledModule, resolveArtifactUrl } from "./artifact-module";
+import {
+	type ClientModuleScopeContext,
+	type ClientToolSlotService,
+	type ClientUISlotContribution,
+	getClientCordisRoot,
+	getClientUISlotVersion,
+	mountClientCordisPlugin,
+	mountClientModuleScope,
+	mountClientSlotEffect,
+	resolveClientUISlotContributions,
+	subscribeClientUISlots,
+} from "./client-cordis-host";
 import type { FileWorkspaceHost } from "./file-workspace";
 import { fmtTokens } from "./format";
 import { exposeHostModules, registerHostModule } from "./host-modules";
@@ -203,6 +214,10 @@ function exposeHostReact(): void {
 			return getLocaleSnapshot();
 		},
 		subscribe: subscribeLocale,
+	};
+	(window as unknown as { MusePiCordis: unknown }).MusePiCordis = {
+		getRoot: getClientCordisRoot,
+		mountPlugin: mountClientCordisPlugin,
 	};
 }
 
@@ -407,6 +422,10 @@ export interface PluginClientContext {
 	readonly slot: string;
 	/** The extension entry path this component came from. */
 	readonly extensionId: string;
+	/** Scoped browser Cordis `Context` owned by this mounted module. */
+	readonly cordis: ClientModuleScopeContext["cordis"];
+	/** Browser Cordis `slots` service (`tool.call.toolview`, `tool.call.images`, UI slots). */
+	readonly slots: ClientToolSlotService;
 }
 export interface CapabilityCenterPageNavigation {
 	tab: "skills" | "plugins" | "marketplace";
@@ -927,15 +946,27 @@ export function SlotComponentHost({
 	children?: ReactNode;
 }): ReactNode {
 	const items = useSlotComponents(registryRpc ?? rpc, slot, entryKey);
+	const cordisSlotVersion = useSyncExternalStore(
+		subscribeClientUISlots,
+		getClientUISlotVersion,
+		getClientUISlotVersion,
+	);
 	// Scope gate: a `session` slot mounted without a session binding never
 	// mounts its contributions — the fallback (or nothing) stands in, the
 	// same outcome as no contribution. `session-maybe` mounts freely.
 	const scopeGated = slotScopeOf(slot) === "session" && !sessionId;
+	const slotKind = slotKindOf(slot);
+	const keyedUngated = slotKind === "keyed" && entryKey === undefined;
+	const cordisItems = useMemo<readonly ClientUISlotContribution[]>(() => {
+		void cordisSlotVersion;
+		if (scopeGated || keyedUngated) return [];
+		return resolveClientUISlotContributions(slot, entryKey);
+	}, [cordisSlotVersion, scopeGated, keyedUngated, slot, entryKey]);
 	// Chain slots: load each candidate's module once to read its optional
 	// `select(owner)` export, elect the first non-null in order, and render
 	// only the winner (with `matched`). While electing (or on no match) the
 	// fallback renders, exactly the no-contribution path below.
-	const isChain = slotKindOf(slot) === "chain";
+	const isChain = slotKind === "chain";
 	const [chainWinner, setChainWinner] = useState<{ item: SlotComponent; matched: unknown } | null | undefined>(
 		undefined,
 	);
@@ -967,35 +998,69 @@ export function SlotComponentHost({
 			alive = false;
 		};
 	}, [isChain, items, slot, sessionId, cwd]);
+	const renderCordisContribution = (entry: ClientUISlotContribution): ReactNode => {
+		const Comp = entry.component;
+		const compProps: SlotComponentBaseProps = {
+			rpc,
+			sessionId,
+			cwd,
+			slot: entry.slot,
+			extensionId: entry.extensionId,
+			...(page ? { page } : {}),
+			...(chatView ? { chatView } : {}),
+			...(composer ? { composer } : {}),
+			...(panelShell ? { panelShell } : {}),
+			...(settingsShell ? { settingsShell } : {}),
+			...(browser ? { browser } : {}),
+			...(sessionInfo ? { sessionInfo } : {}),
+			...(children !== undefined ? { children } : {}),
+		};
+		return (
+			<ErrorBoundary
+				key={`cordis:${entry.extensionId}:${entry.id ?? entry.owner}`}
+				label={entry.label ?? entry.extensionId}
+				fallback={fallback ?? null}
+			>
+				<Comp {...compProps} />
+			</ErrorBoundary>
+		);
+	};
 	if (isChain) {
 		const winner = chainWinner;
-		if (!winner) return fallback ?? null;
-		return (
-			<SlotComponentMount
-				key={`${winner.item.extensionId}:${winner.item.slot}`}
-				item={winner.item}
-				rpc={rpc}
-				registryRpc={registryRpc}
-				sessionId={sessionId}
-				cwd={cwd}
-				page={page}
-				chatView={chatView}
-				composer={composer}
-				panelShell={panelShell}
-				settingsShell={settingsShell}
-				browser={browser}
-				sessionInfo={sessionInfo}
-				matched={winner.matched}
-				guardFallback={fallback ?? null}
-			>
-				{children}
-			</SlotComponentMount>
-		);
+		if (winner) {
+			return (
+				<SlotComponentMount
+					key={`${winner.item.extensionId}:${winner.item.slot}`}
+					item={winner.item}
+					rpc={rpc}
+					registryRpc={registryRpc}
+					sessionId={sessionId}
+					cwd={cwd}
+					page={page}
+					chatView={chatView}
+					composer={composer}
+					panelShell={panelShell}
+					settingsShell={settingsShell}
+					browser={browser}
+					sessionInfo={sessionInfo}
+					matched={winner.matched}
+					guardFallback={fallback ?? null}
+				>
+					{children}
+				</SlotComponentMount>
+			);
+		}
+		if (cordisItems.length > 0) return <>{cordisItems.map(renderCordisContribution)}</>;
+		return fallback ?? null;
 	}
-	const keyedUngated = slotKindOf(slot) === "keyed" && entryKey === undefined;
-	const renderable =
+	const rawRenderable =
 		scopeGated || keyedUngated ? [] : fallback === undefined ? items : items.filter(item => item.error === undefined);
-	if (fallback !== undefined && renderable.length === 0 && !overlay) return <>{fallback}</>;
+	// Single/keyed seats hold one occupant: a live browser Cordis contribution
+	// takes precedence over daemon-compiled items when present.
+	const cordisWinsSingleSeat = (slotKind === "single" || slotKind === "keyed") && cordisItems.length > 0;
+	const renderable = cordisWinsSingleSeat ? [] : rawRenderable;
+	const totalContributions = renderable.length + cordisItems.length;
+	if (fallback !== undefined && totalContributions === 0 && !overlay) return <>{fallback}</>;
 	return (
 		<>
 			{/* overlay: the fallback keeps its tree position for good. The wrapper is
@@ -1009,7 +1074,7 @@ export function SlotComponentHost({
 			 *  (a `single` here, with the built-in Composer as a separate
 			 *  fallback copy). */}
 			{fallback !== undefined && overlay ? (
-				<div data-slot-overlay-fallback={slot} style={{ display: renderable.length === 0 ? "contents" : "none" }}>
+				<div data-slot-overlay-fallback={slot} style={{ display: totalContributions === 0 ? "contents" : "none" }}>
 					{fallback}
 				</div>
 			) : null}
@@ -1032,6 +1097,7 @@ export function SlotComponentHost({
 					{children}
 				</SlotComponentMount>
 			))}
+			{cordisItems.map(renderCordisContribution)}
 		</>
 	);
 }
@@ -1482,22 +1548,15 @@ export function SlotComponentMount({
 		// export is the common case (a pure component) and stays as it was.
 		const runApply = (mod: { apply?: unknown }): void => {
 			if (typeof mod.apply !== "function") return;
-			const controller = new AbortController();
-			const disposers: Array<() => void> = [];
-			moduleTeardown.current = () => {
-				controller.abort();
-				// Reverse order: later contributions may depend on earlier
-				// ones (a listener registered on top of an open connection).
-				for (let i = disposers.length - 1; i >= 0; i--) disposers[i]?.();
-			};
-			(mod.apply as (ctx: PluginClientContext) => void)({
-				effect(dispose, label) {
-					void label;
-					disposers.push(dispose);
-				},
-				signal: controller.signal,
-				slot: item.slot,
-				extensionId: item.extensionId,
+			moduleTeardown.current = mountClientModuleScope(`${item.extensionId}@${item.slot}`, scope => {
+				(mod.apply as (ctx: PluginClientContext) => void)({
+					effect: scope.effect,
+					signal: scope.signal,
+					slot: item.slot,
+					extensionId: item.extensionId,
+					cordis: scope.cordis,
+					slots: scope.slots,
+				});
 			});
 		};
 		const cleanup = (): void => {
@@ -1655,19 +1714,21 @@ export function useExtensionToolViews(rpc: RpcClient | null): void {
 	const data = useExtensionRegistry(rpc);
 	const toolViews = data?.toolViews ?? [];
 	useEffect(() => {
-		if (toolViews.length === 0) {
-			registerExternalToolRenderers({});
-			return;
-		}
+		if (toolViews.length === 0) return;
 		let alive = true;
-		const registered: Record<string, ToolRenderer> = {};
+		let disposeScope: (() => void) | null = null;
+		const registered: Array<{ tool: string; renderer: ToolRenderer }> = [];
+		const cordisApplies: Array<(ctx: ClientModuleScopeContext["cordis"]) => void> = [];
 		void (async () => {
 			for (const item of toolViews) {
 				if (item.error) continue; // 编译失败:回退内置/generic 渲染器
 				try {
 					ensureSlotHostPublished();
-					const mod = (await importCompiledModule(item)) as { default?: unknown };
+					const mod = (await importCompiledModule(item)) as { default?: unknown; apply?: unknown };
 					if (!alive) return;
+					if (typeof mod.apply === "function") {
+						cordisApplies.push(mod.apply as (ctx: ClientModuleScopeContext["cordis"]) => void);
+					}
 					const exported = mod.default;
 					// 两种合法形状:
 					// ① default = React 组件 → 作为全卡 Card 渲染;
@@ -1679,19 +1740,38 @@ export function useExtensionToolViews(rpc: RpcClient | null): void {
 					} else if (exported && typeof exported === "object") {
 						renderer = exported as ToolRenderer;
 					}
-					if (!renderer) {
+					if (!renderer && typeof mod.apply !== "function") {
 						console.warn(`toolview for "${item.tool}" missing default export (component or ToolRenderer)`);
 						continue;
 					}
-					registered[item.tool] = item.label && !renderer.label ? { ...renderer, label: item.label } : renderer;
+					if (renderer) {
+						registered.push({
+							tool: item.tool,
+							renderer: item.label && !renderer.label ? { ...renderer, label: item.label } : renderer,
+						});
+					}
 				} catch (e) {
 					console.warn(`toolview "${item.tool}" load failed`, e);
 				}
 			}
-			if (alive) registerExternalToolRenderers(registered);
+			if (!alive) return;
+			disposeScope = mountClientSlotEffect("extension-toolviews", ctx => {
+				if (registered.length > 0) {
+					ctx.slots.inject("tool.call.toolview", function* () {
+						for (const { tool, renderer } of registered) {
+							yield ctx.slots.register({ name: "tool.call.toolview", key: tool }, renderer);
+						}
+					});
+				}
+				for (const apply of cordisApplies) {
+					apply(ctx);
+				}
+			});
 		})();
 		return () => {
 			alive = false;
+			disposeScope?.();
+			disposeScope = null;
 		};
 	}, [toolViews]);
 }

@@ -2,14 +2,17 @@
  * Browser-side `@deepseek-ai/cordis` host for MusePi client plugins.
  *
  * Owns the client root `Context` and mounts the `slots` Cordis `Service` so
- * client UI plugins (starting with `tool.call.toolview` and `tool.call.images`)
- * participate in real Cordis dependency resolution (`provide` / `inject`),
- * `ctx.plugin()`, `ctx.effect()`, and cascading fiber disposal.
+ * client UI plugins (`tool.call.toolview`, `tool.call.images`, and any named
+ * UI slot hosted by `SlotComponentHost`) participate in real Cordis dependency
+ * resolution (`provide` / `inject`), `ctx.plugin()`, `ctx.effect()`, and
+ * cascading fiber disposal.
  */
 import { Context, type Fiber, type Plugin, Service } from "@deepseek-ai/cordis";
+import { slotKindOf } from "@musepi/collab-proto/extension-slots";
 import type { ComponentType } from "react";
 import type { ImageGalleryItem } from "../tool-render/models/image-search-model";
 import type { ToolRenderer } from "../tool-render/types";
+import { mergeListSeatEntries } from "./slot-core";
 
 export type ToolSlotDisposer = () => void;
 
@@ -33,7 +36,36 @@ export type ToolImagesSlotDescriptor = {
 	readonly name: "tool.call.images";
 };
 
-export type ClientToolSlotName = "tool.call.toolview" | "tool.call.images";
+/** Descriptor for contributing a live React component to any named UI slot. */
+export interface ClientUISlotDescriptor {
+	readonly name: string;
+	/** Dispatch key for `keyed` slots (e.g. `sidebar.panel.*`, `settings.section`, `main`). */
+	readonly key?: string;
+	/** Addressable entry id within a `list` slot (later registration with same id replaces earlier). */
+	readonly id?: string;
+	/** Ascending render order within a `list` / `single` slot. */
+	readonly order?: number;
+	/** Optional plugin/extension identifier for diagnostics & error boundaries. */
+	readonly extensionId?: string;
+	/** Optional display label for diagnostics. */
+	readonly label?: string;
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: UI slot components accept varied host-specific prop bags.
+export type ClientUISlotComponent = ComponentType<any>;
+
+export interface ClientUISlotContribution {
+	readonly owner: number;
+	readonly slot: string;
+	readonly key?: string;
+	readonly id?: string;
+	readonly order?: number;
+	readonly extensionId: string;
+	readonly label?: string;
+	readonly component: ClientUISlotComponent;
+}
+
+export type ClientToolSlotName = "tool.call.toolview" | "tool.call.images" | (string & {});
 
 export type ClientToolSlotInjectFactory = () =>
 	Generator<ToolSlotDisposer, void, unknown> | ToolSlotDisposer | readonly ToolSlotDisposer[] | undefined | void;
@@ -41,6 +73,7 @@ export type ClientToolSlotInjectFactory = () =>
 export interface ClientToolSlotService {
 	register(descriptor: ToolViewSlotDescriptor, renderer: ToolRenderer): ToolSlotDisposer;
 	register(descriptor: ToolImagesSlotDescriptor, gallery: ToolImageGalleryComponent): ToolSlotDisposer;
+	register(descriptor: ClientUISlotDescriptor, component: ClientUISlotComponent): ToolSlotDisposer;
 	inject(slotName: ClientToolSlotName, factory: ClientToolSlotInjectFactory): ToolSlotDisposer;
 }
 
@@ -113,6 +146,78 @@ function registerToolViewViaSlot(key: string, renderer: ToolRenderer): ToolSlotD
 	};
 }
 
+// ── Reactive browser UI slot contributions (hosted by SlotComponentHost) ────
+
+let uiSlotOwnerSeq = 0;
+let uiSlotVersion = 0;
+const uiSlotEntries: ClientUISlotContribution[] = [];
+const uiSlotListeners = new Set<() => void>();
+
+function notifyUISlotListeners(): void {
+	uiSlotVersion += 1;
+	for (const listener of uiSlotListeners) listener();
+}
+
+/** Subscribe to client-side Cordis UI slot changes (for `useSyncExternalStore`). */
+export function subscribeClientUISlots(listener: () => void): () => void {
+	uiSlotListeners.add(listener);
+	return () => {
+		uiSlotListeners.delete(listener);
+	};
+}
+
+/** Monotonic snapshot version of client-side Cordis UI slot registrations. */
+export function getClientUISlotVersion(): number {
+	return uiSlotVersion;
+}
+
+/**
+ * Select active client-side Cordis UI contributions for `slot` (and optional
+ * `entryKey` for `keyed` slots), applying the same `single` / `keyed` / `list`
+ * election rules as `slot-core.ts`.
+ */
+export function resolveClientUISlotContributions(slot: string, entryKey?: string): readonly ClientUISlotContribution[] {
+	const matching = uiSlotEntries
+		.filter(entry => entry.slot === slot)
+		.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.owner - b.owner);
+	if (matching.length === 0) return [];
+	const kind = slotKindOf(slot);
+	if (kind === "keyed") {
+		if (entryKey === undefined) return mergeListSeatEntries(matching);
+		return matching.filter(entry => entry.key === entryKey).slice(-1);
+	}
+	if (kind === "single") {
+		return matching.slice(-1);
+	}
+	return mergeListSeatEntries(matching);
+}
+
+function registerClientUISlot(descriptor: ClientUISlotDescriptor, component: ClientUISlotComponent): ToolSlotDisposer {
+	const owner = ++uiSlotOwnerSeq;
+	const entry: ClientUISlotContribution = {
+		owner,
+		slot: descriptor.name,
+		...(descriptor.key !== undefined ? { key: descriptor.key } : {}),
+		...(descriptor.id !== undefined ? { id: descriptor.id } : {}),
+		...(descriptor.order !== undefined ? { order: descriptor.order } : {}),
+		extensionId: descriptor.extensionId ?? `cordis:${descriptor.name}#${owner}`,
+		...(descriptor.label !== undefined ? { label: descriptor.label } : {}),
+		component,
+	};
+	uiSlotEntries.push(entry);
+	notifyUISlotListeners();
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		const index = uiSlotEntries.indexOf(entry);
+		if (index >= 0) {
+			uiSlotEntries.splice(index, 1);
+			notifyUISlotListeners();
+		}
+	};
+}
+
 function collectDisposers(result: ReturnType<ClientToolSlotInjectFactory>): ToolSlotDisposer[] {
 	if (!result) return [];
 	if (typeof result === "function") return [result];
@@ -143,14 +248,19 @@ export class ClientToolSlotsService extends Service implements ClientToolSlotSer
 
 	register(descriptor: ToolViewSlotDescriptor, renderer: ToolRenderer): ToolSlotDisposer;
 	register(descriptor: ToolImagesSlotDescriptor, gallery: ToolImageGalleryComponent): ToolSlotDisposer;
+	register(descriptor: ClientUISlotDescriptor, component: ClientUISlotComponent): ToolSlotDisposer;
 	register(
-		descriptor: ToolViewSlotDescriptor | ToolImagesSlotDescriptor,
-		target: ToolRenderer | ToolImageGalleryComponent,
+		descriptor: ToolViewSlotDescriptor | ToolImagesSlotDescriptor | ClientUISlotDescriptor,
+		target: ToolRenderer | ToolImageGalleryComponent | ClientUISlotComponent,
 	): ToolSlotDisposer {
-		const rawDispose =
-			descriptor.name === "tool.call.images"
-				? registerToolImageGallerySlot(target as ToolImageGalleryComponent)
-				: registerToolViewViaSlot(descriptor.key, target as ToolRenderer);
+		let rawDispose: ToolSlotDisposer;
+		if (descriptor.name === "tool.call.images") {
+			rawDispose = registerToolImageGallerySlot(target as ToolImageGalleryComponent);
+		} else if (descriptor.name === "tool.call.toolview") {
+			rawDispose = registerToolViewViaSlot((descriptor as ToolViewSlotDescriptor).key, target as ToolRenderer);
+		} else {
+			rawDispose = registerClientUISlot(descriptor as ClientUISlotDescriptor, target as ClientUISlotComponent);
+		}
 		const dispose = this.ctx.effect(() => rawDispose);
 		activeSyncDisposerCollector?.(dispose);
 		return dispose;
@@ -225,5 +335,49 @@ export function mountClientSlotEffect(name: string, apply: (ctx: Context) => voi
 		if (disposed) return;
 		disposed = true;
 		disposeEffect();
+	};
+}
+
+export interface ClientModuleScopeContext {
+	readonly cordis: Context;
+	readonly slots: ClientToolSlotService;
+	readonly signal: AbortSignal;
+	effect(dispose: () => void, label?: string): void;
+}
+
+/**
+ * Create a per-mount Cordis effect scope for compiled UI extension modules
+ * (`SlotComponentMount`'s `apply(ctx)`).
+ *
+ * Teardown aborts `signal`, runs user `ctx.effect()` disposers in reverse
+ * order, and reclaims any `ctx.slots` registrations made during `apply`.
+ */
+export function mountClientModuleScope(
+	name: string,
+	setup: (scope: ClientModuleScopeContext) => void,
+): ToolSlotDisposer {
+	const controller = new AbortController();
+	const userDisposers: Array<() => void> = [];
+	const disposeSlotScope = mountClientSlotEffect(name, cordis => {
+		setup({
+			cordis,
+			slots: cordis.slots,
+			signal: controller.signal,
+			effect(dispose, label) {
+				void label;
+				userDisposers.push(dispose);
+			},
+		});
+	});
+	let disposed = false;
+	return () => {
+		if (disposed) return;
+		disposed = true;
+		controller.abort();
+		for (let i = userDisposers.length - 1; i >= 0; i -= 1) {
+			userDisposers[i]?.();
+		}
+		userDisposers.length = 0;
+		disposeSlotScope();
 	};
 }
