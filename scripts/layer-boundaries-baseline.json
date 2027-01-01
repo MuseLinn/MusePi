@@ -1,0 +1,31 @@
+{
+	"reverse-to-daemon": {
+		"bots/activity.ts": 1,
+		"utils/github-agent-auth.ts": 2
+	},
+	"reverse-to-tools": {
+		"eval/agent-bridge.ts": 1,
+		"eval/completion-bridge.ts": 1,
+		"eval/confinement.ts": 3,
+		"eval/executor-base.ts": 1,
+		"eval/jl/executor.ts": 1,
+		"eval/js/context-manager.ts": 2,
+		"eval/js/executor.ts": 1,
+		"eval/js/quickjs-sandbox.ts": 2,
+		"eval/js/shared/helpers.ts": 1,
+		"eval/js/tool-bridge.ts": 4,
+		"eval/js/worker-core.ts": 1,
+		"eval/py/executor.ts": 1,
+		"eval/py/tool-bridge.ts": 1,
+		"eval/rb/executor.ts": 1,
+		"task/executor.ts": 6,
+		"task/index.ts": 2,
+		"task/read-only-policy.ts": 1,
+		"task/render.ts": 2,
+		"task/structured-subagent.ts": 2,
+		"task/yield-assembly.ts": 1,
+		"utils/git.ts": 1,
+		"utils/markit.ts": 1,
+		"workflow/schema.ts": 1
+	}
+}

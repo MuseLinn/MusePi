@@ -52,6 +52,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-cordis-boundary", cmd: ["bun", "scripts/check-cordis-boundary.ts"] },
 	{ name: "check-extension-host-modules", cmd: ["bun", "scripts/check-extension-host-modules.ts"] },
 	{ name: "check-package-boundaries", cmd: ["bun", "scripts/check-package-boundaries.ts"] },
+	{ name: "check-layer-boundaries", cmd: ["bun", "scripts/check-layer-boundaries.ts"] },
 	{ name: "check-i18n-dup-keys", cmd: ["bun", "scripts/check-i18n-dup-keys.ts"] },
 	{ name: "verify-schema-labels-i18n", cmd: ["bun", "scripts/verify-schema-labels-i18n.ts"] },
 	{ name: "verify-client-ui-i18n", cmd: ["bun", "scripts/verify-client-ui-i18n.ts"] },
