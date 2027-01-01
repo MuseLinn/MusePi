@@ -300,7 +300,15 @@ export function BotSettingsDialog({
 	onSaved,
 	onOpenSession,
 }: BotSettingsDialogProps): ReactNode {
-	const isDraft = draft;
+	// Snapshot the last open target and draft mode so DialogFrame's exit
+	// transition keeps rendering the same layout (create vs. edit) instead of
+	// flashing into edit mode the moment `draft` resets to `false` on close.
+	const lastOpenRef = useRef<{ bot: BotIdentity | null; draft: boolean }>({ bot, draft });
+	if (open) {
+		lastOpenRef.current = { bot, draft };
+	}
+	const shownBot = open ? bot : lastOpenRef.current.bot;
+	const isDraft = open ? draft : lastOpenRef.current.draft;
 	const locale = useLocale();
 	const copyAcp = useCallback(
 		(key: AcpCopyKey, vars?: Record<string, string | number>) => acpCopy(locale, key, vars),
@@ -674,7 +682,10 @@ export function BotSettingsDialog({
 	useEffect(() => {
 		if (prevBotRef.current === bot) return;
 		prevBotRef.current = bot;
-		setName(bot?.name ?? "");
+		// Keep the rendered form intact while DialogFrame plays its closing
+		// transition; the next open gets a non-null `bot` and re-seeds cleanly.
+		if (!bot) return;
+		setName(bot.name ?? "");
 		setTitle(bot?.title ?? "");
 		setDescription(bot?.description ?? "");
 		setModel(bot?.model ?? "");
@@ -1290,8 +1301,8 @@ export function BotSettingsDialog({
 					>
 						<AgentAvatar
 							state="listening"
-							pinnedMood={bot?.defaultMood}
-							badge={bot?.main === true ? "crown" : undefined}
+							pinnedMood={shownBot?.defaultMood}
+							badge={shownBot?.main === true ? "crown" : undefined}
 							size={isDraft ? 88 : 64}
 							seed={previewSeed}
 							preset={face.preset}
