@@ -11,17 +11,20 @@ export interface BackdropDismissHandlers {
  * and released over the backdrop never accidentally dismisses the dialog.
  */
 export function useBackdropDismiss(onDismiss: (() => void) | undefined): BackdropDismissHandlers {
-	const startedOnBackdrop = useRef(false);
+	// Track where the current pointer press began so drag-selections started inside
+	// the dialog and released over the backdrop do not dismiss it, while synthetic
+	// backdrop `.click()` calls without a preceding pointerdown still dismiss.
+	const downOrigin = useRef<"none" | "backdrop" | "inside">("none");
 
 	const onPointerDown = useCallback((event: PointerEvent<HTMLElement>): void => {
-		startedOnBackdrop.current = event.target === event.currentTarget;
+		downOrigin.current = event.target === event.currentTarget ? "backdrop" : "inside";
 	}, []);
 
 	const onClick = useCallback(
 		(event: MouseEvent<HTMLElement>): void => {
-			const shouldDismiss = startedOnBackdrop.current && event.target === event.currentTarget;
-			startedOnBackdrop.current = false;
-			if (shouldDismiss) onDismiss?.();
+			const origin = downOrigin.current;
+			downOrigin.current = "none";
+			if (event.target === event.currentTarget && origin !== "inside") onDismiss?.();
 		},
 		[onDismiss],
 	);

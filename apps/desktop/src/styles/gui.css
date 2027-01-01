@@ -6,7 +6,7 @@
  * appear here in source order.
  */
 @import "@musepi/client-core/src/styles/liquid-glass.css";
-@import "@musepi/client-core/src/styles/sliding-number.css";
+@import "@musepi/client-ui-primitives/src/styles/sliding-number.css";
 @import "@musepi/client-ui-status/src/client/status.css";
 @import "@musepi/client-ui-primitives/src/client/SlidingIndicator.css";
 @import "@musepi/client-ui-primitives/src/client/IconSwap.css";

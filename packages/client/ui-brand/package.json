@@ -20,6 +20,9 @@
 		"icon": "◍",
 		"label": "MusePi Brand",
 		"description": "Brand surfaces: the dot-matrix welcome backdrop contributed into the hero frame seat.",
-		"extensions": ["./index.ts"]
-	}
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"sideEffects": false
 }

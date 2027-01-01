@@ -192,6 +192,12 @@
 	background: var(--backdrop);
 }
 
+.gui-browser-confirm-dialog {
+	width: 100%;
+	max-width: 380px;
+	padding: 12px;
+}
+
 .gui-browser-size-controls {
 	display: grid;
 	gap: 6px;

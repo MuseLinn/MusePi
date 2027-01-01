@@ -24,6 +24,9 @@
 		"icon": "⌨",
 		"label": "MusePi Shortcuts",
 		"description": "Rebind actions; conflicts are refused with the owning action's name.",
-		"extensions": ["./index.ts"]
-	}
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"sideEffects": false
 }

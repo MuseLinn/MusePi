@@ -63,7 +63,7 @@
         <TextView
             android:id="@+id/widget_btn_new"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:background="@drawable/widget_musepi_bg"
@@ -81,7 +81,7 @@
         <TextView
             android:id="@+id/widget_btn_sessions"
             android:layout_width="0dp"
-            android:layout_height="40dp"
+            android:layout_height="48dp"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:background="@drawable/widget_musepi_bg"

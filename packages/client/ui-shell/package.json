@@ -12,5 +12,6 @@
 	},
 	"dependencies": {
 		"@musepi/client-ui-layout": "workspace:*"
-	}
+	},
+	"sideEffects": false
 }

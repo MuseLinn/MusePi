@@ -20,6 +20,9 @@
 		"icon": "🎨",
 		"label": "MusePi Theme",
 		"description": "Theme bundle: the scrollbar skin catalog, its CSS recipes and the appearance card.",
-		"extensions": ["./index.ts"]
-	}
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"sideEffects": false
 }

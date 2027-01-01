@@ -15,5 +15,8 @@
 	},
 	"dependencies": {
 		"react": "catalog:"
-	}
+	},
+	"sideEffects": [
+		"**/*.css"
+	]
 }

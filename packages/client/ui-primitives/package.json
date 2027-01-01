@@ -24,5 +24,8 @@
 	},
 	"devDependencies": {
 		"@happy-dom/global-registrator": "^20.12.0"
-	}
+	},
+	"sideEffects": [
+		"**/*.css"
+	]
 }

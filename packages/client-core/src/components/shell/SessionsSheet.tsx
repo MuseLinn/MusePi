@@ -2051,144 +2051,136 @@ function SwipeableRow({
 					/>
 				</div>
 			) : (
-				<button
-					type="button"
-					className={`ss-item${active ? " ss-item--active" : ""}${pinned ? " ss-item--pinned" : ""}${depth > 0 ? " ss-item--child" : ""}`}
-					data-session-id={session.id}
-					data-session-depth={depth > 0 ? String(depth) : undefined}
-					data-pinned={pinned ? "true" : undefined}
-					aria-current={active ? "true" : undefined}
+				<div
+					className={`ss-item-shell${active ? " ss-item-shell--active" : ""}${pinned ? " ss-item-shell--pinned" : ""}${depth > 0 ? " ss-item-shell--child" : ""}`}
 					style={{
 						transform: `translateX(${offset}px)`,
 						transition: dragging ? "none" : `transform ${settle}ms var(--spring-liquid)`,
 					}}
-					onContextMenu={event => {
-						event.preventDefault();
-						clearLongPress();
-						longPressTriggered.current = true;
-						hapticSemantic("impact");
-						onOpenContextMenu();
-					}}
-					onClick={() => {
-						if (longPressTriggered.current) {
-							longPressTriggered.current = false;
-							return;
-						}
-						if (moved.current) return;
-						if (open) {
-							setOffset(0);
-							offsetRef.current = 0;
-							onSwiped(null);
-							return;
-						}
-						onSelect();
-					}}
-					onPointerDown={onPointerDown}
-					onPointerMove={onPointerMove}
-					onPointerUp={onPointerUp}
-					onPointerCancel={onPointerUp}
 				>
-					<span className="ss-item-avatar-shell">
-						<span className="ss-item-avatar-wrap" aria-hidden="true">
-							{botAvatar ? (
-								<AgentAvatar
-									state={avatarState}
-									size={28}
-									preset={botAvatar.preset}
-									seed={botAvatar.seed}
-									style={botAvatar.style}
-									tint={botTint}
-									ink={botAvatar.faceColor}
-									material={botAvatar.material}
-									photoSrc={photoSrc}
-								/>
-							) : (
-								<AgentAvatar state={avatarState} size={28} seed={session.id} />
-							)}
-						</span>
-						{/* 必须 `role="img"`：裸 span 的 generic role 会丢弃 aria-label，
-						 * 有它标签才能并入行按钮的名字而不是覆盖标题。图标本身留
-						 * aria-hidden，同一个状态只念一次。 */}
-						<span
-							className="ss-item-status ss-item-status--corner"
-							role={statusLabel ? "img" : undefined}
-							aria-label={statusLabel ?? undefined}
-							aria-hidden={statusLabel ? undefined : true}
-						>
-							{session.working ? (
-								<Loader2 size={11} className="ss-spin" aria-hidden />
-							) : (
-								<span
-									className={`ss-item-dot${dotState === "idle" ? "" : ` ss-item-dot--${dotState}`}`}
-									aria-hidden
-								/>
-							)}
-						</span>
-					</span>
-					<span className="ss-item-body">
-						<span className="ss-item-title">
-							{pinned && <Pin size={11} className="ss-item-pin-ico" aria-label={t("shell.sessionPinned")} />}
-							{/* A lane row leads with the identity, not the transcript's
-							 *  first line: several bots would otherwise all read 新会话,
-							 *  and which one this is belongs at the top. The session's own
-							 *  title stays as the second line, where a project row keeps
-							 *  its path. */}
-							{session.owner && session.ownerName
-								? session.ownerName
-								: (session.title ?? t("transcript.untitledSession"))}
-						</span>
-						{session.owner && session.ownerName ? (
-							session.title ? (
-								<span className="ss-item-cwd" title={session.title}>
-									{session.title}
-								</span>
-							) : null
-						) : session.cwd ? (
-							<span className="ss-item-cwd" title={session.cwd}>
-								{shortenPath(session.cwd)}
-							</span>
-						) : null}
-					</span>
-					<span className="ss-item-meta">
-						{childCount > 0 && onToggleChildren && (
-							<span
-								role="button"
-								tabIndex={0}
-								className="ss-tree-toggle"
-								data-session-tree-toggle={session.id}
-								aria-expanded={childrenExpanded}
-								aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
-								onClick={event => {
-									event.stopPropagation();
-									onToggleChildren();
-								}}
-								onKeyDown={event => {
-									if (event.key === "Enter" || event.key === " ") {
-										event.preventDefault();
-										event.stopPropagation();
-										onToggleChildren();
-									}
-								}}
-							>
-								{childrenExpanded ? (
-									<ChevronDown size={12} aria-hidden />
+					<button
+						type="button"
+						className={`ss-item${active ? " ss-item--active" : ""}${pinned ? " ss-item--pinned" : ""}${depth > 0 ? " ss-item--child" : ""}`}
+						data-session-id={session.id}
+						data-session-depth={depth > 0 ? String(depth) : undefined}
+						data-pinned={pinned ? "true" : undefined}
+						aria-current={active ? "true" : undefined}
+						onContextMenu={event => {
+							event.preventDefault();
+							clearLongPress();
+							longPressTriggered.current = true;
+							hapticSemantic("impact");
+							onOpenContextMenu();
+						}}
+						onClick={() => {
+							if (longPressTriggered.current) {
+								longPressTriggered.current = false;
+								return;
+							}
+							if (moved.current) return;
+							if (open) {
+								setOffset(0);
+								offsetRef.current = 0;
+								onSwiped(null);
+								return;
+							}
+							onSelect();
+						}}
+						onPointerDown={onPointerDown}
+						onPointerMove={onPointerMove}
+						onPointerUp={onPointerUp}
+						onPointerCancel={onPointerUp}
+					>
+						<span className="ss-item-avatar-shell">
+							<span className="ss-item-avatar-wrap" aria-hidden="true">
+								{botAvatar ? (
+									<AgentAvatar
+										state={avatarState}
+										size={28}
+										preset={botAvatar.preset}
+										seed={botAvatar.seed}
+										style={botAvatar.style}
+										tint={botTint}
+										ink={botAvatar.faceColor}
+										material={botAvatar.material}
+										photoSrc={photoSrc}
+									/>
 								) : (
-									<ChevronRight size={12} aria-hidden />
+									<AgentAvatar state={avatarState} size={28} seed={session.id} />
 								)}
-								<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
+							</span>
+							{/* 必须 `role="img"`：裸 span 的 generic role 会丢弃 aria-label，
+							 * 有它标签才能并入行按钮的名字而不是覆盖标题。图标本身留
+							 * aria-hidden，同一个状态只念一次。 */}
+							<span
+								className="ss-item-status ss-item-status--corner"
+								role={statusLabel ? "img" : undefined}
+								aria-label={statusLabel ?? undefined}
+								aria-hidden={statusLabel ? undefined : true}
+							>
+								{session.working ? (
+									<Loader2 size={11} className="ss-spin" aria-hidden />
+								) : (
+									<span
+										className={`ss-item-dot${dotState === "idle" ? "" : ` ss-item-dot--${dotState}`}`}
+										aria-hidden
+									/>
+								)}
+							</span>
+						</span>
+						<span className="ss-item-body">
+							<span className="ss-item-title">
+								{pinned && <Pin size={11} className="ss-item-pin-ico" aria-label={t("shell.sessionPinned")} />}
+								{/* A lane row leads with the identity, not the transcript's
+								 *  first line: several bots would otherwise all read 新会话,
+								 *  and which one this is belongs at the top. The session's own
+								 *  title stays as the second line, where a project row keeps
+								 *  its path. */}
+								{session.owner && session.ownerName
+									? session.ownerName
+									: (session.title ?? t("transcript.untitledSession"))}
+							</span>
+							{session.owner && session.ownerName ? (
+								session.title ? (
+									<span className="ss-item-cwd" title={session.title}>
+										{session.title}
+									</span>
+								) : null
+							) : session.cwd ? (
+								<span className="ss-item-cwd" title={session.cwd}>
+									{shortenPath(session.cwd)}
+								</span>
+							) : null}
+						</span>
+						<span className="ss-item-meta">
+							<span className="ss-item-count">
+								{t("transcript.messagesWithCount", { count: String(session.messageCount) })}
+							</span>
+							<span className="ss-item-when">{formatWhen(session.updatedAt)}</span>
+						</span>
+						{active && (
+							<span className="ss-item-check" aria-hidden>
+								<Check size={14} />
 							</span>
 						)}
-						<span className="ss-item-count">
-							{t("transcript.messagesWithCount", { count: String(session.messageCount) })}
-						</span>
-						<span className="ss-item-when">{formatWhen(session.updatedAt)}</span>
-					</span>
-					{active && (
-						<span className="ss-item-check" aria-hidden>
-							<Check size={14} />
-						</span>
+					</button>
+					{childCount > 0 && onToggleChildren && (
+						<button
+							type="button"
+							className="ss-tree-toggle"
+							data-session-tree-toggle={session.id}
+							aria-expanded={childrenExpanded}
+							aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
+							onClick={event => {
+								event.stopPropagation();
+								onToggleChildren();
+							}}
+						>
+							{childrenExpanded ? <ChevronDown size={12} aria-hidden /> : <ChevronRight size={12} aria-hidden />}
+							<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
+						</button>
 					)}
-				</button>
+				</div>
 			)}
 		</div>
 	);

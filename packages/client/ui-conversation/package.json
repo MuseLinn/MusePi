@@ -26,5 +26,9 @@
 		"@musepi/client-ui-slots": "workspace:*",
 		"@musepi/pi-utils": "catalog:",
 		"@musepi/pi-wire": "workspace:*"
-	}
+	},
+	"sideEffects": [
+		"**/*.css",
+		"./src/client/preview.ts"
+	]
 }

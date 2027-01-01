@@ -20,5 +20,6 @@
 		"@musepi/pi-wire": "workspace:*",
 		"lucide-react": "^1.24.0",
 		"react": "catalog:"
-	}
+	},
+	"sideEffects": false
 }

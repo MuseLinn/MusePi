@@ -125,5 +125,14 @@
 		"public",
 		"index.html",
 		"README.md"
+	],
+	"sideEffects": [
+		"**/*.css",
+		"./src/lib/capacitor-plugins.ts",
+		"./src/lib/companion-body.ts",
+		"./src/lib/theme.ts",
+		"./src/main.tsx",
+		"./src/mobile.tsx",
+		"./src/widgets/html.tsx"
 	]
 }

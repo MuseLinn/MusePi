@@ -20,6 +20,9 @@
 		"label": "Seasonal Touches",
 		"category": "theme",
 		"description": "Seasonal composer skins and interactive ambient effects.",
-		"extensions": ["./index.ts"]
-	}
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"sideEffects": false
 }

@@ -36,5 +36,10 @@
 	},
 	"devDependencies": {
 		"@happy-dom/global-registrator": "^20.12.0"
-	}
+	},
+	"sideEffects": [
+		"**/*.css",
+		"./src/i18n-companion-style.ts",
+		"./src/i18n-voice.ts"
+	]
 }

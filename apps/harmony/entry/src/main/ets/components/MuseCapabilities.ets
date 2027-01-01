@@ -1049,6 +1049,7 @@ export struct MuseCapabilities {
 								}
 								.width(32)
 								.height(32)
+								.responseRegion({ x: -6, y: -6, width: 44, height: 44 })
 								.backgroundColor(this.chipBg())
 								.onClick(() => {
 									void this.handleRemoveRule(rule.tool);
@@ -1153,6 +1154,7 @@ export struct MuseCapabilities {
 							}
 							.height(28)
 							.padding({ left: 8, right: 8 })
+							.responseRegion({ x: -4, y: -8, width: '100%', height: 44 })
 							.backgroundColor(Color.Transparent)
 							.onClick(() => this.confirmClearMemory())
 						}
@@ -1179,6 +1181,7 @@ export struct MuseCapabilities {
 								}
 								.width(30)
 								.height(30)
+								.responseRegion({ x: -4, y: -7, width: 38, height: 44 })
 								.backgroundColor(this.chipBg())
 								.onClick(() => {
 									void this.handleToggleMemoryPin(entry);
@@ -1188,6 +1191,7 @@ export struct MuseCapabilities {
 								}
 								.width(30)
 								.height(30)
+								.responseRegion({ x: -4, y: -7, width: 38, height: 44 })
 								.backgroundColor(this.chipBg())
 								.onClick(() => {
 									void this.handleForgetMemory(entry.id);
@@ -1300,6 +1304,7 @@ export struct MuseCapabilities {
 									}
 									.height(26)
 									.padding({ left: 9, right: 9 })
+									.responseRegion({ x: -2, y: -9, width: '100%', height: 44 })
 									.backgroundColor(conn.readOnly ? '#D97706' : this.chipBg())
 									.onClick(() => {
 										void this.handleToggleConnectorReadOnly(conn, !conn.readOnly);
@@ -1357,6 +1362,7 @@ export struct MuseCapabilities {
 									}
 									.height(28)
 									.padding({ left: 10, right: 10 })
+									.responseRegion({ x: -2, y: -8, width: '100%', height: 44 })
 									.backgroundColor(this.chipBg())
 									.systemMaterial(this.chipButtonMaterial())
 									.onClick(() => {
@@ -1368,6 +1374,7 @@ export struct MuseCapabilities {
 										}
 										.width(28)
 										.height(28)
+										.responseRegion({ x: -4, y: -8, width: 36, height: 44 })
 										.backgroundColor(this.chipBg())
 										.onClick(() => {
 											void this.handleRemoveMcp(srv.name);

@@ -48,20 +48,8 @@
 
 /* Soft top/bottom fade only while rolling; resting digits stay razor-sharp. */
 .gui-sliding-digit[data-rolling="true"] {
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		transparent 0%,
-		#000 18%,
-		#000 82%,
-		transparent 100%
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		transparent 0%,
-		#000 18%,
-		#000 82%,
-		transparent 100%
-	);
+	-webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+	mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
 	-webkit-mask-repeat: no-repeat;
 	mask-repeat: no-repeat;
 }

@@ -11,5 +11,6 @@
 	},
 	"dependencies": {
 		"@musepi/collab-proto": "workspace:*"
-	}
+	},
+	"sideEffects": false
 }

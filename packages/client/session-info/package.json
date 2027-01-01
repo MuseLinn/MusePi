@@ -20,7 +20,9 @@
 		"icon": "◉",
 		"label": "MusePi Session Info",
 		"description": "The session info card's three sections — plugins, subagents, resources — each an independently switchable component.",
-		"extensions": ["./index.ts"],
+		"extensions": [
+			"./index.ts"
+		],
 		"components": [
 			{
 				"id": "plugins",
@@ -38,5 +40,6 @@
 				"description": "资源分区：进程 RSS/CPU、整机 CPU、内存读数。"
 			}
 		]
-	}
+	},
+	"sideEffects": false
 }

@@ -6469,6 +6469,39 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	color: var(--fg);
 }
 
+.ss-item-shell {
+	display: flex;
+	align-items: center;
+	width: 100%;
+	border-radius: var(--radius-lg);
+	background: var(--bg-raised);
+	transition: transform 260ms var(--spring-liquid);
+}
+
+.ss-item-shell:hover {
+	background: var(--bg-inset);
+}
+
+.ss-item-shell--active {
+	background: color-mix(in oklab, var(--accent-muted) 55%, var(--bg-raised));
+}
+
+.ss-item-shell > .ss-item {
+	flex: 1;
+	min-width: 0;
+	background: transparent;
+}
+
+.ss-item-shell > .ss-item:hover,
+.ss-item-shell > .ss-item--active {
+	background: transparent;
+}
+
+.ss-item-shell > .ss-tree-toggle {
+	flex: none;
+	margin-right: 10px;
+}
+
 .ss-item {
 	display: flex;
 	align-items: center;

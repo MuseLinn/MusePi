@@ -25,5 +25,6 @@
 		"morphicons": "^1.7.1",
 		"react": "catalog:",
 		"react-dom": "catalog:"
-	}
+	},
+	"sideEffects": false
 }

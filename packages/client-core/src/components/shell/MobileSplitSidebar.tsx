@@ -414,101 +414,93 @@ function SplitSwipeableRow({
 					/>
 				</div>
 			) : (
-				<button
-					type="button"
-					className={`ms-session-row${active ? " ms-session-row--active" : ""}${pinned ? " ms-session-row--pinned" : ""}${depth > 0 ? " ms-session-row--child" : ""}`}
-					data-split-session-id={session.id}
-					data-split-depth={depth > 0 ? String(depth) : undefined}
-					data-split-lane={rowLane}
-					data-pinned={pinned ? "true" : undefined}
-					aria-current={active ? "true" : undefined}
+				<div
+					className={`ms-session-row-shell${active ? " ms-session-row-shell--active" : ""}${pinned ? " ms-session-row-shell--pinned" : ""}${depth > 0 ? " ms-session-row-shell--child" : ""}`}
 					style={{
 						transform: `translateX(${offset}px)`,
 						transition: dragging
 							? "none"
 							: `transform ${settle}ms var(--spring-liquid, cubic-bezier(0.22, 1, 0.36, 1))`,
 					}}
-					onContextMenu={event => {
-						event.preventDefault();
-						clearLongPress();
-						longPressTriggered.current = true;
-						hapticSemantic("impact");
-						onOpenContextMenu();
-					}}
-					onClick={() => {
-						if (longPressTriggered.current) {
-							longPressTriggered.current = false;
-							return;
-						}
-						if (moved.current) return;
-						if (open) {
-							setOffset(0);
-							offsetRef.current = 0;
-							onSwiped(null);
-							return;
-						}
-						onSelect();
-					}}
-					onPointerDown={onPointerDown}
-					onPointerMove={onPointerMove}
-					onPointerUp={onPointerUp}
-					onPointerCancel={onPointerUp}
 				>
-					<span className="ms-session-avatar" aria-hidden="true">
-						{avatarNode}
-						{session.working === true ? (
-							<span className="ms-session-working-dot" />
-						) : read?.unread === true ? (
-							<span
-								className={`ms-session-unread-dot${read.failed ? " ms-session-unread-dot--failed" : ""}`}
-								data-split-unread-dot={read.failed ? "failed" : "unread"}
-							/>
-						) : null}
-					</span>
-					<span className="ms-session-copy">
-						<span className="ms-session-row-head">
-							<span className="ms-session-title">
-								{pinned && (
-									<Pin size={11} className="ms-session-pin-ico" aria-label={t("shell.sessionPinned")} />
-								)}
-								{displayTitle}
-							</span>
-							<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
-						</span>
-						<span className="ms-session-row-sub">
-							{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
-							<span className="ms-session-sub-text">{subtitle}</span>
-							{childCount > 0 && onToggleChildren && (
+					<button
+						type="button"
+						className={`ms-session-row${active ? " ms-session-row--active" : ""}${pinned ? " ms-session-row--pinned" : ""}${depth > 0 ? " ms-session-row--child" : ""}`}
+						data-split-session-id={session.id}
+						data-split-depth={depth > 0 ? String(depth) : undefined}
+						data-split-lane={rowLane}
+						data-pinned={pinned ? "true" : undefined}
+						aria-current={active ? "true" : undefined}
+						onContextMenu={event => {
+							event.preventDefault();
+							clearLongPress();
+							longPressTriggered.current = true;
+							hapticSemantic("impact");
+							onOpenContextMenu();
+						}}
+						onClick={() => {
+							if (longPressTriggered.current) {
+								longPressTriggered.current = false;
+								return;
+							}
+							if (moved.current) return;
+							if (open) {
+								setOffset(0);
+								offsetRef.current = 0;
+								onSwiped(null);
+								return;
+							}
+							onSelect();
+						}}
+						onPointerDown={onPointerDown}
+						onPointerMove={onPointerMove}
+						onPointerUp={onPointerUp}
+						onPointerCancel={onPointerUp}
+					>
+						<span className="ms-session-avatar" aria-hidden="true">
+							{avatarNode}
+							{session.working === true ? (
+								<span className="ms-session-working-dot" />
+							) : read?.unread === true ? (
 								<span
-									role="button"
-									tabIndex={0}
-									className="ms-tree-toggle"
-									data-split-tree-toggle={session.id}
-									aria-expanded={childrenExpanded}
-									aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
-									onClick={event => {
-										event.stopPropagation();
-										onToggleChildren();
-									}}
-									onKeyDown={event => {
-										if (event.key === "Enter" || event.key === " ") {
-											event.preventDefault();
-											event.stopPropagation();
-											onToggleChildren();
-										}
-									}}
-								>
-									{childrenExpanded ? (
-										<ChevronDown size={11} aria-hidden />
-									) : (
-										<ChevronRight size={11} aria-hidden />
-									)}
-									<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
-								</span>
-							)}
+									className={`ms-session-unread-dot${read.failed ? " ms-session-unread-dot--failed" : ""}`}
+									data-split-unread-dot={read.failed ? "failed" : "unread"}
+								/>
+							) : null}
 						</span>
-					</span>
-				</button>
+						<span className="ms-session-copy">
+							<span className="ms-session-row-head">
+								<span className="ms-session-title">
+									{pinned && (
+										<Pin size={11} className="ms-session-pin-ico" aria-label={t("shell.sessionPinned")} />
+									)}
+									{displayTitle}
+								</span>
+								<span className="ms-session-time">{formatWhen(session.updatedAt)}</span>
+							</span>
+							<span className="ms-session-row-sub">
+								{!isBotOrGroup && <Monitor size={12} className="ms-session-sub-icon" aria-hidden="true" />}
+								<span className="ms-session-sub-text">{subtitle}</span>
+							</span>
+						</span>
+					</button>
+					{childCount > 0 && onToggleChildren && (
+						<button
+							type="button"
+							className="ms-tree-toggle"
+							data-split-tree-toggle={session.id}
+							aria-expanded={childrenExpanded}
+							aria-label={t("tools.sessionChildCount", { count: String(childCount) })}
+							onClick={event => {
+								event.stopPropagation();
+								onToggleChildren();
+							}}
+						>
+							{childrenExpanded ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+							<span>{t("tools.sessionChildCount", { count: String(childCount) })}</span>
+						</button>
+					)}
+				</div>
 			)}
 		</div>
 	);

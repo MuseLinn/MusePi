@@ -19,6 +19,9 @@
 		"icon": "📦",
 		"label": "MusePi Migration Settings",
 		"description": "Import from another install and move existing data.",
-		"extensions": ["./index.ts"]
-	}
+		"extensions": [
+			"./index.ts"
+		]
+	},
+	"sideEffects": false
 }

@@ -15,5 +15,6 @@
 		"@musepi/client-ui-layout": "workspace:*",
 		"@musepi/client-ui-primitives": "workspace:*",
 		"react": "catalog:"
-	}
+	},
+	"sideEffects": false
 }

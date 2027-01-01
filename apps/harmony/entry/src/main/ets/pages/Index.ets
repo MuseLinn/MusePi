@@ -6646,6 +6646,7 @@ struct Index {
 					}
 					.height(26)
 					.padding({ left: 9, right: 8 })
+					.responseRegion({ x: 0, y: -9, width: '100%', height: 44 })
 					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
 					.stateStyles({ pressed: { .scale({ x: 0.96, y: 0.96 }).opacity(0.8) } })
 					.animation({ curve: motionSpatialDefault() })
@@ -6692,6 +6693,7 @@ struct Index {
 					.height(26)
 					.width(28)
 					.padding(0)
+					.responseRegion({ x: -3, y: -9, width: 34, height: 44 })
 					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
 					.accessibilityText($r('app.string.composer_mention_a11y'))
 					.onClick(() => {
@@ -6708,6 +6710,7 @@ struct Index {
 					.height(26)
 					.width(28)
 					.padding(0)
+					.responseRegion({ x: -3, y: -9, width: 34, height: 44 })
 					.backgroundColor(this.window.themeDark ? '#1AFFFFFF' : '#0B000000')
 					.accessibilityText($r('app.string.composer_slash_a11y'))
 					.onClick(() => {
@@ -6728,6 +6731,7 @@ struct Index {
 					}
 					.width(36)
 					.height(36)
+					.responseRegion({ x: -4, y: -4, width: 44, height: 44 })
 					.backgroundColor(Color.Transparent)
 					.accessibilityText($r('app.string.composer_attach_a11y'))
 					.stateStyles({ pressed: { .scale({ x: 0.9, y: 0.9 }).opacity(0.75) } })
@@ -6770,6 +6774,7 @@ struct Index {
 					}
 					.width(36)
 					.height(36)
+					.responseRegion({ x: -4, y: -4, width: 44, height: 44 })
 					.backgroundColor((this.nativeVoiceActive || this.cVoice === 'recording')
 						? this.errorColor()
 						: Color.Transparent)
@@ -6792,6 +6797,7 @@ struct Index {
 						}
 						.width(34)
 						.height(34)
+						.responseRegion({ x: -5, y: -5, width: 44, height: 44 })
 						.backgroundColor(this.window.themeDark ? '#2AF38BA0' : '#18C53A4A')
 						.accessibilityText($r('app.string.composer_stop_a11y'))
 						.stateStyles({ pressed: { .scale({ x: 0.88, y: 0.88 }) } })
@@ -6814,6 +6820,7 @@ struct Index {
 					}
 					.width(36)
 					.height(36)
+					.responseRegion({ x: -4, y: -4, width: 44, height: 44 })
 					.backgroundColor(this.activeAccentHex())
 					.enabled(this.cCanSend)
 					.opacity(this.cCanSend ? 1 : 0.36)

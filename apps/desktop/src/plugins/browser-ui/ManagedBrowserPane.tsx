@@ -91,12 +91,11 @@ import {
 import { stepSuggestionIndex, type SuggestionStepKey } from "@musepi/client-core/src/lib/suggestion-nav";
 import { annotationOverlayLabels, widgetHostTheme } from "@musepi/client-core/src/widgets/html";
 import { ContextMenu } from "@musepi/client-ui-conversation/src/client/ContextMenu";
-import { Icon, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
+import { DialogFrame, Icon, useFloatingMenu, useGuiModalOpen } from "@musepi/client-ui-primitives";
 import { Eye as EyeIconData, EyeOff as EyeOffIconData, RefreshCw as RefreshCwIconData, X as XIconData } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
 import { setBrowserControlFrame } from "./browser-control-action";
 import { BrowserControlOverlay } from "./browser-control-overlay";
 import {
@@ -1626,47 +1625,46 @@ export function ManagedBrowserPane({
 					</span>
 				) : null}
 			</div>
-			{/* Risky-navigation consent gate: portaled to document.body at --z-modal
-			 * so it always paints cleanly above ManagedBrowserHost's fixed <webview>. */}
-			{host.confirm &&
-				typeof document !== "undefined" &&
-				createPortal(
-					<div
-						role="dialog"
-						aria-modal="true"
-						aria-label={t("tools.riskyNavigation")}
-						className="gui-browser-confirm-backdrop"
-					>
-						<div className="max-w-[380px] rounded-lg border border-[var(--border)] bg-[var(--color-surface)] p-3 shadow-lg">
-							<div className="mb-1 text-[12px] font-medium text-[var(--color-text)]">
-								{t("tools.riskyNavigation")}
-							</div>
-							<div className="mb-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
-								{t("tools.riskyNavigationDescription")}
-							</div>
-							<div className="mb-3 break-all rounded-md bg-[var(--color-surface-sunken)] px-2 py-1 font-mono text-[11px] text-[var(--color-text)]">
-								{host.confirm.url}
-							</div>
-							<div className="flex justify-end gap-2">
-								<button
-									type="button"
-									className="gui-pane-action !w-auto px-2.5 py-1"
-									onClick={() => void answerConfirm(host.confirm?.requestId ?? "", false)}
-								>
-									{t("tools.deny")}
-								</button>
-								<button
-									type="button"
-									className="gui-pane-action !w-auto bg-[var(--color-accent)] px-2.5 py-1 text-[var(--color-on-accent)]"
-									onClick={() => void answerConfirm(host.confirm?.requestId ?? "", true)}
-								>
-									{t("tools.allow")}
-								</button>
-							</div>
+			{/* Risky-navigation consent gate: mounted unconditionally so DialogFrame
+			 * preserves its enter/exit motion, focus trap, and backdrop dismiss. */}
+			<DialogFrame
+				open={Boolean(host.confirm)}
+				onClose={() => {
+					if (host.confirm) void answerConfirm(host.confirm.requestId, false);
+				}}
+				label={t("tools.riskyNavigation")}
+				className="gui-browser-confirm-dialog"
+			>
+				{host.confirm ? (
+					<>
+						<div className="mb-1 text-[12px] font-medium text-[var(--color-text)]">
+							{t("tools.riskyNavigation")}
 						</div>
-					</div>,
-					document.body,
-				)}
+						<div className="mb-2 text-[11px] leading-relaxed text-[var(--color-text-muted)]">
+							{t("tools.riskyNavigationDescription")}
+						</div>
+						<div className="mb-3 break-all rounded-md bg-[var(--color-surface-sunken)] px-2 py-1 font-mono text-[11px] text-[var(--color-text)]">
+							{host.confirm.url}
+						</div>
+						<div className="flex justify-end gap-2">
+							<button
+								type="button"
+								className="gui-pane-action !w-auto px-2.5 py-1"
+								onClick={() => void answerConfirm(host.confirm?.requestId ?? "", false)}
+							>
+								{t("tools.deny")}
+							</button>
+							<button
+								type="button"
+								className="gui-pane-action !w-auto bg-[var(--color-accent)] px-2.5 py-1 text-[var(--color-on-accent)]"
+								onClick={() => void answerConfirm(host.confirm?.requestId ?? "", true)}
+							>
+								{t("tools.allow")}
+							</button>
+						</div>
+					</>
+				) : null}
+			</DialogFrame>
 			{/* In-app upload confirmation: the site's file picker and the agent's
 			 * tab.uploadFile both land here, never in a native dialog. */}
 			<BrowserUploadDialog

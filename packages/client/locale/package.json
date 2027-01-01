@@ -19,5 +19,6 @@
 	"dependencies": {
 		"@musepi/client-motion": "workspace:*",
 		"react": "catalog:"
-	}
+	},
+	"sideEffects": false
 }

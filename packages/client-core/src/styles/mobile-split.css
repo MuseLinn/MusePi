@@ -543,6 +543,38 @@
 	letter-spacing: 0.01em;
 }
 
+.ms-session-row-shell {
+	position: relative;
+	z-index: 1;
+	width: 100%;
+	display: flex;
+	align-items: center;
+	border: 1px solid transparent;
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--bg-inset) 84%, var(--bg) 16%);
+	transition:
+		background 140ms var(--spring-snappy, ease),
+		border-color 140ms var(--spring-snappy, ease),
+		transform 120ms var(--spring-snappy, ease);
+}
+
+:root[data-theme="light"] .ms-session-row-shell,
+:root[data-color-scheme="light"] .ms-session-row-shell {
+	background: color-mix(in oklab, var(--bg-raised) 92%, var(--bg) 8%);
+}
+
+.ms-session-row-shell > .ms-session-row {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	background: transparent;
+}
+
+.ms-session-row-shell > .ms-tree-toggle {
+	flex: none;
+	margin-right: 10px;
+}
+
 .ms-session-row {
 	position: relative;
 	z-index: 1;
@@ -2163,6 +2195,7 @@
 
 .ss-tree-toggle,
 .ms-tree-toggle {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
@@ -2171,9 +2204,17 @@
 	border: 1px solid var(--border);
 	background: color-mix(in oklab, var(--fg) 6%, transparent);
 	color: var(--fg-muted);
+	font: inherit;
 	font-size: 11px;
 	font-weight: 500;
 	cursor: pointer;
+}
+
+.ss-tree-toggle::after,
+.ms-tree-toggle::after {
+	content: "";
+	position: absolute;
+	inset: -10px -4px;
 }
 
 .ss-lane-name-input,
