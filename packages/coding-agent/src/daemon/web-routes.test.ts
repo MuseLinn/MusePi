@@ -9,7 +9,13 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { rejectionForOrigin, RouteTable } from "./web-routes";
+import {
+	isMalformedOriginHeader,
+	rejectionForOrigin,
+	requestEffectiveOrigin,
+	RouteTable,
+	validateAuthorityHost,
+} from "./web-routes";
 
 /** A handler that echoes its own name, so the winner is visible. */
 function named(name: string) {
@@ -129,5 +135,32 @@ describe("trust fence", () => {
 		const table = new RouteTable("http://127.0.0.1:1234");
 		const req = request(table, "/assets/app.js", { origin: "https://evil.example" });
 		expect(await table.dispatch(req)).toBeUndefined();
+	});
+
+	test("validates Host authorities and ignores untrusted x-forwarded-proto", () => {
+		expect(validateAuthorityHost("127.0.0.1:8300")).toBe("127.0.0.1:8300");
+		expect(validateAuthorityHost("[::1]:8300")).toBe("[::1]:8300");
+		expect(validateAuthorityHost("user@evil.example")).toBeNull();
+		expect(validateAuthorityHost("evil.example/path")).toBeNull();
+		expect(validateAuthorityHost("evil.example\\path")).toBeNull();
+		expect(validateAuthorityHost("   ")).toBeNull();
+
+		const spoofedProto = new Request("http://127.0.0.1:1234/api/x", {
+			headers: { "x-forwarded-proto": "https", host: "127.0.0.1:1234" },
+		});
+		expect(requestEffectiveOrigin(spoofedProto)).toBe("http://127.0.0.1:1234");
+		expect(requestEffectiveOrigin(spoofedProto, { trustProxy: true })).toBe("https://127.0.0.1:1234");
+
+		const badHost = new Request("http://127.0.0.1:1234/api/x", {
+			headers: { host: "user@evil.example" },
+		});
+		expect(requestEffectiveOrigin(badHost, { trustProxy: true })).toBeNull();
+
+		expect(isMalformedOriginHeader(new Request("http://127.0.0.1:1234/", { headers: { origin: "not a url" } }))).toBe(
+			true,
+		);
+		expect(
+			isMalformedOriginHeader(new Request("http://127.0.0.1:1234/", { headers: { origin: "https://ok.example" } })),
+		).toBe(false);
 	});
 });

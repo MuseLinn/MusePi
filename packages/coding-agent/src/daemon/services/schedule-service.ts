@@ -215,6 +215,7 @@ export class ScheduleService implements DaemonService {
 	#cronWatchChecking = new Set<string>();
 	#cronMailChecking = new Set<string>();
 	#pendingRuns = new Map<string, CronRunOrigin[]>();
+	#consecutiveFailures = new Map<string, number>();
 	#channelSeen: InboundSeenStore | null = null;
 
 	constructor(deps: ScheduleServiceDeps) {
@@ -684,7 +685,14 @@ export class ScheduleService implements DaemonService {
 	/** Execute one scheduled task in a fresh session bound to its cwd.
 	 *  `origin` stamps the firing trigger onto the run record. */
 	async #cronRun(task: CronTask, origin?: CronRunOrigin): Promise<void> {
-		if (this.#cronStarting.has(task.id)) return;
+		if (
+			this.#cronStarting.has(task.id) ||
+			!task.enabled ||
+			isCronTaskEnded(task, Date.now()) ||
+			task.state.lastStatus === "running"
+		) {
+			return;
+		}
 		this.#cronStarting.add(task.id);
 		const startedAt = Date.now();
 		const run: CronRun = {
@@ -730,6 +738,14 @@ export class ScheduleService implements DaemonService {
 			task.state.lastStatus = status;
 			task.state.lastError = error;
 			task.state.lastResult = summary;
+			if (status === "success") {
+				this.#consecutiveFailures.delete(task.id);
+			} else if (status === "error" && task.enabled && !isCronTaskEnded(task, Date.now())) {
+				const failures = (this.#consecutiveFailures.get(task.id) ?? 0) + 1;
+				this.#consecutiveFailures.set(task.id, failures);
+				const backoffMs = Math.min(300_000, 30_000 * 2 ** (failures - 1));
+				task.state.nextRunAt = Math.max(task.state.nextRunAt ?? 0, Date.now() + backoffMs);
+			}
 			saveCronRuns(this.#cronRuns);
 			saveCronTasks(this.#cronTasks);
 			this.#cronStarting.delete(task.id);
@@ -930,6 +946,11 @@ export class ScheduleService implements DaemonService {
 	#setTaskEnabled(task: CronTask, enabled: boolean): CronTask {
 		task.enabled = enabled;
 		task.state.nextRunAt = enabled ? (computeNextRun(task, Date.now()) ?? undefined) : undefined;
+		if (!enabled) {
+			this.#pendingRuns.delete(task.id);
+			this.#consecutiveFailures.delete(task.id);
+			this.#persistPendingRuns();
+		}
 		saveCronTasks(this.#cronTasks);
 		this.#deps.onCronsChanged();
 		return task;
@@ -980,6 +1001,8 @@ export class ScheduleService implements DaemonService {
 		const { id, cleanup } = (params ?? {}) as { id?: string; cleanup?: "none" | "archive" | "delete" };
 		if (!id) throw new Error("cron.delete: id required");
 		this.#pendingRuns.delete(id);
+		this.#consecutiveFailures.delete(id);
+		this.#persistPendingRuns();
 		const task = this.#cronTasks.find(t => t.id === id);
 		// A bot-owned routine delivers into that bot's ONE conversation — its
 		// sessions are the bot's chat, not the routine's own run sessions. Never
@@ -1035,10 +1058,13 @@ export class ScheduleService implements DaemonService {
 			if (owned && task.enabled) {
 				task.enabled = false;
 				task.state.nextRunAt = undefined;
+				this.#pendingRuns.delete(task.id);
+				this.#consecutiveFailures.delete(task.id);
 				disabled += 1;
 			}
 		}
 		if (disabled > 0) {
+			this.#persistPendingRuns();
 			saveCronTasks(this.#cronTasks);
 			this.#deps.onCronsChanged();
 		}
@@ -1067,9 +1093,12 @@ export class ScheduleService implements DaemonService {
 			if (!hit) continue;
 			task.enabled = false;
 			task.state.nextRunAt = undefined;
+			this.#pendingRuns.delete(task.id);
+			this.#consecutiveFailures.delete(task.id);
 			disabled += 1;
 		}
 		if (disabled > 0) {
+			this.#persistPendingRuns();
 			saveCronTasks(this.#cronTasks);
 			this.#deps.onCronsChanged();
 		}

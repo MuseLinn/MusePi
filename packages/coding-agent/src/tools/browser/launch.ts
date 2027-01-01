@@ -354,6 +354,32 @@ export interface LaunchHeadlessResult {
  * broker-owned shared browser: sandbox/stealth flags, window size, and
  * PUPPETEER_PROXY* env-derived proxy flags.
  */
+/** Keep only the previous page alive in BFCache per tab (rakazo #11873) to avoid
+ *  retaining multiple idle renderer processes (~200 MB+ saved per tab). */
+export const BFCACHE_LIMIT_FEATURE = "BackForwardCacheSize:cache_size/1/foreground_cache_size/1";
+
+function mergeEnableFeaturesArg(launchArgs: string[], arg: string): void {
+	if (!arg.startsWith("--enable-features=")) {
+		if (!launchArgs.includes(arg)) launchArgs.push(arg);
+		return;
+	}
+	const incoming = arg
+		.slice("--enable-features=".length)
+		.split(",")
+		.map(entry => entry.trim())
+		.filter(Boolean);
+	const existingIndex = launchArgs.findIndex(entry => entry.startsWith("--enable-features="));
+	if (existingIndex === -1) {
+		if (incoming.length > 0) launchArgs.push(`--enable-features=${[...new Set(incoming)].join(",")}`);
+		return;
+	}
+	const existing = launchArgs[existingIndex]!.slice("--enable-features=".length)
+		.split(",")
+		.map(entry => entry.trim())
+		.filter(Boolean);
+	launchArgs[existingIndex] = `--enable-features=${[...new Set([...existing, ...incoming])].join(",")}`;
+}
+
 export function buildHeadlessLaunchArgs(viewport: { width: number; height: number }): string[] {
 	const launchArgs = [
 		"--no-sandbox",
@@ -363,6 +389,7 @@ export function buildHeadlessLaunchArgs(viewport: { width: number; height: numbe
 		// automation browser never needs them and a prompt would hang a page
 		// (Proma 吸收: setPermissionRequestHandler deny-all equivalent).
 		"--deny-permission-prompts",
+		`--enable-features=${BFCACHE_LIMIT_FEATURE}`,
 		`--window-size=${viewport.width},${viewport.height}`,
 	];
 	const proxy = process.env.PUPPETEER_PROXY;
@@ -392,7 +419,7 @@ export async function launchHeadlessBrowser(opts: LaunchHeadlessOptions): Promis
 	const puppeteer = await loadPuppeteer();
 	const launchArgs = buildHeadlessLaunchArgs(initialViewport);
 	for (const arg of opts.args ?? []) {
-		if (!launchArgs.includes(arg)) launchArgs.push(arg);
+		mergeEnableFeaturesArg(launchArgs, arg);
 	}
 	// Own the Chromium profile directory instead of letting puppeteer-core create
 	// (and delete) a temporary one. Passing `--user-data-dir` makes puppeteer

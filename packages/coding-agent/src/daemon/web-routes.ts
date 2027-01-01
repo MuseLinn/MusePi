@@ -82,20 +82,56 @@ export function rejectionForOrigin(req: Request, origin: string): string | null 
 }
 
 /**
- * Derive the origin the client sees, honoring a single `x-forwarded-proto`
- * hop (`http`/`https` only) and the `Host` header. Used by gateway mode when
- * the daemon sits behind Tailscale Serve, Cloudflare Tunnel, or a reverse proxy.
+ * Validate a Host header authority (`host` or `host:port`, incl. IPv6 `[::1]:8300`).
+ * Rejects empty strings, whitespace, control characters, path/query/fragment delimiters,
+ * and userinfo `@` so spoofed authorities never become the trusted request origin.
  */
-export function requestEffectiveOrigin(req: Request): string | null {
+export function validateAuthorityHost(rawHost: string | null | undefined): string | null {
+	if (typeof rawHost !== "string") return null;
+	const trimmed = rawHost.trim();
+	if (trimmed.length === 0 || /[\s/\\@\u0000-\u001f\u007f]/u.test(trimmed)) return null;
+	try {
+		const parsed = new URL(`http://${trimmed}`);
+		if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "" || !parsed.host) {
+			return null;
+		}
+		return trimmed;
+	} catch {
+		return null;
+	}
+}
+
+/** True when a non-empty Origin header is syntactically unparseable. */
+export function isMalformedOriginHeader(req: Request): boolean {
+	const raw = req.headers.get("origin");
+	if (raw === null || raw === "") return false;
+	try {
+		new URL(raw);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * Derive the origin the client sees. Honors a single `x-forwarded-proto` hop
+ * (`http`/`https` only) ONLY when `options.trustProxy === true`, and rejects
+ * malformed `Host` headers instead of silently falling back to `req.url`.
+ */
+export function requestEffectiveOrigin(req: Request, options?: { trustProxy?: boolean }): string | null {
 	let parsedUrl: URL;
 	try {
 		parsedUrl = new URL(req.url);
 	} catch {
 		return null;
 	}
-	const rawProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+	const rawProto =
+		options?.trustProxy === true
+			? req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
+			: undefined;
 	const proto = rawProto === "https" || rawProto === "http" ? `${rawProto}:` : parsedUrl.protocol;
-	const host = req.headers.get("host")?.trim() || parsedUrl.host;
+	const rawHostHeader = req.headers.get("host");
+	const host = rawHostHeader !== null ? validateAuthorityHost(rawHostHeader) : validateAuthorityHost(parsedUrl.host);
 	if (!host) return null;
 	try {
 		return new URL(`${proto}//${host}`).origin;
@@ -184,7 +220,9 @@ export class RouteTable implements WebRouteRegistry {
 	}
 
 	async #guard(req: Request, pathname: string, handler: WebRouteHandler): Promise<Response> {
-		const expectedOrigin = this.#allowRequestOrigin ? (requestEffectiveOrigin(req) ?? this.origin) : this.origin;
+		const expectedOrigin = this.#allowRequestOrigin
+			? (requestEffectiveOrigin(req, { trustProxy: true }) ?? this.origin)
+			: this.origin;
 		const rejection = rejectionForOrigin(req, expectedOrigin);
 		if (rejection !== null) {
 			return new Response(JSON.stringify({ error: rejection }), {

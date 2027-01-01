@@ -11193,8 +11193,25 @@ export async function startDaemon(
 	// shell that sends the RPC and then escalates to a signal cannot double-free
 	// handles mid-teardown.
 	let closing: Promise<void> | null = null;
+	let crashing = false;
+	const onUncaughtException = (error: unknown): void => {
+		if (crashing) return;
+		crashing = true;
+		logger.error("Uncaught exception in daemon", {
+			error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+		});
+		process.exitCode = 1;
+		const forceExit = setTimeout(() => process.exit(1), 5_000);
+		forceExit.unref?.();
+		void close().finally(() => {
+			clearTimeout(forceExit);
+			(options.onShutdownComplete ?? (() => process.exit(1)))();
+		});
+	};
+	process.on("uncaughtException", onUncaughtException);
 	const close = (): Promise<void> => {
 		closing ??= (async () => {
+			process.off("uncaughtException", onUncaughtException);
 			try {
 				await fs.promises.unlink(portFile);
 			} catch {

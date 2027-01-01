@@ -196,6 +196,19 @@ if (process.env.MUSEPI_SOFTWARE_GL === "1") {
 	app.commandLine.appendSwitch("enable-gpu");
 	app.commandLine.appendSwitch("ignore-gpu-blocklist");
 }
+// Cap Chromium BackForwardCache to 1 page per tab (rakazo #11873) so tab navigation
+// keeps single-step back instant without retaining ~200 MB+ of idle renderer pages.
+{
+	const existingFeatures = (app.commandLine.getSwitchValue("enable-features") || "")
+		.split(",")
+		.map(entry => entry.trim())
+		.filter(Boolean);
+	const bfcacheFeature = "BackForwardCacheSize:cache_size/1/foreground_cache_size/1";
+	if (!existingFeatures.includes(bfcacheFeature)) {
+		existingFeatures.push(bfcacheFeature);
+		app.commandLine.appendSwitch("enable-features", existingFeatures.join(","));
+	}
+}
 
 const DEV = !app.isPackaged;
 

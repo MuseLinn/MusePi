@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+	BFCACHE_LIMIT_FEATURE,
+	buildHeadlessLaunchArgs,
 	chromiumExecutableProbeForTest,
 	stealthIgnoreDefaultArgsForTest,
 	systemChromiumCandidatesForTest,
@@ -40,6 +42,11 @@ describe("browser launch stealth defaults", () => {
 
 			expect(ignoreDefaultArgs).toContain(AUTOMATION_FLAG);
 		}
+	});
+
+	it("caps Chromium BFCache to 1 page per tab in default headless launch args", () => {
+		const args = buildHeadlessLaunchArgs({ width: 1280, height: 800 });
+		expect(args).toContain(`--enable-features=${BFCACHE_LIMIT_FEATURE}`);
 	});
 });
 

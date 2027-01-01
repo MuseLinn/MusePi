@@ -18,7 +18,14 @@ import type { AccessScope, RemoteAccessGrantStore } from "./access-grants";
 import { isPrivateAddress, lanRequested } from "./listen-scope";
 import { isAllowedLoopbackHostHeader, isAllowedLoopbackOrigin, isLoopbackHostname } from "./loopback-guard";
 import type { DaemonConnection } from "./server";
-import { rejectionForOrigin, requestEffectiveOrigin, RouteTable, type WebRouteRegistry } from "./web-routes";
+import {
+	isMalformedOriginHeader,
+	rejectionForOrigin,
+	requestEffectiveOrigin,
+	RouteTable,
+	validateAuthorityHost,
+	type WebRouteRegistry,
+} from "./web-routes";
 
 export interface DaemonWebWsBridge {
 	onMessage(conn: DaemonConnection, text: string): void;
@@ -115,14 +122,16 @@ function extractBearerToken(req: Request): string | null {
 	return match?.[1]?.trim() || null;
 }
 
-function isSameOriginRequest(req: Request): boolean {
-	const expected = requestEffectiveOrigin(req);
+function isSameOriginRequest(req: Request, trustProxy: boolean): boolean {
+	const expected = requestEffectiveOrigin(req, { trustProxy });
 	if (!expected) return false;
 	return rejectionForOrigin(req, expected) === null;
 }
 
-function isSecureRequest(req: Request, url: URL): boolean {
-	const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+function isSecureRequest(req: Request, url: URL, trustProxy: boolean): boolean {
+	const forwardedProto = trustProxy
+		? req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
+		: undefined;
 	return forwardedProto === "https" || url.protocol === "https:";
 }
 
@@ -474,6 +483,9 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 			return new Response("forbidden", { status: 403 });
 		}
 		const hostHeader = req.headers.get("host") ?? undefined;
+		if (hostHeader !== undefined && validateAuthorityHost(hostHeader) === null) {
+			return new Response("bad request", { status: 400 });
+		}
 		if (!allowForwardedHost) {
 			if (!wideBind && !isAllowedLoopbackHostHeader(hostHeader)) {
 				logger.warn(`web handle refused Host ${hostHeader ?? "missing"}: not loopback`);
@@ -491,9 +503,14 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 		}
 		const url = new URL(req.url);
 		if (wsBridge && url.pathname === WS_PATH && req.method === "GET") {
+			if (isMalformedOriginHeader(req)) {
+				return new Response("bad request", { status: 400 });
+			}
 			const originHeader = req.headers.get("origin") ?? undefined;
 			const originAllowed =
-				requireAuth || wideBind ? isSameOriginRequest(req) : isAllowedLoopbackOrigin(originHeader);
+				requireAuth || wideBind
+					? isSameOriginRequest(req, allowForwardedHost)
+					: isAllowedLoopbackOrigin(originHeader);
 			if (!originAllowed) {
 				logger.warn(`web ws refused cross-origin ${originHeader ?? "unknown"}`);
 				return new Response("forbidden", { status: 403 });
@@ -524,7 +541,10 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 			});
 		}
 		if (requireAuth && url.pathname === AUTH_LOGIN_PATH && req.method === "POST") {
-			if (!isSameOriginRequest(req)) {
+			if (isMalformedOriginHeader(req)) {
+				return jsonResponse({ error: "invalid origin" }, 400);
+			}
+			if (!isSameOriginRequest(req, allowForwardedHost)) {
 				return jsonResponse({ error: "cross-origin login rejected" }, 403);
 			}
 			const clientKey = peer ?? "unknown";
@@ -550,15 +570,18 @@ export async function startDaemonWeb(options: DaemonWebOptions): Promise<DaemonW
 				"SameSite=Lax",
 				"Path=/",
 			];
-			if (isSecureRequest(req, url)) cookieParts.push("Secure");
+			if (isSecureRequest(req, url, allowForwardedHost)) cookieParts.push("Secure");
 			return jsonResponse({ ok: true, scope: auth.scope }, 200, { "set-cookie": cookieParts.join("; ") });
 		}
 		if (requireAuth && url.pathname === AUTH_LOGOUT_PATH && req.method === "POST") {
-			if (!isSameOriginRequest(req)) {
+			if (isMalformedOriginHeader(req)) {
+				return jsonResponse({ error: "invalid origin" }, 400);
+			}
+			if (!isSameOriginRequest(req, allowForwardedHost)) {
 				return jsonResponse({ error: "cross-origin logout rejected" }, 403);
 			}
 			const cookieParts = [`${SESSION_COOKIE}=`, "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=0"];
-			if (isSecureRequest(req, url)) cookieParts.push("Secure");
+			if (isSecureRequest(req, url, allowForwardedHost)) cookieParts.push("Secure");
 			return jsonResponse({ ok: true }, 200, { "set-cookie": cookieParts.join("; ") });
 		}
 		if (url.pathname === DAEMON_CONFIG_PATH) {

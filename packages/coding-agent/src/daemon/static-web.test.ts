@@ -105,4 +105,27 @@ describe("startDaemonWeb (compat renderer server)", () => {
 			await handle.close();
 		}
 	});
+
+	it("returns 400 for malformed Origin headers on auth endpoints", async () => {
+		const handle = await startDaemonWeb({
+			port: 0,
+			distDir: DIST_DIR,
+			surface: "desktop",
+			requireAuth: true,
+			token: "secret-token",
+		});
+		try {
+			const res = await fetch(`${handle.url}__auth/login`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					origin: "not a url",
+				},
+				body: JSON.stringify({ token: "secret-token" }),
+			});
+			expect(res.status).toBe(400);
+		} finally {
+			await handle.close();
+		}
+	});
 });

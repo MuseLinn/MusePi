@@ -142,4 +142,46 @@ describe("收编第二刀 — schedule 生命周期归 cordis effect 账本", ()
 			clearSpy.mockRestore();
 		}
 	});
+
+	test("refuses admission on disabled tasks and applies exponential backoff on failures", async () => {
+		const { ScheduleService } = await import("../../src/daemon/services/schedule-service");
+		const failingTask: CronTask = {
+			id: "backoff-task",
+			name: "flaky job",
+			enabled: true,
+			triggers: [{ kind: "schedule", schedule: { kind: "daily", time: "03:00" } }],
+			prompt: "fail",
+			cwd: process.cwd(),
+			state: { createdAt: 1_700_000_000_000, nextRunAt: Date.now() + 3_600_000 },
+		};
+		let createCalls = 0;
+		const service = new ScheduleService({
+			get: () => undefined,
+			createSession: async () => {
+				createCalls += 1;
+				throw new Error("boom");
+			},
+			deleteSession: async () => {},
+			onCronsChanged: () => {},
+		});
+		saveCronTasks([failingTask]);
+		service.start();
+		try {
+			service.toggle({ id: failingTask.id, enabled: false });
+			service.runNow({ id: failingTask.id });
+			await Bun.sleep(20);
+			expect(createCalls).toBe(0);
+
+			service.toggle({ id: failingTask.id, enabled: true });
+			const before = Date.now();
+			service.runNow({ id: failingTask.id });
+			await Bun.sleep(30);
+			expect(createCalls).toBe(1);
+			const updated = service.list().tasks.find(t => t.id === failingTask.id);
+			expect(updated?.state.lastStatus).toBe("error");
+			expect((updated?.state.nextRunAt ?? 0) >= before + 29_000).toBe(true);
+		} finally {
+			service.stop();
+		}
+	});
 });
