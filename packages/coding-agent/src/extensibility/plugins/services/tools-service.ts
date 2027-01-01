@@ -91,13 +91,48 @@ function normalizeRenderedBlocks(blocks: readonly CanonicalContentBlock[]): Arra
 	return out;
 }
 
+/**
+ * Normalize portable canonical tool parameter schemas to standard JSON Schema.
+ *
+ * Accepts either a full JSON Schema object (`{ type: "object", properties: { ... } }`)
+ * or a property-map shorthand (`{ query: { type: "string", required: true } }` / `{}`).
+ */
+export function normalizeCanonicalParameters(raw: Record<string, unknown>): Record<string, unknown> {
+	if (raw.type === "object" && typeof raw.properties === "object" && raw.properties !== null) {
+		return raw;
+	}
+	const keys = Object.keys(raw);
+	if (keys.length === 0) {
+		return { type: "object", properties: {} };
+	}
+	const properties: Record<string, unknown> = {};
+	const required: string[] = [];
+	for (const [key, value] of Object.entries(raw)) {
+		if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+			const spec = { ...(value as Record<string, unknown>) };
+			if (spec.required === true) {
+				required.push(key);
+			}
+			delete spec.required;
+			properties[key] = spec;
+		} else {
+			properties[key] = value;
+		}
+	}
+	return {
+		type: "object",
+		properties,
+		...(required.length > 0 ? { required } : {}),
+	};
+}
+
 /** Adapt a portable canonical tool definition into a MusePi `ToolDefinition`. */
 export function adaptCanonicalToolDefinition(tool: CanonicalToolDefinition): ToolDefinition<TSchema, unknown> {
 	return {
 		name: tool.name,
 		label: tool.label ?? tool.name,
 		description: tool.description,
-		parameters: tool.parameters as unknown as TSchema,
+		parameters: normalizeCanonicalParameters(tool.parameters) as unknown as TSchema,
 		async execute(toolCallId, params, signal, _onUpdate, ctx) {
 			const runCtx: CanonicalToolRunContext = {
 				callId: toolCallId,

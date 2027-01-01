@@ -141,8 +141,30 @@ export function declaredInject(entry: CordisPluginEntry | PluginEntryFactory | n
 		(entry as { inject?: unknown }).inject ??
 		(entry as { static?: unknown } & { constructor?: { inject?: unknown } }).constructor?.inject ??
 		(entry as unknown as { constructor: { inject?: unknown } }).constructor?.inject;
-	if (!Array.isArray(raw)) return [];
-	return raw.filter((name): name is string => typeof name === "string");
+	if (Array.isArray(raw)) {
+		return raw.filter((name): name is string => typeof name === "string" && name.length > 0);
+	}
+	if (typeof raw === "object" && raw !== null) {
+		const record = raw as Record<string, unknown>;
+		// Cordis 4.x structured inject: `{ required?: string[], optional?: string[] }`
+		if ("required" in record || "optional" in record) {
+			const req = record.required;
+			if (!Array.isArray(req)) return [];
+			return req.filter((name): name is string => typeof name === "string" && name.length > 0);
+		}
+		// Cordis 4.x map inject: `{ serviceName: true | { required?: boolean } }`
+		const out: string[] = [];
+		for (const [key, spec] of Object.entries(record)) {
+			if (!key) continue;
+			if (spec === true) {
+				out.push(key);
+			} else if (typeof spec === "object" && spec !== null && (spec as { required?: unknown }).required !== false) {
+				out.push(key);
+			}
+		}
+		return out;
+	}
+	return [];
 }
 
 /** A plugin's declared provided services, in either entry shape. */
