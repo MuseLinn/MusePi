@@ -3,6 +3,29 @@
 Generated from `packages/coding-agent/CHANGELOG.musepi.md` (latest 10 releases) by `bun run gen:recent-changelog`.
 Full history: https://muselinn.github.io/MusePi/changelog.html
 
+## [0.9.3-beta.1] - 2027-01-01
+
+### 新功能
+
+- **群聊支持发送图片附件**：在桌面端、移动端和网页端向群聊房间发送消息时，现在可直接附带图片或仅发送图片，并在共享时间线与成员轮次中完整透传。
+  - EN: Image attachments in group chats: Sending messages to group rooms across Desktop, Mobile, and Web now forwards attached images, including image-only posts, to both the shared timeline and routed member turns.
+
+### 改进
+
+- **本地智能体历史持久化、运行模式与持续授权**：本地 ACP 智能体会话现在会持久化远程工具调用与计划记录、支持「始终允许」会话级授权并在工作台提供运行模式切换。
+  - EN: Persistent ACP tool history, modes, and always-allow: Local ACP sessions now persist remote tool-call and plan entries, support session-scoped Always allow permission decisions, and expose runtime mode switching in the workbench capsule.
+- **更新日志按端筛选并统一标题**：弹窗标题统一为「更新日志」，并按桌面端、移动端、鸿蒙与终端过滤条目，避免在当前端显示无关平台更新。
+  - EN: Surface-filtered release notes: Renamed the dialog title to Release notes and filtered entries by Desktop, Mobile, HarmonyOS, and TUI so each client shows only relevant platform updates.
+- **对话流式渲染性能与跨端触控热区优化**：优化了消息列表与侧栏渲染开销、缓存了会话快照与设置搜索索引，并补齐桌面、移动端与鸿蒙端的小按钮点击热区与对话框交互。
+  - EN: Streaming performance and cross-platform hit-area polish: Reduced transcript, sidebar, and settings-search overhead, memoized session snapshot slices, and aligned touch target sizes and modal interactions across Desktop, Mobile, and HarmonyOS.
+
+### 修复
+
+- **守护进程安全校验与定时任务稳定性修复**：收紧了本地服务的 `Host`/`Origin` 校验，修正了禁用或删除定时任务后的准入保护与失败退避，并增强了异常退出清理与浏览器内存回收。
+  - EN: Daemon request validation and schedule resilience: Tightened local `Host`/`Origin` header checks, enforced admission guards and failure backoff for disabled or deleted schedules, added graceful crash teardown, and capped Chromium BFCache retention.
+- **工作台文件边界、记忆检索与本地智能体协议修复**：强化了文件编辑与写入的工作区边界校验，修复了本地记忆检索、群聊与 Bot 生命周期边界以及 ACP 进程清理与有序事件传输。
+  - EN: Workspace boundaries, memory recall, and ACP protocol fixes: Enforced workspace path checks on file edits and writes, stabilized local memory recall and bot/group lifecycle guards, and hardened ACP process cleanup and ordered event delivery.
+
 ## [0.9.2] - 2026-12-31
 
 ### 新功能
@@ -336,12 +359,3 @@ Full history: https://muselinn.github.io/MusePi/changelog.html
   - EN: Compact slot error isolation, actionable load-failed toasts, and strict `aux_pane` filtering: compact `conversation.input.*` slots now degrade to a minimal warning chip instead of a multiline error card that breaks toolbar layout; load-failed notifications now include plugin name, slot, and deduplicated error summaries; the right panel `+` menu now only lists MCP App tools explicitly declaring `aux_pane` in `entrypoints`, grouped by `serverName`.
 - **发布说明、更新弹窗与新功能面板渲染优化**：`localizeUpdateNotes` 与 `localizeChangelogMarkdown` 统一处理 CRLF 换行、HTML 注释、多余空行与历史英文小节标题（双向中英文投影），并支持多行 `- EN:` 条目提升；更新提示、更新弹窗与「新功能」面板去除重复的 `## [version]` 标题，展开当前版本详情时不再重复渲染旧版本历史。
   - EN: Release notes, update dialog, and What's New polish: unified CRLF normalization, HTML comment stripping, blank-line collapsing, bidirectional English/Chinese category headings, and multi-line `- EN:` promotion across `localizeUpdateNotes` and `localizeChangelogMarkdown`; stripped duplicate `## [version]` headers from update toasts, dialogs, and What's New panels, and stopped duplicating older versions inside the current version's expanded log.
-
-## [0.8.5] - 2026-12-24
-
-### 修复
-
-- **图像与视频生成设置页卡片与控件修复**：修复 `<Card>` 样式加载顺序导致卡片内边距归零、顶部横幅追光边框与装饰光斑伪元素冲突错位、工具栏添加/收起按钮图标缺失、筛选分段控件文字被截断等问题；同时为 API Key 输入框补充显隐切换、将未配置供应商从默认回退顺序列表中折叠，并收紧 `Button` 图标属性类型以在编译期拦截无效图标名。
-  - EN: Fix media provider settings cards and controls: fix `<Card>` padding cascade collisions, separate hero banner decorative orbs from `.gui-edge-glow` pointer-light border pseudo-elements, fix missing add/collapse button icons and `Segmented` filter label truncation, add API key visibility toggles, collapse unconfigured providers in the fallback order by default, and tighten `Button` icon prop types to reject invalid icon names at compile time.
-- **实例管理弹窗布局修复与连接体验升级**：修复 WSL 探测状态文本挤压卡片导致单字竖排的布局崩溃，新增「直连地址」传输卡片并改为 2×2 卡片网格，修复 SSH 主机能力探测在解析后无限重触发的问题，缩短本地 WSL 与 Docker 探测超时并支持默认发行版/容器自动选中；非直连方式将高级连接字段收进可折叠区，避免提交按钮被挤出弹窗，并弱化本机实例下页脚的断开按钮视觉警告。
-  - EN: Fix instance manager layout and upgrade connection UX: fix WSL status text crushing transport cards into vertical single-character wrapping, add a Direct URL transport card in a balanced 2×2 grid, fix an infinite SSH capability-probe loop, shorten local WSL and Docker probe timeouts with automatic default distro/container selection, move secondary fields behind a progressive disclosure for forwarded transports so submit actions stay in view, and keep the local disconnect footer button visually quiet.

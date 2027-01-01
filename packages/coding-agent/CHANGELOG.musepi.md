@@ -4,6 +4,29 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.9.3-beta.1] - 2027-01-01
+
+### 新功能
+
+- **群聊支持发送图片附件**：在桌面端、移动端和网页端向群聊房间发送消息时，现在可直接附带图片或仅发送图片，并在共享时间线与成员轮次中完整透传。
+  - EN: Image attachments in group chats: Sending messages to group rooms across Desktop, Mobile, and Web now forwards attached images, including image-only posts, to both the shared timeline and routed member turns.
+
+### 改进
+
+- **本地智能体历史持久化、运行模式与持续授权**：本地 ACP 智能体会话现在会持久化远程工具调用与计划记录、支持「始终允许」会话级授权并在工作台提供运行模式切换。
+  - EN: Persistent ACP tool history, modes, and always-allow: Local ACP sessions now persist remote tool-call and plan entries, support session-scoped Always allow permission decisions, and expose runtime mode switching in the workbench capsule.
+- **更新日志按端筛选并统一标题**：弹窗标题统一为「更新日志」，并按桌面端、移动端、鸿蒙与终端过滤条目，避免在当前端显示无关平台更新。
+  - EN: Surface-filtered release notes: Renamed the dialog title to Release notes and filtered entries by Desktop, Mobile, HarmonyOS, and TUI so each client shows only relevant platform updates.
+- **对话流式渲染性能与跨端触控热区优化**：优化了消息列表与侧栏渲染开销、缓存了会话快照与设置搜索索引，并补齐桌面、移动端与鸿蒙端的小按钮点击热区与对话框交互。
+  - EN: Streaming performance and cross-platform hit-area polish: Reduced transcript, sidebar, and settings-search overhead, memoized session snapshot slices, and aligned touch target sizes and modal interactions across Desktop, Mobile, and HarmonyOS.
+
+### 修复
+
+- **守护进程安全校验与定时任务稳定性修复**：收紧了本地服务的 `Host`/`Origin` 校验，修正了禁用或删除定时任务后的准入保护与失败退避，并增强了异常退出清理与浏览器内存回收。
+  - EN: Daemon request validation and schedule resilience: Tightened local `Host`/`Origin` header checks, enforced admission guards and failure backoff for disabled or deleted schedules, added graceful crash teardown, and capped Chromium BFCache retention.
+- **工作台文件边界、记忆检索与本地智能体协议修复**：强化了文件编辑与写入的工作区边界校验，修复了本地记忆检索、群聊与 Bot 生命周期边界以及 ACP 进程清理与有序事件传输。
+  - EN: Workspace boundaries, memory recall, and ACP protocol fixes: Enforced workspace path checks on file edits and writes, stabilized local memory recall and bot/group lifecycle guards, and hardened ACP process cleanup and ordered event delivery.
+
 ## [0.9.2] - 2026-12-31
 
 ### 新功能
