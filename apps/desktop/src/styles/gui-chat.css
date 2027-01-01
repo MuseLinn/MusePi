@@ -5411,6 +5411,30 @@ body.gui-window-resizing .gui-theme-wallpaper-column {
 	color: var(--color-text-faint);
 }
 
+/* ── Sidebar add-project action (replaces legacy dashed connect-add box) ─── */
+.gui-sidebar-add-project {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	margin-bottom: 6px;
+	padding: 6px 8px;
+	border-radius: var(--radius-md);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--color-text-muted);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.gui-sidebar-add-project:hover {
+	background: var(--color-surface-raised);
+	border-color: color-mix(in oklab, var(--color-border) 75%, transparent);
+	color: var(--color-text);
+}
+
 /* ── Unified multi-host sidebar sections (Orca parity) ───────────────────── */
 .gui-host-divider {
 	display: flex;

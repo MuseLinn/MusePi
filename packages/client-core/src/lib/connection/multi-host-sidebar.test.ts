@@ -226,6 +226,30 @@ describe("multi-host sidebar store", () => {
 		expect(sshRemaining?.groups).toEqual([]);
 	});
 
+	it("merges Windows local sessions into an active WSL project without leaving an empty duplicate twin", () => {
+		const wslActiveProjects = [project("wsl-musepi", "MusePi", "/mnt/d/Projects/Agents/MusePi", "implicit")];
+		const index = upsertHostSnapshot({}, targets[0]!, {
+			state: "online",
+			projects: [
+				project("win-musepi", "MusePi", "D:\\Projects\\Agents\\MusePi"),
+				project("win-projects", "Projects", "D:\\Projects"),
+			],
+			sessions: [
+				{ id: "win-m1", label: "What environment 1", cwd: "D:\\Projects\\Agents\\MusePi", updatedAt: 20 },
+				{ id: "win-m2", label: "What environment 2", cwd: "D:\\Projects\\Agents\\MusePi", updatedAt: 10 },
+			],
+		});
+		const sections = buildSecondaryHostSections("wsl-u26", targets, index);
+		const partitioned = partitionRemoteSessionsByProject(wslActiveProjects, sections, []);
+		expect(partitioned.inlineByProjectRoot["/mnt/d/Projects/Agents/MusePi"]?.map(item => item.session.id)).toEqual([
+			"win-m1",
+			"win-m2",
+		]);
+		const localRemaining = partitioned.remainingSections.find(s => s.hostId === "local");
+		// Duplicate MusePi group must be suppressed; only the unrelated Projects group remains.
+		expect(localRemaining?.groups.map(g => g.project.id)).toEqual(["win-projects"]);
+	});
+
 	it("migrates legacy projectBindings to ProjectHostSetup with engine/model defaults and builds logical projects", () => {
 		const storage = memoryStorage();
 		storage.setItem(

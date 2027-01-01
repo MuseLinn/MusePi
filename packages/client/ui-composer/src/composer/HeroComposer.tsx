@@ -54,6 +54,7 @@ import {
 	type MessageDisplayContext,
 	messageDisplayContext,
 } from "@musepi/client-core/src/messages/display-context";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { WelcomeBackdrop } from "@musepi/client-ui-brand/welcome-backdrop";
 import { COMPOSER_INPUT_DOCK_SLOT } from "@musepi/client-ui-composer/client";
 import { FocusButton, VoiceButton } from "@musepi/client-ui-composer/src/composer/action-buttons";
@@ -2295,7 +2296,7 @@ export function HeroComposer({
 						rpc={uiSettingsRpc}
 						slot={HERO_BRAND_MARK_SLOT}
 						cwd={project ?? undefined}
-						fallback={<span className="gui-brand-mark">π</span>}
+						fallback={<BrandMark size={22} />}
 					/>
 					<BlurText text={t("settings.musepi")} className="text-[22px] font-bold" />
 				</div>

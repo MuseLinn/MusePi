@@ -915,6 +915,7 @@ function SessionListComponent({
 	needsYouIds,
 	onRenameSession,
 	inlineRemoteItems,
+	activeHostLabel,
 	onOpenRemoteSession,
 	onRemoteContextMenu,
 }: {
@@ -942,6 +943,8 @@ function SessionListComponent({
 	searchQuery?: string;
 	/** Remote/WSL sessions merged inline into this logical project list. */
 	inlineRemoteItems?: readonly InlineRemoteSessionItem[];
+	/** Active host label shown on local rows when a project mixes multiple hosts (Orca parity). */
+	activeHostLabel?: string;
 	onOpenRemoteSession?(hostId: string, sessionId: string): void;
 	onRemoteContextMenu?(item: InlineRemoteSessionItem, x: number, y: number): void;
 }): ReactNode {
@@ -1152,7 +1155,7 @@ function SessionListComponent({
 						editableLabel={effectiveRawLabel}
 						emoji={emojis?.get(node.entry.id)}
 						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
-						hostBadge={indent === 0 ? remoteItem?.hostLabel : undefined}
+						hostBadge={indent === 0 ? (remoteItem?.hostLabel ?? activeHostLabel) : undefined}
 						hostSessionAttr={remoteItem ? `${remoteItem.hostId}:${remoteItem.session.id}` : undefined}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
 						forked={forked}

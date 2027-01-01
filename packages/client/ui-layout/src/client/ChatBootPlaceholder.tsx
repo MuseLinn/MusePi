@@ -8,13 +8,14 @@
  * gradient, no canvas — because it renders on the same path it is waiting for.
  */
 import { t } from "@musepi/client-core";
+import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import type { ReactNode } from "react";
 
 export function ChatBootPlaceholder(): ReactNode {
 	return (
 		<div className="gui-chat-boot" role="status" aria-live="polite" aria-label={t("transcript.bootPreparing")}>
 			<div className="gui-chat-boot-mark">
-				<span className="gui-brand-mark">π</span>
+				<BrandMark size={28} />
 			</div>
 			<div className="gui-chat-boot-dots" aria-hidden="true">
 				<span />

@@ -585,6 +585,18 @@ function normalizeAnyPath(rawPath: string): string {
 	return rawPath.trim().replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
 }
 
+function pathsEquivalentAcrossWsl(a: string, b: string): boolean {
+	if (directoriesEqual(a, b)) return true;
+	const normA = normalizeAnyPath(a);
+	const normB = normalizeAnyPath(b);
+	if (!normA || !normB) return false;
+	const aAsWsl = windowsDriveToWslMount(a);
+	if (aAsWsl && normalizeAnyPath(aAsWsl) === normB) return true;
+	const bAsWsl = windowsDriveToWslMount(b);
+	if (bAsWsl && normalizeAnyPath(bAsWsl) === normA) return true;
+	return false;
+}
+
 /**
  * Match secondary-host cached sessions into the primary (local) logical project
  * list so a project like `MusePi` displays both local and WSL/SSH sessions
@@ -602,7 +614,7 @@ export function partitionRemoteSessionsByProject(
 	const inlineByProjectRoot: Record<string, InlineRemoteSessionItem[]> = {};
 	const remainingSections: SecondaryHostSection[] = [];
 
-	const matchProjectRoot = (hostId: string, hostKind: ConnectionTargetKind, sessionCwd: string): string | null => {
+	const matchProjectRoot = (hostId: string, _hostKind: ConnectionTargetKind, sessionCwd: string): string | null => {
 		const normCwd = normalizeAnyPath(sessionCwd);
 		if (!normCwd) return null;
 		// 1) Explicit ProjectLocationBinding match (authoritative cross-host setup).
@@ -612,15 +624,11 @@ export function partitionRemoteSessionsByProject(
 				return project.root;
 			}
 		}
-		// 2) Exact or Windows <-> /mnt/<drive> path match for WSL.
+		// 2) Exact or bidirectional Windows <-> /mnt/<drive> path match (works whether active host is Windows or WSL).
 		for (const project of localProjects) {
 			const roots = [project.root, ...project.additionalDirs];
 			for (const root of roots) {
-				if (directoriesEqual(sessionCwd, root)) return project.root;
-				if (hostKind === "wsl") {
-					const wslMount = windowsDriveToWslMount(root);
-					if (wslMount && normalizeAnyPath(wslMount) === normCwd) return project.root;
-				}
+				if (pathsEquivalentAcrossWsl(sessionCwd, root)) return project.root;
 			}
 		}
 		return null;

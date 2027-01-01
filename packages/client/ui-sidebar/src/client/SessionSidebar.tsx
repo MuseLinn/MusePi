@@ -654,9 +654,22 @@ export function SessionSidebar({
 	const visibleRemainingSections = useMemo(
 		() =>
 			partitionedHosts.remainingSections.filter(section => {
-				const hasRemaining = section.groups.length > 0 || section.orphanSessions.length > 0;
+				const hasRemainingSessions =
+					section.groups.some(g => g.sessions.length > 0) || section.orphanSessions.length > 0;
+				const hasRemainingGroups = section.groups.length > 0;
 				const hasMerged = (mergedHostCounts.get(section.hostId) ?? 0) > 0;
-				if (!hasRemaining && hasMerged && !section.error && section.state !== "error") {
+				if (
+					!hasRemainingGroups &&
+					!hasRemainingSessions &&
+					hasMerged &&
+					!section.error &&
+					section.state !== "error"
+				) {
+					return false;
+				}
+				// Orca/VS Code parity: when a secondary host is online and its sessions are already
+				// merged inline, suppress empty 0-session leftover project shells.
+				if (!hasRemainingSessions && hasMerged && section.state === "online" && !section.error) {
 					return false;
 				}
 				return true;
@@ -1764,18 +1777,17 @@ export function SessionSidebar({
 									)
 								) : searchActive && searchMatchCount === 0 ? null : tab === "projects" ? (
 									<>
-										{/* Show the inline add-project/remote trigger only in
-										 * project grouping; other views keep it in the 新建对话 menu. */}
+										{/* Workspace-axis add-project trigger (Paseo parity: remote instances live in top-bar InstanceButton). */}
 										{projView === "project" && (
 											<div className="relative">
 												<button
 													type="button"
-													className="gui-connect-add"
+													className="gui-sidebar-add-project"
 													ref={projMenuAnchorRef}
 													onClick={() => setProjMenu(v => !v)}
 												>
-													<Icon name="add-circle" className="h-4 w-4" />
-													<span>{t("settings.addProjectRemote")}</span>
+													<Icon name="folder-add" className="h-3.5 w-3.5" />
+													<span>{t("settings.addProject")}</span>
 												</button>
 												<MenuPopup
 													open={projMenu}
@@ -1793,17 +1805,6 @@ export function SessionSidebar({
 													>
 														<Icon name="folder-add" className="h-3.5 w-3.5" />
 														<span>{t("settings.addProject")}</span>
-													</button>
-													<button
-														type="button"
-														className="gui-view-opt"
-														onClick={() => {
-															setProjMenu(false);
-															onOpenConnect();
-														}}
-													>
-														<Icon name="server" className="h-3.5 w-3.5" />
-														<span>{t("settings.remoteConnection")}</span>
 													</button>
 													<button
 														type="button"
@@ -2273,7 +2274,9 @@ export function SessionSidebar({
 																							{label}
 																						</span>
 																						{activeHostBadge &&
-																							activeHostBadge.kind !== "local" && (
+																							activeHostBadge.kind !== "local" &&
+																							(partitionedHosts.inlineByProjectRoot[path]
+																								?.length ?? 0) === 0 && (
 																								<span
 																									className="gui-host-badge"
 																									title={activeHostBadge.label}
@@ -2431,6 +2434,11 @@ export function SessionSidebar({
 																								searchQuery={sessionQuery}
 																								retitlingId={retitlingId}
 																								inlineRemoteItems={inlineItems}
+																								activeHostLabel={
+																									list.length > 0 && inlineItems.length > 0
+																										? activeHostBadge?.label
+																										: undefined
+																								}
 																								onOpenRemoteSession={onOpenRemoteSession}
 																								onRemoteContextMenu={(item, x, y) =>
 																									setRemoteSessionCtx({
