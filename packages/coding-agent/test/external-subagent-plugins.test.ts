@@ -53,7 +53,12 @@ describe("external subagent bundled plugins", () => {
 			const enabled = await runtime.loadAll(entries, os.tmpdir());
 			expect(enabled.errors).toEqual([]);
 			expect(enabled.extensions.flatMap(extension => [...extension.subagents.keys()])).toEqual(pluginNames);
-			for (const extension of enabled.extensions) expect(extension.rpcs.has("probeExecutable")).toBe(true);
+			for (const extension of enabled.extensions) {
+				expect(extension.rpcs.has("probeExecutable")).toBe(true);
+				for (const agent of extension.subagents.values()) {
+					expect(agent.externalCapabilities).toEqual({ model: true, isolation: true });
+				}
+			}
 			const description = await taskDescription(enabled);
 			for (const name of pluginNames) expect(description).toContain(name);
 

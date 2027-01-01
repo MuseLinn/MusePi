@@ -8,6 +8,7 @@ import {
 	externalTask,
 	parseClaudeStyleEvent,
 	runExternalJsonl,
+	STANDARD_EXTERNAL_CLI_CAPABILITIES,
 } from "@musepi/pi-coding-agent/task/external-cli";
 import { registerExternalExecutableProbe } from "@musepi/pi-coding-agent/task/external-executable-probe";
 import type { ExternalSubagentExecutor } from "@musepi/pi-coding-agent/task/types";
@@ -25,7 +26,7 @@ export function createClaudeCodeExecutor(
 	factory?: ExternalProcessFactory,
 ): ExternalSubagentExecutor {
 	return context => {
-		const model = externalModel(config.model);
+		const model = externalModel(config.model, context.options.modelOverride);
 		const command = [
 			externalExecutable(config.executable, "claude"),
 			"-p",
@@ -59,5 +60,6 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		name: config?.providerName?.trim() || "claude-code",
 		description: "Experimental: delegate a one-shot coding task to the native Claude Code CLI.",
 		external: context => executor.then(run => run(context)),
+		externalCapabilities: STANDARD_EXTERNAL_CLI_CAPABILITIES,
 	});
 }

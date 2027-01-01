@@ -6,6 +6,7 @@ import {
 	type ExternalProcessFactory,
 	type ExternalProductConfig,
 	externalTask,
+	STANDARD_EXTERNAL_CLI_CAPABILITIES,
 } from "@musepi/pi-coding-agent/task/external-cli";
 import { registerExternalExecutableProbe } from "@musepi/pi-coding-agent/task/external-executable-probe";
 import type { ExternalSubagentExecutor } from "@musepi/pi-coding-agent/task/types";
@@ -31,7 +32,7 @@ export function createCodexExecutor(
 				cwd: context.options.cwd,
 				task: externalTask(context.options),
 				env: externalEnvironment(config.env),
-				model: externalModel(config.model),
+				model: externalModel(config.model, context.options.modelOverride),
 				permissionMode: config.permissionMode?.trim() || "never",
 				disposeGraceMs: config.disposeGraceMs,
 			},
@@ -46,5 +47,6 @@ export function apply(ctx: PluginAPI, config?: Config): void {
 		name: config?.providerName?.trim() || "codex",
 		description: "Experimental: delegate a one-shot coding task to the native Codex app-server.",
 		external: context => executor.then(run => run(context)),
+		externalCapabilities: STANDARD_EXTERNAL_CLI_CAPABILITIES,
 	});
 }

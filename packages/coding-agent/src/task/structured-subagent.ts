@@ -300,7 +300,15 @@ export async function resolveEffectiveSubagentPolicy(
 	// Role identity and patterns come from one call so they cannot be derived
 	// from different sources: the expansion below discards the alias, and the
 	// child's inherited retry-fallback chain is keyed off the role.
-	const { patterns: modelOverride, role: modelRole } = resolveAgentModelSelection(modelResolution);
+	const resolvedSelection = resolveAgentModelSelection(modelResolution);
+	// External product agents must never inherit MusePi's parent model string
+	// implicitly; only explicit caller-requested `model` overrides forward.
+	const explicitExternalModels =
+		agent.external && request.model !== undefined
+			? (Array.isArray(request.model) ? request.model : [request.model]).map(item => item.trim()).filter(Boolean)
+			: undefined;
+	const modelOverride = agent.external ? explicitExternalModels : resolvedSelection.patterns;
+	const modelRole = agent.external ? undefined : resolvedSelection.role;
 	const isolationMode = request.session.settings.get("task.isolation.mode");
 	const isIsolated = request.isolation?.requested === true;
 	if (isIsolated && isolationMode === "none") {

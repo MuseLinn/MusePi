@@ -5,7 +5,13 @@ import { prompt } from "@musepi/pi-utils";
 import { AbortError, type ChildProcess, spawn } from "@musepi/pi-utils/ptree";
 import externalTaskTemplate from "../prompts/system/external-subagent-user-prompt.md" with { type: "text" };
 import type { ExecutorOptions } from "./executor";
-import type { ExternalSubagentContext, ExternalSubagentResult } from "./types";
+import type { ExternalAgentCapabilities, ExternalSubagentContext, ExternalSubagentResult } from "./types";
+
+/** Shared capability declaration for bundled CLI external subagents that honor `--model` and `cwd` worktrees. */
+export const STANDARD_EXTERNAL_CLI_CAPABILITIES: ExternalAgentCapabilities = {
+	model: true,
+	isolation: true,
+};
 
 const MAX_PROTOCOL_LINE_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_EXTERNAL_DISPOSE_GRACE_MS = 3_000;
@@ -113,9 +119,10 @@ export function externalEnvironment(value: string | undefined): Record<string, s
 	return Object.fromEntries(entries) as Record<string, string>;
 }
 
-/** Resolve a native model selector without inheriting MusePi's parent model. */
-export function externalModel(value: string | undefined): string | undefined {
-	return value?.trim() || undefined;
+/** Resolve an explicit per-call model override or plugin-configured native model (never MusePi's parent model). */
+export function externalModel(value: string | undefined, override?: readonly string[]): string | undefined {
+	const explicit = override?.find(entry => entry.trim() !== "")?.trim();
+	return explicit || value?.trim() || undefined;
 }
 
 /** Resolve an executable path or preserve the product's PATH lookup name. */
