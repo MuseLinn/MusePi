@@ -187,6 +187,13 @@ export async function runWorkflowByName<TArgs = Record<string, unknown>, TOutput
 export function createSubagentWorkflowRunner(session: ToolSession): WorkflowAgentRunner {
 	return {
 		async run(invocation) {
+			const turnBudget = session.getTurnBudget?.();
+			if (turnBudget?.hard && turnBudget.total !== null && turnBudget.spent >= turnBudget.total) {
+				throw new Error(
+					`Workflow agent blocked: turn token budget exhausted (${turnBudget.spent}/${turnBudget.total} output tokens). Raise or drop the +Nk! ceiling to continue.`,
+				);
+			}
+
 			const settled = await runStructuredSubagent({
 				session,
 				invocationKind: "task",
@@ -195,29 +202,43 @@ export function createSubagentWorkflowRunner(session: ToolSession): WorkflowAgen
 				agent: invocation.agent,
 				model: invocation.model,
 				...(invocation.schema !== undefined ? { outputSchema: invocation.schema, schemaMode: "strict" } : {}),
+				...(invocation.isolation ? { isolation: invocation.isolation } : {}),
 				identity: invocation.name ? { label: invocation.name } : undefined,
+				keepAlive: false,
+				shareEvalSession: false,
 				signal: invocation.signal,
 			});
 
-			const { result } = settled;
+			const { result, policy, changesApplied, mergeSummary } = settled;
 			if (result.aborted) {
 				throw invocation.signal.aborted
 					? new WorkflowAbortError(invocation.signal)
 					: new Error(result.error || "Subagent run aborted");
 			}
 
-			// When a schema is active and structuredOutput was captured, return it
-			// even if invalid so the workflow engine can run its 1-shot repair retry.
+			// Allow the workflow engine's 1-shot repair retry ONLY when the child
+			// completed cleanly or failed strictly because of schema validation.
+			// Never swallow non-zero process/tool errors when structuredOutput is valid or unrelated.
+			const isPureSchemaFailure =
+				invocation.schema !== undefined &&
+				result.structuredOutput?.status === "invalid" &&
+				(result.exitCode === 0 || !result.stderr);
+
+			if ((result.exitCode !== 0 || result.error) && !isPureSchemaFailure) {
+				throw new Error(result.error || result.stderr || `Subagent exited with code ${result.exitCode}`);
+			}
+
+			if (policy.isIsolated && changesApplied === false) {
+				const summary = mergeSummary.replace(/<\/?system-notification>/g, "").trim();
+				throw new Error(`Workflow agent isolated apply failed for ${result.id}${summary ? `: ${summary}` : ""}`);
+			}
+
 			if (invocation.schema !== undefined && result.structuredOutput) {
 				return {
 					data: result.structuredOutput.data,
 					text: result.output,
 					agentId: result.id,
 				};
-			}
-
-			if (result.exitCode !== 0 || result.error) {
-				throw new Error(result.error || result.stderr || `Subagent exited with code ${result.exitCode}`);
 			}
 
 			return {

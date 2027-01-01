@@ -122,11 +122,11 @@ bot 会话里的插问走全站共享的 `/btw` 面，不另做一套：`session
 
 ## transcript 的通道
 
-`Transcript` 接受 `lane?: "workbench" | "bot"`（默认 `workbench`）；宿主按正在渲染的行传 `toolLaneOf(agentRole)`。两条通道对「要不要显示工具活动」的答案不同，因为 coding 会话的工具调用就是它的内容，而 bot 的工具调用只是过程：
+`Transcript` 接受 `lane?: "workbench" | "bot"`（默认 `workbench`）；宿主按正在渲染的行传 `toolLaneOf(agentRole)`。bot 对话读起来像聊天而非运行日志，因为 coding 会话的工具调用就是它的内容，而 bot 的工具调用只是过程：
 
 - bot 通道默认隐藏工具调用卡，即使工作台显示它们；
-- 该通道读自己的偏好 `hideBotToolActivity`，而它在所有已发布配置里都未设：设置界面还没有入口暴露它，所以默认值生效，bot 的 transcript 隐藏工具卡；
-- 失败的调用永远不隐藏——隐藏它会把一个坏掉的步骤变成沉默；
+- 该通道的开关是 `display.hideToolActivity.bot`（外观 → 显示，位于工作台同类开关旁），默认隐藏；关闭它即可显示每一步工具调用，方便查看 bot 做了什么；
+- 失败的调用永远不隐藏（该规则在 `toolRowHidden` 中写死，不是偏好项）——隐藏它会把一个坏掉的步骤变成沉默；
 - 卡片隐藏时不折叠摘要行，因为摘要会变成唯一留下的痕迹，读起来像一张丢失的卡。
 
 ## 消息表情回应（reaction）

@@ -1,6 +1,6 @@
 # eval
 
-> Execute Python or JavaScript code in persistent cell-based runtimes.
+> Execute Python, JavaScript, Ruby, or Julia code in persistent cell-based runtimes.
 
 > **Notice:** Do not shell out to `python -c`/`python -e`, `bun -e`, or `node -e` via the `bash` tool for ad-hoc code execution. Use this tool instead — it gives you persistent state across cells, structured `display()` output, image/JSON capture, and proper cancellation/timeout handling that one-shot `-e`/`-c` invocations cannot provide.
 
@@ -23,31 +23,24 @@
 
 ## Inputs
 
-Tool parameters are a JSON object with a single `cells` field — an ordered array of cell objects. Each cell is a structured record; there is no `*** Cell` header parsing, no language sniffing, and no implicit single-cell fallback. Cells run in array order; state persists within each language across cells and across tool calls.
+Tool parameters are a single-cell JSON object (built dynamically from enabled backends in `packages/coding-agent/src/tools/eval.ts`). State persists within each language across tool calls.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `cells` | `EvalCellInput[]` | Yes | Cells executed in order. At least one cell is required (`.min(1)`). |
-
-Each `EvalCellInput` (from `evalCellSchema` in `packages/coding-agent/src/tools/eval.ts`):
-
-| Field | Type | Required | Description |
-| --- | --- | --- | --- |
-| `language` | `"py" \| "js"` | Yes | Backend selector. `"py"` maps to the IPython-style subprocess kernel (`python` backend); `"js"` maps to the persistent JavaScript VM. |
+| `language` | `"py" \| "js" \| "rb" \| "jl"` | Yes | Backend selector (constrained at runtime to enabled backends). Maps to Python, JavaScript, Ruby, or Julia persistent runtimes. |
 | `code` | `string` | Yes | Cell body, verbatim. JSON-encoded — embed newlines, quotes, and indentation directly; no fences, no headers. |
-| `title` | `string` | No | Short label rendered in the transcript (e.g. `"imports"`, `"load config"`). |
-| `timeout` | `integer` | No | Per-cell timeout in seconds, clamped to `1..3600`. Defaults to 30 when omitted. |
-| `reset` | `boolean` | No | Wipe this cell's language kernel before running. Reset is per-language: a `py` cell's reset does not touch the JS VM and vice versa. Defaults to `false`. |
+| `title` | `string` | No | Short label rendered in the transcript (e.g. `"load config"`). |
+| `timeout` | `integer` | No | Cell timeout in seconds, clamped to `1..3600` (or `0` to disable the idle watchdog). Defaults to 30 when omitted. |
+| `reset` | `boolean` | No | Wipe this language kernel before running. Reset is per-language: resetting `py` does not touch the JS VM and vice versa. Defaults to `false`. |
 
 Minimal example matching the live schema:
 
 ```json
 {
-  "cells": [
-    { "language": "py", "title": "imports", "timeout": 10, "code": "import json\nfrom pathlib import Path" },
-    { "language": "py", "title": "load config", "code": "data = json.loads(read('package.json'))\ndisplay(data)" },
-    { "language": "js", "title": "summary", "reset": true, "code": "const data = JSON.parse(await read('package.json'));\ndisplay(data);\nreturn data.name;" }
-  ]
+  "language": "js",
+  "title": "summary",
+  "timeout": 30,
+  "code": "const data = JSON.parse(await read('package.json'));\ndisplay(data);\nreturn data.name;"
 }
 ```
 

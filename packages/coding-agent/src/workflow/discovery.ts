@@ -343,12 +343,28 @@ export async function discoverWorkflows(cwd: string): Promise<WorkflowDiscoveryR
 
 /**
  * Dynamically import and validate a workflow module for execution.
+ *
+ * When `allowedRootDir` is provided, verifies via `fs.realpath` that the target
+ * file resolves inside `allowedRootDir` so symlinks or traversal paths cannot
+ * escape `.musepi/workflows/`.
  */
-export async function loadWorkflow(filePath: string): Promise<WorkflowDefinition> {
+export async function loadWorkflow(filePath: string, allowedRootDir?: string): Promise<WorkflowDefinition> {
 	const resolvedPath = path.resolve(filePath);
-	const stat = await fs.stat(resolvedPath);
-	const stem = path.basename(resolvedPath, path.extname(resolvedPath));
-	const moduleUrl = `${pathToFileURL(resolvedPath).href}?mtime=${Math.trunc(stat.mtimeMs)}`;
+	let importTarget = resolvedPath;
+	if (allowedRootDir !== undefined) {
+		const realRoot = await fs.realpath(path.resolve(allowedRootDir));
+		const realFile = await fs.realpath(resolvedPath);
+		const relative = path.relative(realRoot, realFile);
+		if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+			throw new Error(
+				`Refusing to load workflow outside allowed directory "${realRoot}": "${resolvedPath}" resolves to "${realFile}".`,
+			);
+		}
+		importTarget = realFile;
+	}
+	const stat = await fs.stat(importTarget);
+	const stem = path.basename(importTarget, path.extname(importTarget));
+	const moduleUrl = `${pathToFileURL(importTarget).href}?mtime=${Math.trunc(stat.mtimeMs)}`;
 	const loaded = (await import(moduleUrl)) as Record<string, unknown>;
 
 	const candidate = loaded.default ?? loaded.workflow;
@@ -371,7 +387,7 @@ export async function loadWorkflow(filePath: string): Promise<WorkflowDefinition
 	}
 
 	throw new Error(
-		`Workflow module "${resolvedPath}" must export a default defineWorkflow(...) or a named \`run(ctx, args)\` function.`,
+		`Workflow module "${importTarget}" must export a default defineWorkflow(...) or a named \`run(ctx, args)\` function.`,
 	);
 }
 
@@ -381,8 +397,8 @@ export async function loadWorkflow(filePath: string): Promise<WorkflowDefinition
 export async function findWorkflowByName(cwd: string, name: string): Promise<WorkflowDefinition | undefined> {
 	const target = name.trim();
 	if (!target) return undefined;
-	const { workflows } = await discoverWorkflows(cwd);
+	const { dir, workflows } = await discoverWorkflows(cwd);
 	const matched = workflows.find(w => w.name === target) ?? workflows.find(w => w.stem === target);
 	if (!matched) return undefined;
-	return loadWorkflow(matched.filePath);
+	return loadWorkflow(matched.filePath, dir);
 }

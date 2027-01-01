@@ -356,6 +356,7 @@ export function createWorkflowContext<TState extends Record<string, unknown> = R
 					...(spec.model ? { model: spec.model } : {}),
 					...(spec.context ? { context: spec.context } : {}),
 					...(compiled ? { schema: compiled.jsonSchema } : {}),
+					...(spec.isolation ? { isolation: spec.isolation } : {}),
 					signal: callSignalHandle.signal,
 					attempt,
 					...(repairFeedback ? { repairFeedback } : {}),

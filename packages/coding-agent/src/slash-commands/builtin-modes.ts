@@ -11,6 +11,7 @@ import { sessionHeaderPreset } from "../session/session-entries";
 import type { ComputerTool } from "../tools/computer";
 import { computerExposureMode } from "../tools/computer/exposure";
 import type { InspectImageMode } from "../utils/inspect-image-mode";
+import { discoverWorkflows, WORKFLOWS_RELATIVE_DIR } from "../workflow";
 import { commandConsumed, errorMessage, usage } from "./helpers/parse";
 import { handleSecurityCommand } from "./helpers/security";
 import type { ParsedSlashCommand, SlashCommandSpec, TuiSlashCommandRuntime } from "./types";
@@ -354,6 +355,53 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			// Surface any inline prompt so the dispatcher returns it and the normal
 			// submit flow runs the first loop iteration (recording it as the loop prompt).
 			if (prompt) return { prompt };
+		},
+	},
+	{
+		name: "run-workflow",
+		aliases: ["wf", "workflowz"],
+		icon: "loop",
+		description: "Run a project dynamic workflow (.musepi/workflows/*.ts) or an ad-hoc multi-subagent workflow",
+		inlineHint: "[name [args] | list | <task>]",
+		subcommands: [{ name: "list", description: "List discovered project workflows in .musepi/workflows/" }],
+		allowArgs: true,
+		handle: async (command, runtime) => {
+			const rawArgs = command.args.trim();
+			const discovery = await discoverWorkflows(runtime.cwd);
+			if (!rawArgs || rawArgs.toLowerCase() === "list") {
+				const lines: string[] = [];
+				if (discovery.workflows.length === 0) {
+					lines.push(`No project workflows found in ${WORKFLOWS_RELATIVE_DIR}.`);
+				} else {
+					lines.push(`Project workflows in ${WORKFLOWS_RELATIVE_DIR}:`);
+					for (const wf of discovery.workflows) {
+						const desc = wf.description ? ` — ${wf.description}` : "";
+						const schemaTag = wf.argsSchema !== undefined ? " [argsSchema]" : "";
+						lines.push(`  - ${wf.name}${desc}${schemaTag}`);
+					}
+				}
+				if (discovery.warnings.length > 0) {
+					lines.push(`Warnings (${discovery.warnings.length}):`);
+					for (const w of discovery.warnings) {
+						lines.push(`  - ${path.basename(w.filePath)}: ${w.message}`);
+					}
+				}
+				lines.push("Usage: /run-workflow <name> [args] or /run-workflow <ad-hoc task description>");
+				await runtime.output(lines.join("\n"));
+				return commandConsumed();
+			}
+
+			const spaceIdx = rawArgs.search(/\s/);
+			const firstToken = spaceIdx === -1 ? rawArgs : rawArgs.slice(0, spaceIdx);
+			const rest = spaceIdx === -1 ? "" : rawArgs.slice(spaceIdx + 1).trim();
+			const matched = discovery.workflows.find(w => w.name === firstToken || w.stem === firstToken);
+			if (matched) {
+				const prompt = rest
+					? `Run project workflow \`${matched.name}\` using run_workflow with: ${rest}`
+					: `Run project workflow \`${matched.name}\` using run_workflow.`;
+				return { prompt };
+			}
+			return { prompt: `workflowz ${rawArgs}` };
 		},
 	},
 	{

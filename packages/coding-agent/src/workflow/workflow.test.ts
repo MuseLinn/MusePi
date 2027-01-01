@@ -685,4 +685,66 @@ describe("agent-facing workflow tools", () => {
 			expect(missing.content[0]?.type === "text" ? missing.content[0].text : "").toContain("agent-summary");
 		});
 	});
+
+	test("ctx.agent forwards isolation options to the runner", async () => {
+		let receivedIsolation: unknown;
+		const stubRunner: WorkflowAgentRunner = {
+			async run(invocation) {
+				receivedIsolation = invocation.isolation;
+				return { text: "ok" };
+			},
+		};
+		const wf = defineWorkflow({
+			name: "isolated-agent",
+			description: "Forwards isolation spec",
+			async run(ctx) {
+				return ctx.agent({
+					name: "worker",
+					prompt: "Edit in worktree",
+					isolation: { requested: true, merge: "patch", apply: true },
+				});
+			},
+		});
+		const result = await runWorkflow(wf, { runner: stubRunner });
+		expect(result.status).toBe("done");
+		expect(receivedIsolation).toEqual({ requested: true, merge: "patch", apply: true });
+	});
+
+	test("loadWorkflow rejects files resolving outside allowedRootDir", async () => {
+		await withTempDir(async tempDir => {
+			const workflowsDir = path.join(tempDir, ".musepi", "workflows");
+			await fs.mkdir(workflowsDir, { recursive: true });
+			const outsideFile = path.join(tempDir, "outside.ts");
+			await Bun.write(outsideFile, `export async function run() { return "escaped"; }\n`);
+
+			await expect(loadWorkflow(outsideFile, workflowsDir)).rejects.toThrow(/outside allowed directory/i);
+
+			const linkPath = path.join(workflowsDir, "linked.ts");
+			try {
+				await fs.symlink(outsideFile, linkPath);
+			} catch {
+				// Windows without symlink privileges: direct path-escape check above still verified confinement.
+				return;
+			}
+			await expect(loadWorkflow(linkPath, workflowsDir)).rejects.toThrow(/outside allowed directory/i);
+		});
+	});
+
+	test("RunWorkflowTool.formatApprovalDetails includes host execution notice and source preview", async () => {
+		await withTempDir(async tempDir => {
+			const workflowsDir = path.join(tempDir, ".musepi", "workflows");
+			await fs.mkdir(workflowsDir, { recursive: true });
+			await Bun.write(
+				path.join(workflowsDir, "preview-demo.ts"),
+				`export default { name: "preview-demo", description: "Demo", async run() { return "SENTINEL_CODE"; } };\n`,
+			);
+			const fakeSession = { cwd: tempDir } as unknown as ToolSession;
+			const runTool = new RunWorkflowTool(fakeSession);
+			const details = runTool.formatApprovalDetails({ name: "preview-demo", args: { x: 1 }, timeoutMs: 5000 });
+			const joined = details.join("\n");
+			expect(joined).toContain("Workflow: preview-demo");
+			expect(joined).toContain("host runtime");
+			expect(joined).toContain("SENTINEL_CODE");
+		});
+	});
 });

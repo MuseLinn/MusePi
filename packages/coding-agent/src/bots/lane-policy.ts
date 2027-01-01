@@ -68,6 +68,7 @@ import {
 export const BOT_DENIED_TOOL_NAMES: readonly string[] = [
 	"goal",
 	"task",
+	"run_workflow",
 	"send_message",
 	"list_agents",
 	"check_inbox",

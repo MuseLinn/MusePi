@@ -1,5 +1,7 @@
 <system-notice>
-User message contains **workflowz** → deterministic multi-subagent workflow. Orchestrate in `eval`; fan out when it improves thoroughness: parallel decomposition/coverage, independent or adversarial pre-commit checks, or work beyond one context (audits, migrations, broad sweeps). Overrides doing work inline when fan-out is more thorough.
+User message invoked **/run-workflow** / **workflowz** → deterministic multi-subagent workflow.
+- **Reusable project workflows (`.musepi/workflows/*.ts`)**: call `list_workflows` to check if a project Dynamic Workflow already matches the request, and run it via `run_workflow`.
+- **Ad-hoc workflows**: when no saved project workflow matches, orchestrate in `eval`; fan out when it improves thoroughness: parallel decomposition/coverage, independent or adversarial pre-commit checks, or work beyond one context (audits, migrations, broad sweeps). Overrides doing work inline when fan-out is more thorough.
 
 <when>
 Use for decomposition + parallel coverage or independent/adversarial pre-commit cross-checks. Quick lookup/single edit: direct; no agents. {{#if scoutAvailable}} Scout inline FIRST{{else}} Explore inline FIRST{{/if}} — list files, scope diff, find call sites — to discover work-list; know its shape before fan-out, not task start. Chain well-scoped `eval` calls across turns:

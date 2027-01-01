@@ -147,6 +147,13 @@ export interface WorkflowAgentRepairFeedback {
 	summary: string;
 }
 
+/** Isolation controls forwarded to `runStructuredSubagent` when a workflow agent modifies files. */
+export interface WorkflowAgentIsolation {
+	requested?: boolean;
+	merge?: "patch" | "branch";
+	apply?: boolean;
+}
+
 /** Specification passed to `ctx.agent<T>(spec)`. */
 export interface WorkflowAgentSpec<T = unknown> {
 	/** Complete, self-contained instructions for the isolated child agent. */
@@ -166,6 +173,8 @@ export interface WorkflowAgentSpec<T = unknown> {
 	 * Defaults to `1` when `schema` is provided, `0` otherwise.
 	 */
 	schemaRepairRetries?: number;
+	/** Optional worktree/patch isolation controls for parallel file-editing agents. */
+	isolation?: WorkflowAgentIsolation;
 	/** Optional per-call timeout in milliseconds. */
 	timeoutMs?: number;
 	/** Optional runner-specific metadata. */
@@ -182,6 +191,7 @@ export interface WorkflowAgentInvocation {
 	model?: string;
 	context?: string;
 	schema?: WorkflowJsonSchema;
+	isolation?: WorkflowAgentIsolation;
 	signal: AbortSignal;
 	/** 1-based attempt number (`1` is the initial call; `2+` are schema-repair retries). */
 	attempt: number;

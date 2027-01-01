@@ -114,26 +114,28 @@ export default defineWorkflow<{ files: string[] }, { total: number; findings: Re
   - Item form: `ctx.pipeline(items, (item, index, prev, signal) => ...)` runs sequentially, passing each step's output as `prev` to the next item and returning `O[]`.
   - Stage form: `ctx.pipeline(stages, initial)` threads the output of each stage into the next. Named `{ name, run }` stages automatically execute inside a nested `ctx.phase(name, ...)`.
 - `ctx.agent<T>(spec)` — delegates an isolated child agent call through the injectable `WorkflowAgentRunner` interface.
+  - Supports optional `spec.isolation` (`{ requested?, merge?, apply? }`) forwarded to `runStructuredSubagent` for worktree-isolated edits and patch/branch merging.
   - When `spec.schema` is provided, the schema is compiled up front using MusePi's canonical `buildOutputValidator` (`@musepi/pi-ai/utils/schema`).
-  - Agent outputs (`data` or raw/fenced JSON `text`) are strictly validated. On validation failure, `ctx.agent` performs up to `schemaRepairRetries` retries (default `1`) with field-level error feedback before throwing `WorkflowSchemaValidationError`.
+  - Agent outputs (`data` or raw/fenced JSON `text`) are strictly validated. On pure schema validation failure, `ctx.agent` performs up to `schemaRepairRetries` retries (default `1`) with field-level error feedback before throwing `WorkflowSchemaValidationError`. Process crashes, non-zero exit codes, or isolated apply failures are propagated directly rather than swallowed as schema retries.
 - `ctx.emit(kind, payload)` / `ctx.log(level, message, data)` — emit custom and log `WorkflowEvent` entries tagged with `runId` and the active `phaseId`.
 - `ctx.signal` / `ctx.state` — combined abort/timeout `AbortSignal` and mutable run-scoped state map.
 
 ## Discovery and execution
 
 - `discoverWorkflows(cwd)` scans `<cwd>/.musepi/workflows/*.ts` using `@babel/parser` to statically extract `name`, `description`, and `argsSchema` without executing module top-level code or side effects. Syntax errors or invalid schemas are returned as non-fatal `warnings`.
-- `loadWorkflow(filePath)` / `findWorkflowByName(cwd, name)` dynamically import and validate the module only when it is about to run.
+- `loadWorkflow(filePath, allowedRootDir?)` / `findWorkflowByName(cwd, name)` dynamically import and validate the module only when it is about to run. When `allowedRootDir` is provided (always set by `findWorkflowByName`), `fs.realpath` verifies the target file stays confined inside `.musepi/workflows/` so symlinks cannot escape the workflow root.
 - `runWorkflow(definition, options)` validates `args` against `definition.argsSchema`, executes `definition.run(ctx, args)` with `signal`/`timeoutMs` handling, cleans up timers in `finally`, and returns a structured `WorkflowRunResult` (`runId`, `workflowName`, `status`, `output`, `phases`, `events`, `durationMs`, `error`).
-- `createSubagentWorkflowRunner(session)` wires `WorkflowAgentRunner` into `coding-agent`'s `runStructuredSubagent` executor; tests inject a deterministic in-memory `WorkflowAgentRunner` stub without module mocking.
+- `createSubagentWorkflowRunner(session)` wires `WorkflowAgentRunner` into `coding-agent`'s `runStructuredSubagent` executor (enforcing hard `turnBudget` ceilings, `keepAlive: false`, `shareEvalSession: false`, and `isolation` forwarding); tests inject a deterministic in-memory `WorkflowAgentRunner` stub without module mocking.
 
-## Agent tool contract
+## Agent tool contract & slash command
 
-`packages/coding-agent/src/tools/workflow.ts` exports two self-contained `AgentTool` classes and a factory:
+`packages/coding-agent/src/tools/workflow.ts` exports two `AgentTool` classes registered in `BUILTIN_TOOLS` (`list_workflows`, `run_workflow`):
 
 - `ListWorkflowsTool` (`list_workflows`, read-only): discovers project workflows statically with optional `query` filtering.
-- `RunWorkflowTool` (`run_workflow`, `approval: "exec"`): validates arguments, executes a workflow by name, streams live phase transitions via `onUpdate`, and returns sanitized TUI-safe summaries plus structured `details`.
+- `RunWorkflowTool` (`run_workflow`, `approval: "exec"`): validates arguments, previews the host-execution notice and truncated workflow source in approval dialogs (`formatApprovalDetails`), executes a workflow by name, streams live phase transitions via `onUpdate`, and returns sanitized TUI-safe summaries plus structured `details`. Gated by `task.maxRecursionDepth` and denied in Bot Lane (`BOT_DENIED_TOOL_NAMES`).
+- `/run-workflow` (aliases `/wf`, `/workflowz`, plus the standalone `workflowz` magic keyword): lists `.musepi/workflows/*.ts` when called with no args or `list`, runs a matching project workflow via `run_workflow`, or routes ad-hoc multi-subagent tasks through `eval` orchestration.
 - `WORKFLOW_TOOL_GUIDANCE`: static prompt guidance shared by both tools.
-- `createWorkflowTools(session, options?)`: returns `[ListWorkflowsTool, RunWorkflowTool]` for registration.
+- `createWorkflowTools(session, options?)`: returns `[ListWorkflowsTool, RunWorkflowTool]` for standalone/test registration.
 
 ## Implementation
 

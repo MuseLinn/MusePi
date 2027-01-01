@@ -22,6 +22,8 @@ export const BUILTIN_TOOL_NAMES = [
 	"rewind",
 	"security_scan",
 	"task",
+	"list_workflows",
+	"run_workflow",
 	"process",
 	"send_message",
 	"list_agents",

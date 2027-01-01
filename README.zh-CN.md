@@ -119,6 +119,22 @@ bun run musepi
 
 具体行为由 `docs/` 下的活文档说明，本 README 不重复维护完整功能清单。
 
+## 架构分层：用户侧与模型侧
+
+MusePi 将面向用户的交互入口与面向模型的执行原语按四层解耦，使工作台（Workbench）与 Bot 车道共享同一底座而不重复造轮子：
+
+```mermaid
+flowchart TB
+  L3["L3 用户侧入口 — 模式命令（/plan、/vibe、/goal、/loop）、/run-workflow（别名 /wf、/workflowz）、魔法关键词（ultrathink、orchestrate、workflowz）"]
+  L2["L2 模型侧工具与车道策略 — BUILTIN_TOOLS（task、list_workflows、run_workflow、eval、IRC 协作原语）| Bot 车道策略（BOT_DENIED_TOOL_NAMES + BOT_TOOL_NAMES）"]
+  L1["L1 编排引擎层 — 动态工作流（workflow/）、Eval REPL 桥接（eval/）、Bot 委派与群聊房间（bots/）"]
+  L0["L0 执行原语底座 — runStructuredSubagent（task/structured-subagent.ts）、Worktree 隔离、硬预算控制、IRC 总线"]
+  L3 --> L2 --> L1 --> L0
+```
+
+- **能力审计与分层地图：** [docs/review/orchestration-capability-audit.md](docs/review/orchestration-capability-audit.md)
+- **注册表防漂移校验：** `bun run scripts/check-capability-map.ts`
+
 ## 架构
 
 ```mermaid

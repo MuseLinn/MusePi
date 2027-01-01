@@ -5,6 +5,8 @@
  * Self-contained and cleanly exported so wiring into `BUILTIN_TOOLS` is a single
  * registration step without breaking existing sessions.
  */
+import * as fs from "node:fs";
+import * as path from "node:path";
 import { type } from "@musepi/musepi-type";
 import type { AgentTool, AgentToolResult, AgentToolUpdateCallback } from "@musepi/pi-agent-core";
 import type { ToolExample } from "@musepi/pi-ai";
@@ -159,6 +161,55 @@ function formatDiscoveredWorkflowRow(workflow: WorkflowMetadata): string {
 	return `- ${sanitizeLine(workflow.name, TRUNCATE_LENGTHS.TITLE)}${desc}${schemaTag} (${displayPath})`;
 }
 
+function readWorkflowSourcePreview(
+	cwd: string,
+	workflowName: string,
+): { displayPath: string; source: string } | undefined {
+	const dir = path.resolve(cwd, WORKFLOWS_RELATIVE_DIR);
+	let realRoot: string;
+	try {
+		realRoot = fs.realpathSync(dir);
+	} catch {
+		return undefined;
+	}
+
+	const tryReadConfined = (filePath: string): { displayPath: string; source: string } | undefined => {
+		try {
+			const realFile = fs.realpathSync(filePath);
+			const rel = path.relative(realRoot, realFile);
+			if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
+			const source = fs.readFileSync(realFile, "utf8");
+			return { displayPath: replaceTabs(shortenPath(realFile)), source };
+		} catch {
+			return undefined;
+		}
+	};
+
+	// Fast path: `<name>.ts` directly in `.musepi/workflows/`.
+	if (!workflowName.includes("/") && !workflowName.includes("\\") && !workflowName.includes("..")) {
+		const direct = tryReadConfined(path.join(dir, `${workflowName}.ts`));
+		if (direct) return direct;
+	}
+
+	// Fallback: scan TypeScript files in `.musepi/workflows/` for a module whose declared `name` matches.
+	try {
+		const entries = fs.readdirSync(dir, { withFileTypes: true });
+		const namePattern = new RegExp(
+			`\\bname\\s*[:=]\\s*["'\`]${workflowName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["'\`]`,
+		);
+		for (const entry of entries) {
+			if (!entry.isFile() || !entry.name.endsWith(".ts") || entry.name.startsWith("_")) continue;
+			const candidate = tryReadConfined(path.join(dir, entry.name));
+			if (candidate && namePattern.test(candidate.source)) {
+				return candidate;
+			}
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
 // =============================================================================
 // Tool Classes
 // =============================================================================
@@ -270,9 +321,11 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 	readonly formatApprovalDetails = (rawArgs: unknown): string[] => {
 		if (!isRecord(rawArgs)) return [];
 		const lines: string[] = [];
-		if (typeof rawArgs.name === "string" && rawArgs.name.trim()) {
-			lines.push(`Workflow: ${truncateForPrompt(rawArgs.name.trim())}`);
+		const workflowName = typeof rawArgs.name === "string" ? rawArgs.name.trim() : "";
+		if (workflowName) {
+			lines.push(`Workflow: ${truncateForPrompt(workflowName)}`);
 		}
+		lines.push("Execution: imports and runs TypeScript directly in the host runtime (unsandboxed)");
 		if (rawArgs.args !== undefined) {
 			try {
 				lines.push(`Args:\n${truncateForPrompt(JSON.stringify(rawArgs.args, null, 2))}`);
@@ -282,6 +335,12 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 		}
 		if (typeof rawArgs.timeoutMs === "number" && Number.isFinite(rawArgs.timeoutMs)) {
 			lines.push(`Timeout: ${formatDuration(rawArgs.timeoutMs)}`);
+		}
+		if (workflowName && this.session.cwd) {
+			const preview = readWorkflowSourcePreview(this.session.cwd, workflowName);
+			if (preview) {
+				lines.push(`Source (${preview.displayPath}):\n${truncateForPrompt(preview.source)}`);
+			}
 		}
 		return lines;
 	};

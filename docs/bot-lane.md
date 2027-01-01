@@ -105,17 +105,11 @@ Rows whose `owner.kind` is `bot` are excluded from project grouping and from the
 
 ## The transcript's lane
 
-A bot conversation reads as a chat, not as a run log, so its tool steps are hidden by default — the opposite of the workbench, whose tool calls ARE the work. The lane's switch is `display.hideToolActivity.bot` (Appearance → Display, beside the workbench's own), defaulting to hidden; turning it off shows the steps for anyone who wants to follow what the bot did.
-
-A failed call is shown either way. That rule lives in `toolRowHidden` and is not a preference: hiding a failure turns a broken step into silence, which is exactly the fact a person needs.
-
-
-
-`Transcript` takes `lane?: "workbench" | "bot"` (default `workbench`); the host passes `toolLaneOf(agentRole)` from the row it is rendering. The two lanes answer the tool-activity question differently, because a coding session's tool calls are its content while a bot's are its process:
+`Transcript` takes `lane?: "workbench" | "bot"` (default `workbench`); the host passes `toolLaneOf(agentRole)` from the row it is rendering. A bot conversation reads as a chat, not as a run log, because a coding session's tool calls are its content while a bot's are its process:
 
 - the bot lane hides tool call cards by default, even when the workbench shows them;
-- the lane reads its own preference, `hideBotToolActivity`, which is unset in every shipped profile: nothing in settings exposes it yet, so the default stands and a bot transcript hides tool cards;
-- a failed call is never hidden — hiding it would turn a broken step into silence;
+- the lane's switch is `display.hideToolActivity.bot` (Appearance → Display, beside the workbench's own), defaulting to hidden; turning it off shows the steps for anyone who wants to follow what the bot did;
+- a failed call is never hidden (`toolRowHidden` is not a preference) — hiding a failure would turn a broken step into silence;
 - with cards hidden, consecutive rows are not summarized either, since a summary line would be the only trace left and would read as a missing card.
 
 ## Message reactions

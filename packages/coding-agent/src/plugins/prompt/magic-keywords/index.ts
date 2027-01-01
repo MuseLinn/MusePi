@@ -76,19 +76,19 @@ function magicKeywords(ctx: PluginAPI): void {
 		highlight: { from: 150, to: 280 },
 	});
 
-	// workflowz: warm amber→green (hue 30..150). Its identity is "workflow"
-	// (that is the settings key the registry and schema carry); the typed word
-	// is "workflowz" — the extra z keeps it from colliding with ordinary prose
-	// about workflows. The notice is a per-turn template (task batch + scout
-	// availability), and it DECLINES when either driving tool is absent.
+	// workflowz: warm amber→green (hue 30..150). Merged alias for /run-workflow:
+	// keeps the standalone keyword "workflowz" working (the extra z avoids
+	// colliding with ordinary prose about workflows) while routing to both
+	// project Dynamic Workflows (`list_workflows` / `run_workflow`) and ad-hoc
+	// `eval` fan-out workflows.
 	ctx.magicKeywords.register({
 		name: "workflow",
 		trigger: "workflowz",
-		description: "Let standalone workflowz append its hidden eval workflow notice",
+		description: "Let standalone workflowz trigger the /run-workflow dynamic & eval workflow notice",
 		notice: renderWorkflowNotice({ taskBatch: true }),
 		noticeType: "workflow-notice",
 		renderNotice: ctx =>
-			ctx.tools.includes("task") && ctx.tools.includes("eval")
+			ctx.tools.includes("run_workflow") || (ctx.tools.includes("task") && ctx.tools.includes("eval"))
 				? renderWorkflowNotice({ taskBatch: ctx.taskBatch, scoutAvailable: ctx.scoutAvailable })
 				: undefined,
 		highlight: { from: 30, to: 150 },

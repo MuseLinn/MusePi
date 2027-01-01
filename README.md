@@ -119,6 +119,22 @@ See [docs/github-runner.md](docs/github-runner.md) for security, authorization, 
 
 Detailed behavior belongs to the living documents under `docs/`, not to a feature inventory in this README.
 
+## Architecture: User-side & Model-side
+
+MusePi separates user-facing entry surfaces from model-facing execution primitives across four layers so Workbench and Bot lanes share one runtime base without duplicating logic:
+
+```mermaid
+flowchart TB
+  L3["L3 User-side Entry — Modes (/plan, /vibe, /goal, /loop), /run-workflow (aliases /wf, /workflowz), magic keywords (ultrathink, orchestrate, workflowz)"]
+  L2["L2 Model-side Tools & Lane Policy — BUILTIN_TOOLS (task, list_workflows, run_workflow, eval, IRC peer verbs) | Bot Lane policy (BOT_DENIED_TOOL_NAMES + BOT_TOOL_NAMES)"]
+  L1["L1 Orchestration Engine — Dynamic Workflows (workflow/), Eval REPL Bridges (eval/), Bot Delegation & Rooms (bots/)"]
+  L0["L0 Execution Primitives — runStructuredSubagent (task/structured-subagent.ts), Worktree Isolation, Hard Turn Budget, IRC Event Bus"]
+  L3 --> L2 --> L1 --> L0
+```
+
+- **Audit & capability map:** [docs/review/orchestration-capability-audit.md](docs/review/orchestration-capability-audit.md)
+- **Registry parity check:** `bun run scripts/check-capability-map.ts`
+
 ## Architecture
 
 ```mermaid

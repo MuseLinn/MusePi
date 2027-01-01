@@ -76,6 +76,7 @@ import { TodoTool } from "./todo";
 import { getToolsAllowlist, isToolAllowedByAllowlist } from "./tool-allowlist";
 import { isToolOwnerActive, pluginProvidesTool, resolveToolImplementation } from "./tool-ownership";
 import { WaitForScriptTool } from "./wait-for-script";
+import { ListWorkflowsTool, RunWorkflowTool } from "./workflow";
 import { WriteTool } from "./write";
 import { isMountableUnderXdev } from "./xdev";
 import { YieldTool } from "./yield";
@@ -133,6 +134,7 @@ export * from "./tool-ownership";
 export * from "./tts";
 export * from "./vibe";
 export * from "./wait-for-script";
+export * from "./workflow";
 export * from "./write";
 export * from "./xdev";
 export * from "./yield";
@@ -168,6 +170,8 @@ export const BUILTIN_TOOLS: Record<BuiltinToolName, ToolFactory> = {
 	checkpoint: CheckpointTool.createIf,
 	rewind: RewindTool.createIf,
 	task: s => TaskTool.create(s),
+	list_workflows: s => new ListWorkflowsTool(s),
+	run_workflow: s => new RunWorkflowTool(s),
 	process: s => new ProcessTool(s),
 	send_message: s => new SendMessageTool(s),
 	list_agents: s => new ListAgentsTool(s),
@@ -455,7 +459,7 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 				supportsLearnTool(session.settings.get("memory.backend"))
 			);
 		}
-		if (name === "task") {
+		if (name === "task" || name === "run_workflow") {
 			return canSpawnAtDepth(session.settings.get("task.maxRecursionDepth") ?? 2, session.taskDepth ?? 0);
 		}
 		return true;
