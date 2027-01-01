@@ -1,5 +1,6 @@
 /**
- * Core dynamic workflow primitives: `phase`, `parallel`, `pipeline`, and `agent`.
+ * Core dynamic workflow primitives: `phase`, `parallel`, `pipeline`, `agent`,
+ * `gate`, `handoff`, and `verify`.
  *
  * Uses `AsyncLocalStorage` for phase nesting so concurrent sibling phases inside
  * `parallel()` retain accurate parent links and depths without shared-stack races.
@@ -22,10 +23,19 @@ import type {
 	WorkflowContextHandle,
 	WorkflowContextOptions,
 	WorkflowEvent,
+	WorkflowGateDecision,
+	WorkflowGateSpec,
+	WorkflowHandoffResult,
+	WorkflowHandoffSpec,
 	WorkflowParallelOptions,
 	WorkflowPhaseRecord,
 	WorkflowSchemaIssue,
 	WorkflowStageEntry,
+	WorkflowVerifyAttemptRecord,
+	WorkflowVerifyFeedback,
+	WorkflowVerifyOutcome,
+	WorkflowVerifyResult,
+	WorkflowVerifySpec,
 } from "./types";
 
 /** Default bounded concurrency for `ctx.parallel()` when `concurrency` is omitted. */
@@ -54,6 +64,69 @@ export class WorkflowParallelItemError extends Error {
 		this.itemIndex = itemIndex;
 		this.item = item;
 	}
+}
+
+/** Error thrown when `ctx.gate({ throwOnReject: true })` is rejected. */
+export class WorkflowGateRejectedError extends Error {
+	readonly gateId: string;
+	readonly title: string;
+	readonly reason?: string;
+
+	constructor(gateId: string, title: string, reason?: string) {
+		super(`Workflow gate "${title}" rejected${reason ? `: ${reason}` : ""}`);
+		this.name = "WorkflowGateRejectedError";
+		this.gateId = gateId;
+		this.title = title;
+		this.reason = reason;
+	}
+}
+
+/** Error thrown when `ctx.verify({ throwOnFail: true })` exhausts all attempts without passing. */
+export class WorkflowVerificationError extends Error {
+	readonly verifyId: string;
+	readonly verifyName: string;
+	readonly attempts: number;
+	readonly issues: readonly string[];
+	readonly lastValue: unknown;
+
+	constructor(params: {
+		verifyId: string;
+		name: string;
+		attempts: number;
+		issues: readonly string[];
+		summary?: string;
+		lastValue: unknown;
+	}) {
+		const detail = params.summary ?? (params.issues.length > 0 ? params.issues.join("; ") : "verification failed");
+		super(`Workflow verification "${params.name}" failed after ${params.attempts} attempt(s): ${detail}`);
+		this.name = "WorkflowVerificationError";
+		this.verifyId = params.verifyId;
+		this.verifyName = params.name;
+		this.attempts = params.attempts;
+		this.issues = [...params.issues];
+		this.lastValue = params.lastValue;
+	}
+}
+
+function formatHandoffContext(spec: WorkflowHandoffSpec<unknown>): string | undefined {
+	const sections: string[] = [];
+	if (spec.from?.trim()) {
+		sections.push(`Handoff from: ${spec.from.trim()}`);
+	}
+	if (spec.summary?.trim()) {
+		sections.push(`## Handoff Summary\n${spec.summary.trim()}`);
+	}
+	if (spec.artifacts && spec.artifacts.length > 0) {
+		const artifactLines = spec.artifacts.map(artifact => {
+			const header = artifact.path ? `- **${artifact.label}** (\`${artifact.path}\`)` : `- **${artifact.label}**`;
+			return artifact.content?.trim() ? `${header}\n${artifact.content.trim()}` : header;
+		});
+		sections.push(`## Handoff Artifacts\n${artifactLines.join("\n")}`);
+	}
+	if (spec.context?.trim()) {
+		sections.push(spec.context.trim());
+	}
+	return sections.length > 0 ? sections.join("\n\n") : undefined;
 }
 
 interface ActivePhaseFrame {
@@ -137,6 +210,9 @@ export function createWorkflowContext<TState extends Record<string, unknown> = R
 	const phaseStorage = new AsyncLocalStorage<ActivePhaseFrame>();
 	let phaseSeq = 0;
 	let agentCallSeq = 0;
+	let gateSeq = 0;
+	let handoffSeq = 0;
+	let verifySeq = 0;
 
 	const emitEvent = (event: WorkflowEvent): void => {
 		events.push(event);
@@ -475,6 +551,344 @@ export function createWorkflowContext<TState extends Record<string, unknown> = R
 		}
 	};
 
+	const gate = async (spec: WorkflowGateSpec): Promise<WorkflowGateDecision> => {
+		throwIfAborted(signal);
+		const title = spec.title.trim();
+		if (!title) {
+			throw new Error("Workflow gate requires a non-empty `title`");
+		}
+		const gateId = `${runId}:gate-${++gateSeq}`;
+		const activePhaseId = phaseStorage.getStore()?.id;
+		const startedAt = Date.now();
+		emitEvent({
+			type: "workflow.gate.start",
+			runId,
+			...(activePhaseId ? { phaseId: activePhaseId } : {}),
+			gateId,
+			title,
+			message: spec.message,
+			...(spec.details ? { details: spec.details } : {}),
+			timestamp: startedAt,
+		});
+
+		let approved: boolean;
+		let reason: string | undefined;
+		let source: "handler" | "default";
+
+		if (!options.gateHandler) {
+			source = "default";
+			approved = spec.defaultDecision === "approve";
+			reason = approved
+				? "Approved by defaultDecision (no gateHandler configured)"
+				: "Rejected by fail-closed default (no gateHandler configured)";
+		} else {
+			source = "handler";
+			const gateSignalHandle = createCombinedSignal(signal, spec.timeoutMs);
+			try {
+				const raw = await untilAborted(gateSignalHandle.signal, () =>
+					Promise.resolve(
+						options.gateHandler!({
+							gateId,
+							runId,
+							...(activePhaseId ? { phaseId: activePhaseId } : {}),
+							title,
+							message: spec.message,
+							...(spec.details ? { details: spec.details } : {}),
+							...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
+							signal: gateSignalHandle.signal,
+						}),
+					),
+				);
+				if (typeof raw === "boolean") {
+					approved = raw;
+				} else {
+					approved = Boolean(raw.approved);
+					reason = raw.reason;
+				}
+			} catch (error) {
+				const endedAt = Date.now();
+				emitEvent({
+					type: "workflow.gate.end",
+					runId,
+					...(activePhaseId ? { phaseId: activePhaseId } : {}),
+					gateId,
+					title,
+					approved: false,
+					source,
+					reason: errorMessage(error),
+					durationMs: Math.max(0, endedAt - startedAt),
+					timestamp: endedAt,
+				});
+				if (
+					isAbortFailure(error, gateSignalHandle.signal) &&
+					gateSignalHandle.signal.aborted &&
+					!(error instanceof WorkflowAbortError)
+				) {
+					throw new WorkflowAbortError(gateSignalHandle.signal);
+				}
+				throw error;
+			} finally {
+				gateSignalHandle.dispose();
+			}
+		}
+
+		const endedAt = Date.now();
+		const durationMs = Math.max(0, endedAt - startedAt);
+		emitEvent({
+			type: "workflow.gate.end",
+			runId,
+			...(activePhaseId ? { phaseId: activePhaseId } : {}),
+			gateId,
+			title,
+			approved,
+			source,
+			...(reason ? { reason } : {}),
+			durationMs,
+			timestamp: endedAt,
+		});
+
+		if (!approved && spec.throwOnReject) {
+			throw new WorkflowGateRejectedError(gateId, title, reason);
+		}
+
+		return {
+			gateId,
+			approved,
+			source,
+			...(reason ? { reason } : {}),
+			durationMs,
+		};
+	};
+
+	const handoff = async <T = unknown>(spec: WorkflowHandoffSpec<T>): Promise<WorkflowHandoffResult<T>> => {
+		throwIfAborted(signal);
+		const to = spec.to.trim();
+		if (!to) {
+			throw new Error("Workflow handoff requires a non-empty target agent `to`");
+		}
+		const goal = spec.goal.trim();
+		if (!goal) {
+			throw new Error("Workflow handoff requires a non-empty `goal`");
+		}
+		const from = spec.from?.trim() || undefined;
+		const handoffId = `${runId}:handoff-${++handoffSeq}`;
+		const activePhaseId = phaseStorage.getStore()?.id;
+		const startedAt = Date.now();
+
+		emitEvent({
+			type: "workflow.handoff.start",
+			runId,
+			...(activePhaseId ? { phaseId: activePhaseId } : {}),
+			handoffId,
+			...(from ? { from } : {}),
+			to,
+			goal,
+			timestamp: startedAt,
+		});
+
+		const handoffContext = formatHandoffContext(spec);
+		const defaultName = from ? `handoff:${from}->${to}` : `handoff:${to}`;
+
+		try {
+			const output = await agent<T>({
+				prompt: goal,
+				agent: to,
+				name: spec.name ?? defaultName,
+				...(spec.model ? { model: spec.model } : {}),
+				...(handoffContext ? { context: handoffContext } : {}),
+				...(spec.schema !== undefined ? { schema: spec.schema } : {}),
+				...(spec.schemaRepairRetries !== undefined ? { schemaRepairRetries: spec.schemaRepairRetries } : {}),
+				...(spec.isolation ? { isolation: spec.isolation } : {}),
+				...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
+				metadata: {
+					...spec.metadata,
+					handoff: { handoffId, ...(from ? { from } : {}), to },
+				},
+			});
+			const endedAt = Date.now();
+			const durationMs = Math.max(0, endedAt - startedAt);
+			emitEvent({
+				type: "workflow.handoff.end",
+				runId,
+				...(activePhaseId ? { phaseId: activePhaseId } : {}),
+				handoffId,
+				...(from ? { from } : {}),
+				to,
+				status: "done",
+				durationMs,
+				timestamp: endedAt,
+			});
+			return {
+				handoffId,
+				...(from ? { from } : {}),
+				to,
+				output,
+				durationMs,
+			};
+		} catch (error) {
+			const endedAt = Date.now();
+			const durationMs = Math.max(0, endedAt - startedAt);
+			emitEvent({
+				type: "workflow.handoff.end",
+				runId,
+				...(activePhaseId ? { phaseId: activePhaseId } : {}),
+				handoffId,
+				...(from ? { from } : {}),
+				to,
+				status: isAbortFailure(error, signal) ? "aborted" : "failed",
+				durationMs,
+				timestamp: endedAt,
+				error: errorMessage(error),
+			});
+			throw error;
+		}
+	};
+
+	const verify = async <T = unknown>(spec: WorkflowVerifySpec<T>): Promise<WorkflowVerifyResult<T>> => {
+		throwIfAborted(signal);
+		const verifyId = `${runId}:verify-${++verifySeq}`;
+		const name = spec.name?.trim() || "verify";
+		const maxAttempts = Math.max(1, Math.trunc(spec.maxAttempts ?? 2));
+		const activePhaseId = phaseStorage.getStore()?.id;
+		const startedAt = Date.now();
+		const history: WorkflowVerifyAttemptRecord[] = [];
+		let feedback: WorkflowVerifyFeedback<T> | undefined;
+		let lastValue!: T;
+		let lastOutcome: WorkflowVerifyOutcome = { passed: false, issues: [] };
+
+		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+			throwIfAborted(signal);
+			const attemptStartedAt = Date.now();
+			const candidate = await untilAborted(signal, () => Promise.resolve(spec.produce(attempt, feedback)));
+			throwIfAborted(signal);
+			const rawOutcome = await untilAborted(signal, () => Promise.resolve(spec.verify(candidate, attempt, signal)));
+			const attemptEndedAt = Date.now();
+			const attemptDurationMs = Math.max(0, attemptEndedAt - attemptStartedAt);
+
+			const normalized: WorkflowVerifyOutcome =
+				typeof rawOutcome === "boolean"
+					? { passed: rawOutcome, issues: rawOutcome ? [] : ["Verification failed"] }
+					: {
+							passed: Boolean(rawOutcome.passed),
+							...(rawOutcome.summary !== undefined ? { summary: rawOutcome.summary } : {}),
+							issues: rawOutcome.issues
+								? [...rawOutcome.issues]
+								: rawOutcome.passed
+									? []
+									: ["Verification failed"],
+							...(rawOutcome.score !== undefined ? { score: rawOutcome.score } : {}),
+							...(rawOutcome.details !== undefined ? { details: rawOutcome.details } : {}),
+						};
+			const issues = normalized.issues ?? [];
+			const record: WorkflowVerifyAttemptRecord = {
+				attempt,
+				passed: normalized.passed,
+				...(normalized.summary !== undefined ? { summary: normalized.summary } : {}),
+				issues,
+				...(normalized.score !== undefined ? { score: normalized.score } : {}),
+				durationMs: attemptDurationMs,
+			};
+			history.push(record);
+			emitEvent({
+				type: "workflow.verify.attempt",
+				runId,
+				...(activePhaseId ? { phaseId: activePhaseId } : {}),
+				verifyId,
+				name,
+				attempt,
+				maxAttempts,
+				passed: normalized.passed,
+				...(normalized.summary !== undefined ? { summary: normalized.summary } : {}),
+				issues,
+				durationMs: attemptDurationMs,
+				timestamp: attemptEndedAt,
+			});
+
+			lastValue = candidate;
+			lastOutcome = normalized;
+
+			if (normalized.passed) {
+				const endedAt = Date.now();
+				const durationMs = Math.max(0, endedAt - startedAt);
+				emitEvent({
+					type: "workflow.verify.end",
+					runId,
+					...(activePhaseId ? { phaseId: activePhaseId } : {}),
+					verifyId,
+					name,
+					passed: true,
+					attempts: attempt,
+					durationMs,
+					...(normalized.summary !== undefined ? { summary: normalized.summary } : {}),
+					timestamp: endedAt,
+				});
+				return {
+					verifyId,
+					name,
+					passed: true,
+					value: candidate,
+					attempts: attempt,
+					...(normalized.summary !== undefined ? { summary: normalized.summary } : {}),
+					issues,
+					...(normalized.score !== undefined ? { score: normalized.score } : {}),
+					...(normalized.details !== undefined ? { details: normalized.details } : {}),
+					history,
+					durationMs,
+				};
+			}
+
+			feedback = {
+				attempt,
+				previousValue: candidate,
+				...(normalized.summary !== undefined ? { summary: normalized.summary } : {}),
+				issues,
+				...(normalized.score !== undefined ? { score: normalized.score } : {}),
+				...(normalized.details !== undefined ? { details: normalized.details } : {}),
+			};
+		}
+
+		const endedAt = Date.now();
+		const durationMs = Math.max(0, endedAt - startedAt);
+		const finalIssues = lastOutcome.issues ?? [];
+		emitEvent({
+			type: "workflow.verify.end",
+			runId,
+			...(activePhaseId ? { phaseId: activePhaseId } : {}),
+			verifyId,
+			name,
+			passed: false,
+			attempts: maxAttempts,
+			durationMs,
+			...(lastOutcome.summary !== undefined ? { summary: lastOutcome.summary } : {}),
+			timestamp: endedAt,
+		});
+
+		if (spec.throwOnFail) {
+			throw new WorkflowVerificationError({
+				verifyId,
+				name,
+				attempts: maxAttempts,
+				issues: finalIssues,
+				summary: lastOutcome.summary,
+				lastValue,
+			});
+		}
+
+		return {
+			verifyId,
+			name,
+			passed: false,
+			value: lastValue,
+			attempts: maxAttempts,
+			...(lastOutcome.summary !== undefined ? { summary: lastOutcome.summary } : {}),
+			issues: finalIssues,
+			...(lastOutcome.score !== undefined ? { score: lastOutcome.score } : {}),
+			...(lastOutcome.details !== undefined ? { details: lastOutcome.details } : {}),
+			history,
+			durationMs,
+		};
+	};
+
 	const emit = (kind: string, payload?: unknown): void => {
 		const activePhaseId = phaseStorage.getStore()?.id;
 		emitEvent({
@@ -508,6 +922,9 @@ export function createWorkflowContext<TState extends Record<string, unknown> = R
 		parallel,
 		pipeline,
 		agent,
+		gate,
+		handoff,
+		verify,
 		emit,
 		log,
 		getPhases: () => phases.map(entry => ({ ...entry })),

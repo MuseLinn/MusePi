@@ -8,7 +8,13 @@ import type { ToolSession } from "../tools/contract";
 import { findWorkflowByName } from "./discovery";
 import { createWorkflowContext, WorkflowAbortError } from "./primitives";
 import { compileWorkflowSchema } from "./schema";
-import type { RunWorkflowOptions, WorkflowAgentRunner, WorkflowDefinition, WorkflowRunResult } from "./types";
+import type {
+	RunWorkflowOptions,
+	WorkflowAgentRunner,
+	WorkflowDefinition,
+	WorkflowGateHandler,
+	WorkflowRunResult,
+} from "./types";
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -26,6 +32,7 @@ export async function runWorkflow<TArgs = Record<string, unknown>, TOutput = unk
 	const ctx = createWorkflowContext({
 		runId: options.runId,
 		runner: options.runner,
+		gateHandler: options.gateHandler,
 		onEvent: options.onEvent,
 		signal: options.signal,
 		timeoutMs: options.timeoutMs,
@@ -252,5 +259,24 @@ export function createSubagentWorkflowRunner(session: ToolSession): WorkflowAgen
 				budgetLease.release();
 			}
 		},
+	};
+}
+
+/**
+ * Build a {@link WorkflowGateHandler} backed by `session.uiContext.confirm` when an
+ * interactive UI context is attached; returns `undefined` in headless sessions so
+ * `ctx.gate()` falls back to its fail-closed `defaultDecision`.
+ */
+export function createSessionWorkflowGateHandler(
+	session: Pick<ToolSession, "uiContext">,
+): WorkflowGateHandler | undefined {
+	const ui = session.uiContext;
+	if (!ui) return undefined;
+	return async request => {
+		const approved = await ui.confirm(request.title, request.message, {
+			signal: request.signal,
+			...(request.timeoutMs !== undefined ? { timeout: request.timeoutMs } : {}),
+		});
+		return { approved };
 	};
 }

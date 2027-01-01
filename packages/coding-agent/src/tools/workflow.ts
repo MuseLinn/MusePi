@@ -20,6 +20,7 @@ import {
 	truncateToWidth,
 } from "../render/render-utils";
 import {
+	createSessionWorkflowGateHandler,
 	createSubagentWorkflowRunner,
 	discoverWorkflows,
 	findWorkflowByName,
@@ -28,6 +29,7 @@ import {
 	type WorkflowDiscoveryWarning,
 	type WorkflowEvent,
 	type WorkflowEventListener,
+	type WorkflowGateHandler,
 	type WorkflowMetadata,
 	type WorkflowPhaseRecord,
 	type WorkflowRunResult,
@@ -46,6 +48,7 @@ export const WORKFLOW_TOOL_GUIDANCE = [
 	"- Multi-stage pipelines (`ctx.pipeline`) passing structured outputs from one stage to the next.",
 	"- Named nested execution phases (`ctx.phase`) emitting live progress events.",
 	"- Strict JSON Schema-validated subagent calls (`ctx.agent({ schema })`) with automatic repair retry.",
+	"- Explicit approval gates (`ctx.gate`), structured role handoffs (`ctx.handoff`), and independent produce-verify-repair loops (`ctx.verify`).",
 	"",
 	"Do NOT use a Dynamic Workflow for a single self-contained delegation — call `task` directly instead.",
 	`Project workflows live in \`${WORKFLOWS_RELATIVE_DIR}/*.ts\`. Call \`list_workflows\` first to inspect available workflow names, descriptions, and \`argsSchema\` before calling \`run_workflow\`.`,
@@ -289,6 +292,8 @@ export class ListWorkflowsTool implements AgentTool<typeof listWorkflowsSchema, 
 export interface RunWorkflowToolOptions {
 	/** Injectable runner for tests or custom hosts; defaults to `createSubagentWorkflowRunner(session)`. */
 	runner?: WorkflowAgentRunner;
+	/** Injectable approval handler for `ctx.gate()`; defaults to `createSessionWorkflowGateHandler(session)`. */
+	gateHandler?: WorkflowGateHandler;
 	/** Optional event observer invoked alongside live tool progress updates. */
 	onEvent?: WorkflowEventListener;
 }
@@ -316,6 +321,7 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 		},
 	];
 	readonly #runnerOverride: WorkflowAgentRunner | undefined;
+	readonly #gateHandlerOverride: WorkflowGateHandler | undefined;
 	readonly #onEvent: WorkflowEventListener | undefined;
 
 	readonly formatApprovalDetails = (rawArgs: unknown): string[] => {
@@ -350,6 +356,7 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 		options: RunWorkflowToolOptions = {},
 	) {
 		this.#runnerOverride = options.runner;
+		this.#gateHandlerOverride = options.gateHandler;
 		this.#onEvent = options.onEvent;
 	}
 
@@ -452,9 +459,11 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 		};
 
 		const runner = this.#runnerOverride ?? createSubagentWorkflowRunner(this.session);
+		const gateHandler = this.#gateHandlerOverride ?? createSessionWorkflowGateHandler(this.session);
 		const result = await runWorkflow(definition, {
 			args: params.args as Record<string, unknown> | undefined,
 			runner,
+			gateHandler,
 			signal,
 			timeoutMs: params.timeoutMs,
 			onEvent: handleEvent,

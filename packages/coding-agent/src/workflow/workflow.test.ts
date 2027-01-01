@@ -5,6 +5,7 @@ import * as path from "node:path";
 import type { ToolSession } from "../tools/contract";
 import { ListWorkflowsTool, RunWorkflowTool, WORKFLOW_TOOL_GUIDANCE } from "../tools/workflow";
 import {
+	createSessionWorkflowGateHandler,
 	createWorkflowContext,
 	defineWorkflow,
 	discoverWorkflows,
@@ -15,9 +16,11 @@ import {
 	type WorkflowAgentInvocation,
 	type WorkflowAgentRunner,
 	type WorkflowEvent,
+	WorkflowGateRejectedError,
 	WorkflowParallelItemError,
 	WorkflowSchemaError,
 	WorkflowSchemaValidationError,
+	WorkflowVerificationError,
 } from "./index";
 
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
@@ -746,5 +749,199 @@ describe("agent-facing workflow tools", () => {
 			expect(joined).toContain("host runtime");
 			expect(joined).toContain("SENTINEL_CODE");
 		});
+	});
+});
+
+describe("workflow primitives: gate", () => {
+	test("fails closed when no gateHandler is configured unless defaultDecision is approve", async () => {
+		const events: WorkflowEvent[] = [];
+		const ctx = createWorkflowContext({ onEvent: e => events.push(e) });
+
+		const denied = await ctx.gate({
+			title: "Deploy to prod",
+			message: "Push release v1.0",
+		});
+		expect(denied.approved).toBe(false);
+		expect(denied.source).toBe("default");
+		expect(denied.reason).toContain("fail-closed");
+
+		const allowed = await ctx.gate({
+			title: "Dry run",
+			message: "Non-destructive check",
+			defaultDecision: "approve",
+		});
+		expect(allowed.approved).toBe(true);
+		expect(allowed.source).toBe("default");
+
+		await expect(
+			ctx.gate({
+				title: "Delete DB",
+				message: "Drop tables",
+				throwOnReject: true,
+			}),
+		).rejects.toBeInstanceOf(WorkflowGateRejectedError);
+
+		expect(events.filter(e => e.type === "workflow.gate.start")).toHaveLength(3);
+		expect(events.filter(e => e.type === "workflow.gate.end")).toHaveLength(3);
+		ctx.dispose();
+	});
+
+	test("delegates to gateHandler, propagates phaseId, and supports boolean or structured results", async () => {
+		const seenRequests: Array<{ title: string; phaseId?: string }> = [];
+		const wf = defineWorkflow({
+			name: "gated-flow",
+			description: "Exercises gateHandler",
+			async run(ctx) {
+				return ctx.phase("deploy", async () => {
+					const d1 = await ctx.gate({ title: "Step 1", message: "Proceed?" });
+					const d2 = await ctx.gate({ title: "Step 2", message: "Confirm?" });
+					return { d1, d2 };
+				});
+			},
+		});
+
+		const result = await runWorkflow(wf, {
+			gateHandler: async req => {
+				seenRequests.push({ title: req.title, phaseId: req.phaseId });
+				if (req.title === "Step 1") return true;
+				return { approved: false, reason: "Needs QA sign-off" };
+			},
+		});
+
+		expect(result.status).toBe("done");
+		expect(result.output?.d1.approved).toBe(true);
+		expect(result.output?.d1.source).toBe("handler");
+		expect(result.output?.d2.approved).toBe(false);
+		expect(result.output?.d2.reason).toBe("Needs QA sign-off");
+		expect(seenRequests[0]?.phaseId).toBe(result.phases[0]?.id);
+	});
+
+	test("createSessionWorkflowGateHandler returns undefined without uiContext and delegates to confirm when present", async () => {
+		expect(createSessionWorkflowGateHandler({})).toBeUndefined();
+
+		let capturedTitle = "";
+		let capturedMessage = "";
+		const handler = createSessionWorkflowGateHandler({
+			uiContext: {
+				confirm: async (title: string, message: string) => {
+					capturedTitle = title;
+					capturedMessage = message;
+					return true;
+				},
+			} as ToolSession["uiContext"],
+		});
+		expect(handler).toBeDefined();
+		const ctx = createWorkflowContext({ gateHandler: handler });
+		const decision = await ctx.gate({ title: "Approve PR", message: "Merge #42?" });
+		expect(decision.approved).toBe(true);
+		expect(capturedTitle).toBe("Approve PR");
+		expect(capturedMessage).toBe("Merge #42?");
+		ctx.dispose();
+	});
+});
+
+describe("workflow primitives: handoff", () => {
+	test("packages summary and artifacts, inherits schema validation, and emits handoff events", async () => {
+		const calls: WorkflowAgentInvocation[] = [];
+		const events: WorkflowEvent[] = [];
+		const runner: WorkflowAgentRunner = {
+			async run(invocation) {
+				calls.push(invocation);
+				if (invocation.attempt === 1) {
+					return { text: JSON.stringify({ verdict: 123 }) };
+				}
+				return { text: JSON.stringify({ verdict: "approved", notes: "Looks good" }) };
+			},
+		};
+
+		const ctx = createWorkflowContext({ runner, onEvent: e => events.push(e) });
+		const res = await ctx.handoff<{ verdict: string; notes: string }>({
+			from: "planner",
+			to: "reviewer",
+			goal: "Audit the migration plan",
+			summary: "3 tables updated with zero-downtime backfill",
+			artifacts: [{ label: "Plan", path: "docs/plan.md", content: "Step 1: add nullable column" }],
+			schema: {
+				type: "object",
+				properties: { verdict: { type: "string" }, notes: { type: "string" } },
+				required: ["verdict", "notes"],
+			},
+		});
+
+		expect(res.from).toBe("planner");
+		expect(res.to).toBe("reviewer");
+		expect(res.output).toEqual({ verdict: "approved", notes: "Looks good" });
+		expect(calls).toHaveLength(2);
+		expect(calls[0]?.agent).toBe("reviewer");
+		expect(calls[0]?.name).toBe("handoff:planner->reviewer");
+		expect(calls[0]?.context).toContain("Handoff from: planner");
+		expect(calls[0]?.context).toContain("docs/plan.md");
+		expect(calls[0]?.metadata?.handoff).toEqual({ handoffId: res.handoffId, from: "planner", to: "reviewer" });
+
+		const startEv = events.find(e => e.type === "workflow.handoff.start");
+		const endEv = events.find(e => e.type === "workflow.handoff.end");
+		expect(startEv?.type === "workflow.handoff.start" ? startEv.to : undefined).toBe("reviewer");
+		expect(endEv?.type === "workflow.handoff.end" ? endEv.status : undefined).toBe("done");
+		ctx.dispose();
+	});
+});
+
+describe("workflow primitives: verify", () => {
+	test("runs produce-verify-repair loop and feeds structured issues into subsequent attempts", async () => {
+		const events: WorkflowEvent[] = [];
+		const ctx = createWorkflowContext({ onEvent: e => events.push(e) });
+		const receivedFeedback: Array<readonly string[] | undefined> = [];
+
+		const result = await ctx.verify<string>({
+			name: "patch-check",
+			maxAttempts: 3,
+			produce: async (attempt, feedback) => {
+				receivedFeedback.push(feedback?.issues);
+				return attempt === 1 ? "draft-with-bug" : "fixed-patch";
+			},
+			verify: async candidate => {
+				if (candidate === "fixed-patch") {
+					return { passed: true, summary: "All tests green", score: 1 };
+				}
+				return { passed: false, summary: "1 failing test", issues: ["missing null guard"], score: 0.4 };
+			},
+		});
+
+		expect(result.passed).toBe(true);
+		expect(result.attempts).toBe(2);
+		expect(result.value).toBe("fixed-patch");
+		expect(result.summary).toBe("All tests green");
+		expect(result.history).toHaveLength(2);
+		expect(receivedFeedback).toEqual([undefined, ["missing null guard"]]);
+		expect(events.filter(e => e.type === "workflow.verify.attempt")).toHaveLength(2);
+		expect(events.filter(e => e.type === "workflow.verify.end")).toHaveLength(1);
+		ctx.dispose();
+	});
+
+	test("returns failed result or throws WorkflowVerificationError when attempts are exhausted", async () => {
+		const ctx = createWorkflowContext();
+
+		const failed = await ctx.verify<number>({
+			name: "lint-check",
+			maxAttempts: 2,
+			produce: attempt => attempt,
+			verify: () => false,
+		});
+		expect(failed.passed).toBe(false);
+		expect(failed.attempts).toBe(2);
+		expect(failed.value).toBe(2);
+		expect(failed.history).toHaveLength(2);
+
+		await expect(
+			ctx.verify<string>({
+				name: "strict-check",
+				maxAttempts: 1,
+				throwOnFail: true,
+				produce: () => "bad",
+				verify: () => ({ passed: false, issues: ["syntax error"] }),
+			}),
+		).rejects.toBeInstanceOf(WorkflowVerificationError);
+
+		ctx.dispose();
 	});
 });
