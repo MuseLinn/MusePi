@@ -7,6 +7,7 @@
 import { tLoose } from "../i18n/index.js";
 import { TOOL_RENDER_CARD_LABELS } from "./card-tools";
 import { genericRenderer } from "./generic";
+import { bindToolViewSlotRegistrar, type ClientToolViewPlugin, mountClientToolViewPlugin } from "./slots";
 import { agnesVideoGenRenderer } from "./tools/agnes-video-gen";
 import { askRenderer } from "./tools/ask";
 import { astEditRenderer } from "./tools/ast-edit";
@@ -25,7 +26,7 @@ import { githubRenderer } from "./tools/github";
 import { globRenderer } from "./tools/glob";
 import { goalRenderer } from "./tools/goal";
 import { grepRenderer } from "./tools/grep";
-import { imageSearchRenderer, reverseImageSearchRenderer } from "./tools/image-search";
+import { imageGallerySlotPlugin, imageSearchToolviewPlugin } from "./tools/image-search";
 import { inspectImageRenderer } from "./tools/inspect-image";
 import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
@@ -195,8 +196,6 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		vibe_wait: vibeRenderer,
 		vibe_kill: vibeRenderer,
 		vibe_list: vibeRenderer,
-		image_search: imageSearchRenderer,
-		reverse_image_search: reverseImageSearchRenderer,
 		wait_for_script: waitForScriptRenderer,
 		web_search: webSearchRenderer,
 		write: writeRenderer,
@@ -218,15 +217,27 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
  */
 let builtinsInstalled = false;
 let builtinToolViewsCache: Readonly<Record<string, ToolRenderer>> | null = null;
+const builtinPluginToolNames = new Set<string>();
 function builtinToolViews(): Readonly<Record<string, ToolRenderer>> {
 	builtinToolViewsCache ??= makeBuiltinToolViews();
 	return builtinToolViewsCache;
+}
+function builtinClientPlugins(): readonly ClientToolViewPlugin[] {
+	return [imageGallerySlotPlugin, imageSearchToolviewPlugin];
 }
 function ensureBuiltins(): void {
 	if (builtinsInstalled) return;
 	builtinsInstalled = true;
 	for (const [key, renderer] of Object.entries(builtinToolViews())) {
 		if (!toolViewSlots.has(key)) toolViewSlots.set(key, { renderer, owner: 0 });
+	}
+	bindToolViewSlotRegistrar(registerToolViewSlot);
+	const before = new Set(toolViewSlots.keys());
+	for (const plugin of builtinClientPlugins()) {
+		mountClientToolViewPlugin(plugin);
+	}
+	for (const key of toolViewSlots.keys()) {
+		if (!before.has(key)) builtinPluginToolNames.add(key);
 	}
 }
 
@@ -329,7 +340,7 @@ export function readableToolName(name: string): string {
  *  test guards the two against drift. */
 export function builtinRendererToolNames(): string[] {
 	ensureBuiltins();
-	return Object.keys(builtinToolViews());
+	return [...new Set([...Object.keys(builtinToolViews()), ...builtinPluginToolNames])];
 }
 
 /** One restore per currently registered extension view. */

@@ -1,9 +1,17 @@
-/** `image_search` & `reverse_image_search` — thumbnail card grid renderers. */
+/**
+ * `image_search` & `reverse_image_search` — Cordis-style client toolview plugin.
+ *
+ * Pure state derivation lives in `models/image-search-model.ts`; thumbnail grid
+ * rendering delegates through the `tool.call.images` slot so gallery chrome can
+ * be replaced independently of the tool rows.
+ */
 import { type ReactNode, useState } from "react";
 import { t } from "../../i18n/index.js";
+import { imageSearchCardModel, reverseImageCardModel } from "../models/image-search-model";
 import { Badge, Badges, InvalidArg, Note, ResultText } from "../parts";
+import { type ClientToolViewPlugin, resolveToolImageGallerySlot, type ToolImageGalleryProps } from "../slots";
 import type { ToolRenderer, ToolRenderProps } from "../types";
-import { detailsRecord, isRecord, normalizeWs, num, resultTextOf, str, truncate } from "../util";
+import { normalizeWs, truncate } from "../util";
 
 function handleExternalLinkClick(e: React.MouseEvent<HTMLElement>): void {
 	const linkEl = (e.target as HTMLElement).closest<HTMLElement>("a[href]");
@@ -13,21 +21,6 @@ function handleExternalLinkClick(e: React.MouseEvent<HTMLElement>): void {
 		e.preventDefault();
 		window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: href } }));
 	}
-}
-
-function getDomain(url: string | null): string {
-	if (!url) return "";
-	try {
-		return new URL(url).hostname.replace(/^www\./i, "");
-	} catch {
-		return "";
-	}
-}
-
-function basenameOf(filePath: string): string {
-	const normalized = filePath.replace(/\\/g, "/");
-	const parts = normalized.split("/").filter(Boolean);
-	return parts[parts.length - 1] ?? filePath;
 }
 
 function ImageThumb({
@@ -75,6 +68,81 @@ function ImageThumb({
 	);
 }
 
+/** Default `tool.call.images` gallery component rendered inside image-search cards. */
+export function DefaultToolImageGallery({
+	items,
+	emptyText,
+	mediaTitle,
+	openImageLabel,
+	untitledLabel,
+	formatMatchPercent,
+}: ToolImageGalleryProps): ReactNode {
+	if (items.length === 0) {
+		return <div className="tv-library-empty">{emptyText}</div>;
+	}
+
+	return (
+		<div className="tv-imgsearch-grid">
+			{items.map(item => {
+				const title = item.title ?? untitledLabel;
+				const overlayBadge =
+					item.dimensions ??
+					(item.similarityPercent !== null && formatMatchPercent
+						? formatMatchPercent(item.similarityPercent)
+						: null);
+
+				return (
+					<article key={item.id} className="tv-imgsearch-card">
+						{item.mediaHref ? (
+							<a
+								className="tv-imgsearch-media"
+								href={item.mediaHref}
+								target="_blank"
+								rel="noreferrer"
+								title={mediaTitle}
+							>
+								<ImageThumb thumbnailUrl={item.thumbnailUrl} imageUrl={item.imageUrl} alt={title} />
+								{overlayBadge && <span className="tv-imgsearch-dims">{overlayBadge}</span>}
+							</a>
+						) : (
+							<div className="tv-imgsearch-media">
+								<ImageThumb thumbnailUrl={item.thumbnailUrl} imageUrl={item.imageUrl} alt={title} />
+								{overlayBadge && <span className="tv-imgsearch-dims">{overlayBadge}</span>}
+							</div>
+						)}
+						<div className="tv-imgsearch-meta">
+							{item.titleHref ? (
+								<a
+									className="tv-imgsearch-title"
+									href={item.titleHref}
+									target="_blank"
+									rel="noreferrer"
+									title={title}
+								>
+									{title}
+								</a>
+							) : (
+								<span className="tv-imgsearch-title" title={title}>
+									{title}
+								</span>
+							)}
+							{item.snippet && <p className="tv-imgsearch-snippet">{truncate(item.snippet, 90)}</p>}
+							<div className="tv-imgsearch-sub">
+								{item.domain && <span className="tv-imgsearch-domain">{item.domain}</span>}
+								{item.openImageHref && (
+									<a className="tv-imgsearch-link" href={item.openImageHref} target="_blank" rel="noreferrer">
+										{openImageLabel}
+									</a>
+								)}
+							</div>
+						</div>
+					</article>
+				);
+			})}
+		</div>
+	);
+}
+
 function SearchSkeleton({ label }: { label: string | null }): ReactNode {
 	return (
 		<div className="tv-imgsearch-loading">
@@ -94,254 +162,121 @@ function SearchSkeleton({ label }: { label: string | null }): ReactNode {
 	);
 }
 
-function ImageSearchSummary({ args, result }: ToolRenderProps): ReactNode {
-	const query = str(args.query);
-	const aspect = str(args.aspect);
-	const details = detailsRecord(result);
-	const count = details && Array.isArray(details.results) ? details.results.length : null;
-	const provider = details ? str(details.provider) : null;
+function ImageSearchSummary({ args, result, running }: ToolRenderProps): ReactNode {
+	const model = imageSearchCardModel(args, result, Boolean(running));
 	return (
 		<>
-			{query === null ? (
+			{model.query === null ? (
 				<InvalidArg what="query" />
 			) : (
-				<span className="tv-pattern">{truncate(normalizeWs(query), 80)}</span>
+				<span className="tv-pattern">{truncate(normalizeWs(model.query), 80)}</span>
 			)}
-			{aspect && aspect !== "any" && <Badge>{aspect}</Badge>}
-			{provider && <Badge>{provider}</Badge>}
-			{count !== null && <Badge tone="accent">{t("tools.resultsWithCount", { count: String(count) })}</Badge>}
+			{model.aspect && model.aspect !== "any" && <Badge>{model.aspect}</Badge>}
+			{model.provider && <Badge>{model.provider}</Badge>}
+			{model.phase === "ready" && (
+				<Badge tone="accent">{t("tools.resultsWithCount", { count: String(model.items.length) })}</Badge>
+			)}
 		</>
 	);
 }
 
 function ImageSearchBody({ args, result, running }: ToolRenderProps): ReactNode {
-	const query = str(args.query);
-	const aspect = str(args.aspect);
-	const details = detailsRecord(result);
-	const isError = result?.isError === true;
-	const provider = details ? str(details.provider) : null;
-	const results = details && Array.isArray(details.results) ? details.results.filter(isRecord) : null;
-	const notes =
-		details && Array.isArray(details.notes) ? details.notes.filter((n): n is string => typeof n === "string") : [];
+	const model = imageSearchCardModel(args, result, Boolean(running));
 
-	if (running && !details) {
-		return <SearchSkeleton label={query} />;
+	if (model.phase === "running") {
+		return <SearchSkeleton label={model.query} />;
 	}
-
-	if (isError) {
-		const errorText = resultTextOf(result).trim();
-		return <div className="tv-library-error">{errorText || t("tools.error")}</div>;
+	if (model.phase === "error") {
+		return <div className="tv-library-error">{model.errorText || t("tools.error")}</div>;
 	}
-
-	if (!results) {
+	if (model.phase === "fallback") {
 		return <ResultText result={result} />;
 	}
+
+	const Gallery = resolveToolImageGallerySlot() ?? DefaultToolImageGallery;
 
 	return (
 		<div className="tv-imgsearch" onClick={handleExternalLinkClick}>
 			<Badges
 				items={[
-					provider,
-					aspect && aspect !== "any" && aspect,
-					t("tools.resultsWithCount", { count: String(results.length) }),
+					model.provider,
+					model.aspect && model.aspect !== "any" && model.aspect,
+					t("tools.resultsWithCount", { count: String(model.items.length) }),
 				]}
 			/>
-			{notes.map((note, i) => (
+			{model.notes.map((note, i) => (
 				<Note key={i}>{note}</Note>
 			))}
-			{results.length === 0 ? (
-				<div className="tv-library-empty">{t("tools.imageSearchNoResults")}</div>
-			) : (
-				<div className="tv-imgsearch-grid">
-					{results.map((item, index) => {
-						const title = str(item.title)?.trim() || t("tools.untitled");
-						const imageUrl = str(item.imageUrl);
-						const thumbnailUrl = str(item.thumbnailUrl);
-						const sourceUrl = str(item.sourceUrl);
-						const domain = str(item.sourceDomain) ?? getDomain(sourceUrl ?? imageUrl);
-						const width = num(item.width);
-						const height = num(item.height);
-						const dims = width && height ? `${width}×${height}` : null;
-						const primaryHref = imageUrl ?? sourceUrl;
-						const footerHref = sourceUrl ?? imageUrl;
-
-						return (
-							<article key={`${imageUrl ?? sourceUrl ?? index}`} className="tv-imgsearch-card">
-								{primaryHref ? (
-									<a
-										className="tv-imgsearch-media"
-										href={primaryHref}
-										target="_blank"
-										rel="noreferrer"
-										title={t("tools.imageSearchOpenImage")}
-									>
-										<ImageThumb thumbnailUrl={thumbnailUrl} imageUrl={imageUrl} alt={title} />
-										{dims && <span className="tv-imgsearch-dims">{dims}</span>}
-									</a>
-								) : (
-									<div className="tv-imgsearch-media">
-										<ImageThumb thumbnailUrl={thumbnailUrl} imageUrl={imageUrl} alt={title} />
-										{dims && <span className="tv-imgsearch-dims">{dims}</span>}
-									</div>
-								)}
-								<div className="tv-imgsearch-meta">
-									{footerHref ? (
-										<a
-											className="tv-imgsearch-title"
-											href={footerHref}
-											target="_blank"
-											rel="noreferrer"
-											title={title}
-										>
-											{title}
-										</a>
-									) : (
-										<span className="tv-imgsearch-title" title={title}>
-											{title}
-										</span>
-									)}
-									<div className="tv-imgsearch-sub">
-										{domain && <span className="tv-imgsearch-domain">{domain}</span>}
-										{sourceUrl && imageUrl && sourceUrl !== imageUrl && (
-											<a className="tv-imgsearch-link" href={imageUrl} target="_blank" rel="noreferrer">
-												{t("tools.imageSearchOpenImage")}
-											</a>
-										)}
-									</div>
-								</div>
-							</article>
-						);
-					})}
-				</div>
-			)}
+			<Gallery
+				items={model.items}
+				emptyText={t("tools.imageSearchNoResults")}
+				mediaTitle={t("tools.imageSearchOpenImage")}
+				openImageLabel={t("tools.imageSearchOpenImage")}
+				untitledLabel={t("tools.untitled")}
+			/>
 		</div>
 	);
 }
 
-function ReverseImageSummary({ args, result }: ToolRenderProps): ReactNode {
-	const imageUrl = str(args.image_url);
-	const imagePath = str(args.image_path);
-	const label = imageUrl ? getDomain(imageUrl) || truncate(imageUrl, 60) : imagePath ? basenameOf(imagePath) : null;
-	const details = detailsRecord(result);
-	const count = details && Array.isArray(details.matches) ? details.matches.length : null;
-	const provider = details ? str(details.provider) : null;
-	const bestGuess = details ? str(details.bestGuess) : null;
-
+function ReverseImageSummary({ args, result, running }: ToolRenderProps): ReactNode {
+	const model = reverseImageCardModel(args, result, Boolean(running));
 	return (
 		<>
-			{label ? <span className="tv-pattern">{truncate(label, 72)}</span> : <InvalidArg what="image_url" />}
-			{bestGuess && <Badge tone="accent">{truncate(bestGuess, 36)}</Badge>}
-			{provider && <Badge>{provider}</Badge>}
-			{count !== null && <Badge>{t("tools.resultsWithCount", { count: String(count) })}</Badge>}
+			{model.inputLabel ? (
+				<span className="tv-pattern">{truncate(model.inputLabel, 72)}</span>
+			) : (
+				<InvalidArg what="image_url" />
+			)}
+			{model.bestGuess && <Badge tone="accent">{truncate(model.bestGuess, 36)}</Badge>}
+			{model.provider && <Badge>{model.provider}</Badge>}
+			{model.phase === "ready" && (
+				<Badge>{t("tools.resultsWithCount", { count: String(model.items.length) })}</Badge>
+			)}
 		</>
 	);
 }
 
 function ReverseImageBody({ args, result, running }: ToolRenderProps): ReactNode {
-	const imageUrl = str(args.image_url);
-	const imagePath = str(args.image_path);
-	const details = detailsRecord(result);
-	const isError = result?.isError === true;
-	const provider = details ? str(details.provider) : null;
-	const bestGuess = details ? str(details.bestGuess) : null;
-	const inputObj = details && isRecord(details.input) ? details.input : null;
-	const inputKind = inputObj ? str(inputObj.kind) : null;
-	const matches = details && Array.isArray(details.matches) ? details.matches.filter(isRecord) : null;
-	const notes =
-		details && Array.isArray(details.notes) ? details.notes.filter((n): n is string => typeof n === "string") : [];
+	const model = reverseImageCardModel(args, result, Boolean(running));
 
-	if (running && !details) {
-		return <SearchSkeleton label={imageUrl ?? imagePath} />;
+	if (model.phase === "running") {
+		return <SearchSkeleton label={model.inputRef} />;
 	}
-
-	if (isError) {
-		const errorText = resultTextOf(result).trim();
-		return <div className="tv-library-error">{errorText || t("tools.error")}</div>;
+	if (model.phase === "error") {
+		return <div className="tv-library-error">{model.errorText || t("tools.error")}</div>;
 	}
-
-	if (!matches) {
+	if (model.phase === "fallback") {
 		return <ResultText result={result} />;
 	}
 
+	const Gallery = resolveToolImageGallerySlot() ?? DefaultToolImageGallery;
+
 	return (
 		<div className="tv-imgsearch" onClick={handleExternalLinkClick}>
-			<Badges items={[provider, inputKind, t("tools.resultsWithCount", { count: String(matches.length) })]} />
-			{bestGuess && (
+			<Badges
+				items={[
+					model.provider,
+					model.inputKind,
+					t("tools.resultsWithCount", { count: String(model.items.length) }),
+				]}
+			/>
+			{model.bestGuess && (
 				<div className="tv-imgsearch-guess">
 					<span className="tv-imgsearch-guess-k">{t("tools.imageSearchBestGuess")}</span>
-					<span className="tv-imgsearch-guess-v">{bestGuess}</span>
+					<span className="tv-imgsearch-guess-v">{model.bestGuess}</span>
 				</div>
 			)}
-			{notes.map((note, i) => (
+			{model.notes.map((note, i) => (
 				<Note key={i}>{note}</Note>
 			))}
-			{matches.length === 0 ? (
-				<div className="tv-library-empty">{t("tools.imageSearchNoResults")}</div>
-			) : (
-				<div className="tv-imgsearch-grid">
-					{matches.map((match, index) => {
-						const title = str(match.title)?.trim() || t("tools.untitled");
-						const pageUrl = str(match.pageUrl);
-						const matchImg = str(match.imageUrl);
-						const thumbUrl = str(match.thumbnailUrl);
-						const domain = str(match.sourceDomain) ?? getDomain(pageUrl ?? matchImg);
-						const snippet = str(match.snippet);
-						const rawSim = num(match.similarity);
-						const simPct = rawSim !== null ? (rawSim <= 1 ? rawSim * 100 : rawSim) : null;
-
-						return (
-							<article key={`${pageUrl ?? matchImg ?? index}`} className="tv-imgsearch-card">
-								{pageUrl ? (
-									<a
-										className="tv-imgsearch-media"
-										href={pageUrl}
-										target="_blank"
-										rel="noreferrer"
-										title={t("tools.imageSearchOpenSource")}
-									>
-										<ImageThumb thumbnailUrl={thumbUrl} imageUrl={matchImg} alt={title} />
-										{simPct !== null && (
-											<span className="tv-imgsearch-dims">
-												{t("tools.imageSearchMatchPercent", { percent: simPct.toFixed(0) })}
-											</span>
-										)}
-									</a>
-								) : (
-									<div className="tv-imgsearch-media">
-										<ImageThumb thumbnailUrl={thumbUrl} imageUrl={matchImg} alt={title} />
-									</div>
-								)}
-								<div className="tv-imgsearch-meta">
-									{pageUrl ? (
-										<a
-											className="tv-imgsearch-title"
-											href={pageUrl}
-											target="_blank"
-											rel="noreferrer"
-											title={title}
-										>
-											{title}
-										</a>
-									) : (
-										<span className="tv-imgsearch-title" title={title}>
-											{title}
-										</span>
-									)}
-									{snippet && <p className="tv-imgsearch-snippet">{truncate(snippet, 90)}</p>}
-									<div className="tv-imgsearch-sub">
-										{domain && <span className="tv-imgsearch-domain">{domain}</span>}
-										{matchImg && matchImg !== pageUrl && (
-											<a className="tv-imgsearch-link" href={matchImg} target="_blank" rel="noreferrer">
-												{t("tools.imageSearchOpenImage")}
-											</a>
-										)}
-									</div>
-								</div>
-							</article>
-						);
-					})}
-				</div>
-			)}
+			<Gallery
+				items={model.items}
+				emptyText={t("tools.imageSearchNoResults")}
+				mediaTitle={t("tools.imageSearchOpenSource")}
+				openImageLabel={t("tools.imageSearchOpenImage")}
+				untitledLabel={t("tools.untitled")}
+				formatMatchPercent={percent => t("tools.imageSearchMatchPercent", { percent: percent.toFixed(0) })}
+			/>
 		</div>
 	);
 }
@@ -354,4 +289,30 @@ export const imageSearchRenderer: ToolRenderer = {
 export const reverseImageSearchRenderer: ToolRenderer = {
 	Summary: ReverseImageSummary,
 	Body: ReverseImageBody,
+};
+
+/** Default `tool.call.images` slot contributor. */
+export const imageGallerySlotPlugin: ClientToolViewPlugin = {
+	name: "tool-image-gallery-slot",
+	inject: ["slots"],
+	apply(ctx) {
+		return ctx.slots.inject("tool.call.images", function* () {
+			yield ctx.slots.register({ name: "tool.call.images" }, DefaultToolImageGallery);
+		});
+	},
+};
+
+/** Cordis-style client plugin registering `image_search` & `reverse_image_search` into `tool.call.toolview`. */
+export const imageSearchToolviewPlugin: ClientToolViewPlugin = {
+	name: "image-search-toolview",
+	inject: ["slots"],
+	apply(ctx) {
+		return ctx.slots.inject("tool.call.toolview", function* () {
+			yield ctx.slots.register({ name: "tool.call.toolview", key: "image_search" }, imageSearchRenderer);
+			yield ctx.slots.register(
+				{ name: "tool.call.toolview", key: "reverse_image_search" },
+				reverseImageSearchRenderer,
+			);
+		});
+	},
 };
