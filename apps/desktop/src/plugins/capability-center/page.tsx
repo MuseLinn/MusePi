@@ -30,6 +30,7 @@ import { ScrollEdgeBlur, ScrollHeaderHost, ScrollHeaderScope } from "@musepi/cli
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ConnectorsSettingsPage from "../connectors-settings/page";
+import { ClientExtensionsSection } from "./ClientExtensionsSection";
 
 /** First-class Skills / Plugins / Marketplace page owned by the desktop Cordis plugin.
  *  The tab UNION lives in `lib/capability-nav` so the second-tier panel and
@@ -385,6 +386,7 @@ export function CapabilityCenterPage({
 									onCountChange={setPluginCount}
 									onInventoryCountChange={setInventoryCount}
 								/>
+								<ClientExtensionsSection searchQuery={pluginsMode === "manage" ? pluginsQuery : undefined} />
 								{pluginsMode === "manage" && (
 									<div className="gui-capability-connectors">
 										<ConnectorsSettingsPage

@@ -5508,6 +5508,106 @@
 	min-height: 60px;
 	contain: layout style;
 }
+.gui-client-ext-section {
+	margin-top: 18px;
+}
+.gui-client-ext-head {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 0 2px 4px;
+}
+.gui-client-ext-title {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.gui-client-ext-count {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	font-variant-numeric: tabular-nums;
+}
+.gui-client-ext-card {
+	justify-content: space-between;
+}
+.gui-client-ext-main {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+.gui-client-ext-name-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.gui-client-ext-name {
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--color-text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-client-ext-kind {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	flex-shrink: 0;
+}
+.gui-client-ext-meta {
+	font-size: 11px;
+	color: var(--color-text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-client-ext-error {
+	font-size: 11px;
+	color: var(--color-danger, #c44536);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.gui-client-ext-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+.gui-client-ext-status {
+	font-size: 11px;
+	font-weight: 500;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--color-surface-subtle, rgba(0, 0, 0, 0.04));
+	color: var(--color-text-muted);
+}
+.gui-client-ext-status[data-status="active"] {
+	color: var(--color-success, #2d7a4b);
+}
+.gui-client-ext-status[data-status="error"] {
+	color: var(--color-danger, #c44536);
+}
+.gui-client-ext-retry {
+	font-size: 11px;
+	font-weight: 500;
+	padding: 3px 9px;
+	border-radius: 6px;
+	border: 1px solid var(--color-border-subtle, rgba(0, 0, 0, 0.12));
+	background: transparent;
+	color: var(--color-text);
+	cursor: pointer;
+}
+.gui-client-ext-retry:hover:not(:disabled),
+.gui-client-ext-retry:focus-visible:not(:disabled) {
+	background: var(--color-surface-hover, rgba(0, 0, 0, 0.05));
+}
+.gui-client-ext-retry:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
 .gui-ext-plugins .gui-plugin-cards > .gui-ext-package-head {
 	grid-column: 1 / -1;
 }

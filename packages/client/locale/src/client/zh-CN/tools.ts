@@ -539,6 +539,14 @@ export const tools = {
 	"tools.extItemDisabled": "已停用",
 	"tools.extProvider": "来源",
 	"tools.extBuiltin": "内置",
+	"tools.clientExtensionsHeading": "客户端扩展",
+	"tools.clientExtStatusIdle": "待激活",
+	"tools.clientExtStatusLoading": "加载中",
+	"tools.clientExtStatusActive": "运行中",
+	"tools.clientExtStatusError": "加载失败",
+	"tools.clientExtRetry": "重试",
+	"tools.clientExtRetrying": "重试中…",
+	"tools.clientExtPagesLabel": "页面：{pages}",
 	// ── 内置插件配置项(daemon 注册表发 i18n 键,GUI tLoose 解析;键缺失时
 	//    回显原文,与 optionLabels 同一约定)────────────────────────────
 	"tools.extReadOnly": "只读",

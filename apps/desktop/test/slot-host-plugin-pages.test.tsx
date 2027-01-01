@@ -3,7 +3,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-GlobalRegistrator.register();
+const registeredHere = !GlobalRegistrator.isRegistered;
+if (registeredHere) GlobalRegistrator.register();
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 const {
@@ -22,7 +23,7 @@ const {
 } = await import("../src/lib/slot-host");
 
 afterAll(() => {
-	void GlobalRegistrator.unregister();
+	if (registeredHere) void GlobalRegistrator.unregister();
 });
 
 const roots: Array<{ root: Root; host: HTMLElement }> = [];

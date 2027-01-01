@@ -556,6 +556,14 @@ export const tools = {
 	"tools.extItemDisabled": "Disabled",
 	"tools.extProvider": "Source",
 	"tools.extBuiltin": "Built-in",
+	"tools.clientExtensionsHeading": "Client extensions",
+	"tools.clientExtStatusIdle": "Idle",
+	"tools.clientExtStatusLoading": "Loading",
+	"tools.clientExtStatusActive": "Active",
+	"tools.clientExtStatusError": "Error",
+	"tools.clientExtRetry": "Retry",
+	"tools.clientExtRetrying": "Retrying…",
+	"tools.clientExtPagesLabel": "Pages: {pages}",
 	// Built-in plugin config fields (the daemon registry emits i18n keys; the
 	// GUI resolves them via tLoose, falling back to the raw string — same
 	// convention as optionLabels).
