@@ -2,6 +2,7 @@ import { Disclosure } from "@musepi/client-ui-primitives/src/client/Disclosure";
 import { Camera, FileText, Globe, ListChecks, MessageSquareWarning, MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
+import { Output } from "../parts";
 import type { ToolRenderProps } from "../types";
 import { detailsRecord, homePath, isRecord, str } from "../util";
 
@@ -89,7 +90,7 @@ function RawData({ value }: { value?: string }): ReactNode {
 	if (!value) return null;
 	return (
 		<Disclosure className="tv-browser-raw" summary={t("tools.rawData")}>
-			<pre>{value}</pre>
+			<Output text={value} variant="plain" maxLines={40} />
 		</Disclosure>
 	);
 }
@@ -116,7 +117,13 @@ function WaitCard({ result, raw }: { result: Record<string, unknown>; raw?: stri
 			<div className="tv-browser-structured-head">
 				<span>{t("tools.browserLastObserved")}</span>
 			</div>
-			<pre className="tv-browser-text-content">{JSON.stringify(result.lastObserved, null, 2)}</pre>
+			<Output
+				text={JSON.stringify(result.lastObserved, null, 2)}
+				lang="json"
+				variant="plain"
+				maxLines={24}
+				className="tv-browser-text-content"
+			/>
 			<RawData value={raw} />
 		</section>
 	);
@@ -284,7 +291,7 @@ function TextCard({ page, raw }: { page: Record<string, unknown>; raw?: string }
 				{str(page.capturedAt) && <Row label={t("tools.browserCapturedAt")} value={str(page.capturedAt)!} mono />}
 				{str(page.nextCursor) && <Row label={t("tools.browserNextCursor")} value={str(page.nextCursor)!} mono />}
 			</div>
-			<pre className="tv-browser-text-content">{str(page.text) ?? ""}</pre>
+			<Output text={str(page.text) ?? ""} variant="plain" maxLines={40} className="tv-browser-text-content" />
 			<RawData value={raw} />
 		</section>
 	);

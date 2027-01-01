@@ -5,7 +5,7 @@ import { WidgetHeadActionsSlot } from "../../widgets/chrome";
 import { WidgetErrorBoundary } from "../../widgets/error-boundary";
 import { useWidgetRegistryVersion, widgetDef } from "../../widgets/registry";
 import type { WidgetSource } from "../../widgets/source";
-import { ResultText } from "../parts";
+import { Output, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, isRecord, str } from "../util";
 
@@ -126,9 +126,15 @@ export function InlineWidget({
 			<WidgetHeadActionsSlot.Provider value={headSlot}>
 				<div className="tv-widget-body">
 					{codeView ? (
-						<pre className="tv-widget-code" data-lang={codeView.lang} aria-label={t("settings.widgetSource")}>
-							{codeView.text}
-						</pre>
+						<Output
+							text={codeView.text}
+							lang={codeView.lang}
+							variant="code"
+							maxLines={80}
+							className="tv-widget-code"
+							ariaLabel={t("settings.widgetSource")}
+							dataLang={codeView.lang}
+						/>
 					) : (
 						<WidgetErrorBoundary>
 							<def.Component

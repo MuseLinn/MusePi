@@ -116,13 +116,30 @@ export interface OutputProps {
 	title?: string;
 	/** Drop the inset background (inline in flow). */
 	bare?: boolean;
+	/** Extra `.tv-*` class name(s) applied to the inner `<pre>`. */
+	className?: string;
+	/** Accessible label forwarded to the inner `<pre>`. */
+	ariaLabel?: string;
+	/** Optional `data-lang` attribute forwarded to the inner `<pre>`. */
+	dataLang?: string;
 }
 
 /**
  * Expandable text block — the workhorse for command output, file previews,
  * search results. Tabs are widened, ANSI escapes stripped.
  */
-export function Output({ text, maxLines = 10, lang, error, variant = "plain", title, bare }: OutputProps): ReactNode {
+export function Output({
+	text,
+	maxLines = 10,
+	lang,
+	error,
+	variant = "plain",
+	title,
+	bare,
+	className,
+	ariaLabel,
+	dataLang,
+}: OutputProps): ReactNode {
 	const [expanded, setExpanded] = useState(false);
 	const clean = useMemo(() => replaceTabs(stripAnsi(text)).replace(/\n+$/, ""), [text]);
 	const lines = useMemo(() => clean.split("\n"), [clean]);
@@ -133,13 +150,21 @@ export function Output({ text, maxLines = 10, lang, error, variant = "plain", ti
 	if (variant === "plain") classes.push("tv-pre--wrap");
 	if (error) classes.push("tv-pre--error");
 	if (bare) classes.push("tv-pre--bare");
+	if (className) classes.push(className);
 	return (
 		<div className="tv-out">
 			{title && <div className="tv-out-title">{title}</div>}
 			{html !== null ? (
-				<pre className={classes.join(" ")} dangerouslySetInnerHTML={{ __html: html }} />
+				<pre
+					className={classes.join(" ")}
+					aria-label={ariaLabel}
+					data-lang={dataLang}
+					dangerouslySetInnerHTML={{ __html: html }}
+				/>
 			) : (
-				<pre className={classes.join(" ")}>{shown}</pre>
+				<pre className={classes.join(" ")} aria-label={ariaLabel} data-lang={dataLang}>
+					{shown}
+				</pre>
 			)}
 			{collapsible && (
 				<button type="button" className="tv-expand" onClick={() => setExpanded(v => !v)}>
@@ -158,14 +183,31 @@ export function CodeBlock({
 	lang,
 	title,
 	maxLines = 14,
+	className,
+	ariaLabel,
+	dataLang,
 }: {
 	code: string;
 	lang?: string | null;
 	title?: string;
 	maxLines?: number;
+	className?: string;
+	ariaLabel?: string;
+	dataLang?: string;
 }): ReactNode {
 	if (!code) return null;
-	return <Output text={code} lang={lang} maxLines={maxLines} variant="code" title={title} />;
+	return (
+		<Output
+			text={code}
+			lang={lang}
+			maxLines={maxLines}
+			variant="code"
+			title={title}
+			className={className}
+			ariaLabel={ariaLabel}
+			dataLang={dataLang}
+		/>
+	);
 }
 
 /**
