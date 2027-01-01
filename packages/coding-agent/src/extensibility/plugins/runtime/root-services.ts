@@ -35,6 +35,8 @@ import { DesignSystemsService } from "../services/design-systems-service";
 import { DestinationsService } from "../services/destinations-service";
 import { FilesService } from "../services/files-service";
 import { FlagsService } from "../services/flags-service";
+import { FsService } from "../services/fs-service";
+import { LlmBridgeService } from "../services/llm-service";
 import { MagicKeywordsService } from "../services/magic-keywords-service";
 import { MediaProvidersService } from "../services/media-providers-service";
 import { MemoryService } from "../services/memory-service";
@@ -47,6 +49,7 @@ import { ServicesService } from "../services/services-service";
 import { SessionActionsService } from "../services/session-actions-service";
 import { SessionService } from "../services/session-service";
 import { SettingsService } from "../services/settings-service";
+import { ShellService } from "../services/shell-service";
 import { SkillsService } from "../services/skills-service";
 import { SkinsService } from "../services/skins-service";
 import { SlotsService } from "../services/slots-service";
@@ -85,6 +88,9 @@ const ROOT_SERVICES = [
 	SessionService,
 	UiService,
 	FilesService,
+	FsService,
+	ShellService,
+	LlmBridgeService,
 	ServicesService,
 	ModesService,
 	DesignSystemsService,

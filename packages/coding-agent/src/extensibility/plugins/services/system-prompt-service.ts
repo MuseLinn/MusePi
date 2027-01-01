@@ -25,6 +25,78 @@ import { currentSessionScope } from "../../extensions/session-dispatch";
 import type { ExtensionPromptSection } from "../../extensions/types";
 import { pluginHostOwner, pluginOf } from "./plugin-carrier";
 
+/** Centrally allocated prompt-section order table for portable plugins. */
+export const PROMPT_SECTION_ORDERS = {
+	HARNESS_IDENTITY: -1000,
+	DEPLOYMENT_PERSONA_PREFIX: 0,
+	BEHAVIOR_PROGRESS_UPDATES: 100,
+	PLAN_POLICY: 500,
+	TEAM_POLICY: 600,
+	PTC_ONLY: 800,
+	FILE_REFERENCE: 900,
+	TOOL_BASH: 1000,
+	TOOL_PWSH: 1010,
+	TOOL_READ: 1100,
+	TOOL_WRITE: 1200,
+	TOOL_EDIT: 1300,
+	TOOL_APPLY_PATCH: 1350,
+	TOOL_GLOB: 1400,
+	TOOL_GREP: 1500,
+	TOOL_JOBS: 1600,
+	TOOL_PTY: 1700,
+	TOOL_PTY_PANEL: 1710,
+	TOOL_WEB_SEARCH: 2000,
+	TOOL_WEB_FETCH: 2100,
+	TOOL_LSP: 2200,
+	TOOL_SESSION_QUERY: 2300,
+	TOOL_GOAL: 2400,
+	TOOL_SCHEDULE: 2500,
+	TOOL_SUBAGENT: 2800,
+	TOOL_REPORT: 2900,
+	TOOL_COMPUTER_USE: 3000,
+	MCP_SERVERS: 3100,
+	TOOLS_SDK: 5000,
+	DELIVERABLE_FILE_REFERENCES: 9000,
+	HARNESS_SOURCE: 10000,
+	WEB_SURFACE: 10100,
+	DEPLOYMENT_PERSONA_SUFFIX: 10200,
+} as const;
+
+export type PromptSectionOrderName = keyof typeof PROMPT_SECTION_ORDERS;
+
+/** Centrally allocated runtime-context order table for portable plugins. */
+export const PROMPT_CONTEXT_ORDERS = {
+	WORKING_DIRECTORY: 100,
+	OTHER_DIRECTORIES: 105,
+	SANDBOX_POLICY: 110,
+	APPROVAL_POLICY: 115,
+	SUBAGENT_DELEGATION: 120,
+	HARNESS_SOURCE: 200,
+	WEB_SURFACE: 210,
+	PLUGIN_CLIS: 220,
+} as const;
+
+export type PromptContextOrderName = keyof typeof PROMPT_CONTEXT_ORDERS;
+
+/** Dynamic runtime context contribution accepted by `ctx.systemPrompt.context()`. */
+export interface PromptContextContribution {
+	readonly name: string;
+	readonly order: number;
+	readonly text: ExtensionPromptSection["text"];
+	readonly interpolate?: boolean;
+	readonly required?: boolean;
+}
+
+/** Resolve either a named prompt section order or a numeric order value. */
+export function resolvePromptSectionOrder(order: PromptSectionOrderName | number): number {
+	if (typeof order === "number") return order;
+	const resolved = PROMPT_SECTION_ORDERS[order];
+	if (resolved === undefined) {
+		throw new RangeError(`Unknown prompt section order: "${String(order)}"`);
+	}
+	return resolved;
+}
+
 /** The `systemPrompt` service a plugin resolves. */
 export class SystemPromptService extends Service {
 	/** Plugins already warned about reading `host` outside a session; one warning each. */
@@ -34,6 +106,20 @@ export class SystemPromptService extends Service {
 		super(ctx, "systemPrompt");
 	}
 
+	/** Resolve a named section placement to its numeric order. */
+	getSectionOrder(name: PromptSectionOrderName): number {
+		return resolvePromptSectionOrder(name);
+	}
+
+	/** Resolve a named runtime-context placement to its numeric order. */
+	getContextOrder(name: PromptContextOrderName): number {
+		const resolved = PROMPT_CONTEXT_ORDERS[name];
+		if (resolved === undefined) {
+			throw new RangeError(`Unknown prompt context order: "${String(name)}"`);
+		}
+		return resolved;
+	}
+
 	/**
 	 * Contribute one prompt section.
 	 *
@@ -41,8 +127,36 @@ export class SystemPromptService extends Service {
 	 * plugin owns it for as long as its fiber lives, which is what makes unloading a plugin
 	 * remove its words from the prompt rather than leaving them behind.
 	 */
-	section(section: ExtensionPromptSection): void {
-		pluginOf(this.ctx, "systemPrompt").promptSections.push(section);
+	section(section: ExtensionPromptSection): () => void {
+		const plugin = pluginOf(this.ctx, "systemPrompt");
+		plugin.promptSections.push(section);
+		let disposed = false;
+		const cleanup = (): void => {
+			if (disposed) return;
+			disposed = true;
+			const idx = plugin.promptSections.indexOf(section);
+			if (idx >= 0) plugin.promptSections.splice(idx, 1);
+		};
+		const release = this.ctx.effect(() => cleanup, `systemPrompt.section(${section.name})`);
+		return () => {
+			cleanup();
+			release();
+		};
+	}
+
+	/**
+	 * Contribute one dynamic runtime context block.
+	 *
+	 * Mapped onto the calling plugin's prompt sections (with a `context:` prefix when
+	 * not already namespaced) and automatically reclaimed when the calling fiber disposes.
+	 */
+	context(entry: PromptContextContribution): () => void {
+		const mapped: ExtensionPromptSection = {
+			name: entry.name.startsWith("context:") ? entry.name : `context:${entry.name}`,
+			order: entry.order,
+			text: entry.text,
+		};
+		return this.section(mapped);
 	}
 
 	/**
