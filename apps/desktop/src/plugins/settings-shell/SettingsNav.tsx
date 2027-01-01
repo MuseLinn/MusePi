@@ -930,6 +930,19 @@ export function navGroups(
 	return groups;
 }
 
+/** Pre-indexed bilingual keyword tokens grouped by settings section. */
+const BILINGUAL_KEYWORDS_BY_SECTION = (() => {
+	const index = new Map<string, string[]>();
+	for (const entry of BILINGUAL_SETTINGS_ENTRIES) {
+		const tokens = entry.keywords.toLowerCase().split(/\s+/).filter(Boolean);
+		if (tokens.length === 0) continue;
+		const existing = index.get(entry.section);
+		if (existing) existing.push(...tokens);
+		else index.set(entry.section, tokens);
+	}
+	return index;
+})();
+
 /** Live filter over the nav groups: a group survives when the query hits an
  *  item's label or one of its keyword entries (see SECTION_SEARCH_TERMS).
  *  Shared by the inline search box and the collapsed-mode floating panel so
@@ -947,9 +960,7 @@ function filterNavGroups(groups: SettingsNavGroup[], query: string): SettingsNav
 				// a replaced page keeps the built-in keywords.
 				const termsKey = item.id.startsWith("ext:") ? (item.id.slice(4).split(".").pop() ?? item.id) : item.id;
 				if (bilingualHits.has(termsKey)) return true;
-				const bilingualKeywords = BILINGUAL_SETTINGS_ENTRIES.filter(e => e.section === termsKey)
-					.flatMap(e => e.keywords.toLowerCase().split(/\s+/))
-					.filter(Boolean);
+				const bilingualKeywords = BILINGUAL_KEYWORDS_BY_SECTION.get(termsKey) ?? [];
 				const terms = [...(SECTION_SEARCH_TERMS[termsKey] ?? []), ...(item.keywords ?? []), ...bilingualKeywords];
 				return terms.some(k => k.includes(q) || q.includes(k));
 			}),

@@ -231,7 +231,9 @@ function roundDurationsFor(sessionId: string): Map<number, number> {
 // by sessionId — they survive a session switch away and back (the exact case
 // the marker exists for). Ephemeral by scope: lost on app restart, never
 // persisted daemon-side. Pruned on session delete via clearUnviewedCompletions.
+const EMPTY_STRINGS: readonly string[] = [];
 const unviewedCompletedBySession = new Map<string, Set<string>>();
+let unviewedCompletedEpoch = 0;
 
 function unviewedCompletedFor(sessionId: string): Set<string> {
 	let s = unviewedCompletedBySession.get(sessionId);
@@ -244,7 +246,9 @@ function unviewedCompletedFor(sessionId: string): Set<string> {
 
 /** Drop a deleted session's unviewed-completion marks (session.delete path). */
 export function clearUnviewedCompletions(sessionId: string): void {
-	unviewedCompletedBySession.delete(sessionId);
+	if (unviewedCompletedBySession.delete(sessionId)) {
+		unviewedCompletedEpoch++;
+	}
 }
 
 export type { FocusReport } from "./notify";
@@ -295,9 +299,16 @@ export class GuiSessionStore {
 	#turnFileChanged = false;
 	#working = false;
 	#agents = new Map<string, AgentSnapshot>();
+	#agentsSnapshot: AgentSnapshot[] = [];
+	#agentsDirty = false;
 	#progress = new Map<string, SubagentProgressPayload>();
 	#lifecycle = new Map<string, SubagentLifecyclePayload>();
 	#approvals = new Map<string, ApprovalRequest>();
+	#approvalsSnapshot: ApprovalRequest[] = [];
+	#approvalsDirty = false;
+	#unviewedSnapshot: readonly string[] = EMPTY_STRINGS;
+	#unviewedDirty = true;
+	#unviewedEpoch = -1;
 	/** Whole current projection values by key; the host sends a baseline on
 	 *  resume and one change list per committed event afterwards. */
 	#projections = new Map<string, unknown>();
@@ -451,6 +462,7 @@ export class GuiSessionStore {
 				...(approval.alwaysAllow ? { alwaysAllow: approval.alwaysAllow } : {}),
 				...(approval.review ? { review: approval.review } : {}),
 			});
+			this.#approvalsDirty = true;
 			this.#recordSeededApproval(approval.requestId, approval.tool, approval.prompt);
 		}
 		for (const [key, value] of Object.entries(snapshot.projections?.values ?? {})) {
@@ -1153,6 +1165,20 @@ export class GuiSessionStore {
 			};
 			entries = [...entries, optimisticEntry];
 		}
+		if (this.#agentsDirty) {
+			this.#agentsSnapshot = [...this.#agents.values()];
+			this.#agentsDirty = false;
+		}
+		if (this.#approvalsDirty) {
+			this.#approvalsSnapshot = [...this.#approvals.values()];
+			this.#approvalsDirty = false;
+		}
+		if (this.#unviewedDirty || this.#unviewedEpoch !== unviewedCompletedEpoch) {
+			const unviewed = unviewedCompletedBySession.get(this.#sessionId);
+			this.#unviewedSnapshot = unviewed && unviewed.size > 0 ? [...unviewed] : EMPTY_STRINGS;
+			this.#unviewedDirty = false;
+			this.#unviewedEpoch = unviewedCompletedEpoch;
+		}
 		return {
 			sessionId: this.#sessionId,
 			entries,
@@ -1167,11 +1193,11 @@ export class GuiSessionStore {
 			working: this.#working,
 			cursor: snap.cursor,
 			historyLoading: this.#historyLoading,
-			agents: [...this.#agents.values()],
+			agents: this.#agentsSnapshot,
 			progress: this.#progress,
 			lifecycle: this.#lifecycle,
-			unviewedCompleted: [...unviewedCompletedFor(this.#sessionId)],
-			approvals: [...this.#approvals.values()],
+			unviewedCompleted: this.#unviewedSnapshot,
+			approvals: this.#approvalsSnapshot,
 			projections: this.#projections,
 			recap: this.#recap,
 			memoryActivity: this.#memoryActivity,
@@ -1436,6 +1462,7 @@ export class GuiSessionStore {
 			if (described) existing.displayName = described;
 			existing.agentName ??= p.agent;
 			this.#agents.set(p.id, existing);
+			this.#agentsDirty = true;
 		} else {
 			// First sight of a subagent: synthesize its AgentSnapshot (the
 			// daemon stream carries progress but no per-subagent start
@@ -1453,6 +1480,7 @@ export class GuiSessionStore {
 				createdAt: Date.now(),
 				lastActivity: Date.now(),
 			});
+			this.#agentsDirty = true;
 		}
 		return true;
 	}
@@ -1565,6 +1593,7 @@ export class GuiSessionStore {
 				...(expiresAt !== undefined ? { expiresAt } : {}),
 				...(onceOnly ? { onceOnly } : {}),
 			});
+			this.#approvalsDirty = true;
 			// The agent is asking the user a question (approval request). The
 			// centre note carries the decision identity — see #dispatchApprovalNote.
 			this.#dispatchApprovalNote(
@@ -1581,7 +1610,7 @@ export class GuiSessionStore {
 		if (event.kind === "approval-request-end") {
 			const p = event.payload as { requestId?: unknown };
 			if (typeof p?.requestId === "string") {
-				this.#approvals.delete(p.requestId);
+				if (this.#approvals.delete(p.requestId)) this.#approvalsDirty = true;
 				// The ask is settled — here, in the chat, or on another device.
 				// Its centre row leaves with the request it named, and the live
 				// card with it: a decided approval must not keep offering a
@@ -1608,7 +1637,10 @@ export class GuiSessionStore {
 				// Focus check happens here (event arrival), NOT at render:
 				// the daemon drops the lifecycle frame after this branch, so
 				// the completion fact is only observable at this instant.
-				if (documentUnfocused(ambientDoc())) unviewedCompletedFor(this.#sessionId).add(p.id);
+				if (documentUnfocused(ambientDoc())) {
+					unviewedCompletedFor(this.#sessionId).add(p.id);
+					this.#unviewedDirty = true;
+				}
 				// Sub-agent finished — notify before the frames are dropped.
 				dispatchNotification(
 					"subtask",
@@ -1632,6 +1664,7 @@ export class GuiSessionStore {
 			if (lifecycleRow && p.sessionFile != null) {
 				lifecycleRow.hasSessionFile = true;
 				this.#agents.set(p.id, lifecycleRow);
+				this.#agentsDirty = true;
 			}
 			// Terminal lifecycle: the progress/lifecycle frames are process
 			// data for live visuals — without this, long sessions keep one
@@ -1645,7 +1678,7 @@ export class GuiSessionStore {
 				// Revival / fresh run of a previously marked id: the old
 				// "completed-unviewed" fact no longer holds — drop the stale
 				// marker so the row can't show "新" while the agent re-runs.
-				unviewedCompletedFor(this.#sessionId).delete(p.id);
+				if (unviewedCompletedFor(this.#sessionId).delete(p.id)) this.#unviewedDirty = true;
 			}
 			return true;
 		}
@@ -2031,6 +2064,7 @@ export class GuiSessionStore {
 	/** Remove a resolved/denied approval from the pending set. */
 	dismissApproval(requestId: string): void {
 		if (this.#approvals.delete(requestId)) {
+			this.#approvalsDirty = true;
 			this.#snapshot = this.#buildSnapshot();
 			this.#emit();
 		}
@@ -2041,6 +2075,7 @@ export class GuiSessionStore {
 	markAgentViewed(agentId: string): void {
 		const unviewed = unviewedCompletedFor(this.#sessionId);
 		if (unviewed.delete(agentId)) {
+			this.#unviewedDirty = true;
 			this.#snapshot = this.#buildSnapshot();
 			this.#emit();
 		}

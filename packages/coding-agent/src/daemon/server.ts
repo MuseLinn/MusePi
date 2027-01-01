@@ -5952,7 +5952,7 @@ export class DaemonServer {
 				// conversation works (the GUI opens them snapshot-only via
 				// session.resume; activation makes them live again).
 				const live = this.#host.get(p.sessionId) ?? (await this.#host.activate(p.sessionId));
-				const sendHeader = live.agentSession.sessionManager.getHeader?.() as
+				const sendHeader = live.agentSession?.sessionManager?.getHeader?.() as
 					{ kind?: unknown; owner?: { kind?: unknown } } | null | undefined;
 				if (sendHeader?.kind === "group" || sendHeader?.owner?.kind === "group") {
 					throw new Error("Group timelines do not accept direct session.send; use group.send.");

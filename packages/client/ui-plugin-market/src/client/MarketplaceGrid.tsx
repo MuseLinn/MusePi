@@ -326,10 +326,10 @@ export function MarketplaceGrid({
 	);
 
 	// Discovered plugins stay in the catalog feed with `reviewed: false`.
-	const catalogEntries = useMemo(
-		() => [...entries, ...discovered.filter(d => !entries.some(e => e.repo === d.repo))],
-		[entries, discovered],
-	);
+	const catalogEntries = useMemo(() => {
+		const entryRepos = new Set(entries.map(e => e.repo));
+		return [...entries, ...discovered.filter(d => !entryRepos.has(d.repo))];
+	}, [entries, discovered]);
 
 	const filtered = useMemo(() => {
 		const q = filter.trim().toLowerCase();

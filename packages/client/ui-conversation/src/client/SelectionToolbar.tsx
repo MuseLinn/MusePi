@@ -944,37 +944,16 @@ export function SelectionToolbar({
 					role="dialog"
 					aria-label={t("annotation.commentLabel")}
 					style={{
-						position: "fixed",
-						zIndex: 61,
 						left: commentPanelLeft,
 						top: commentPanelBelow ? top + 42 : top - 6,
 						transform: commentPanelBelow ? "translateX(-50%)" : "translate(-50%, -100%)",
 						width: commentPanelWidth,
-						display: "flex",
-						flexDirection: "column",
-						gap: 8,
-						padding: "8px 10px",
-						border: "1px solid var(--border)",
-						borderRadius: "var(--radius-xl)",
-						background: "var(--color-surface-raised)",
-						boxShadow: "0 10px 32px rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.04)",
-						backdropFilter: "blur(var(--gui-glass-blur)) saturate(var(--gui-glass-saturate))",
-						pointerEvents: "auto",
 					}}
 				>
-					<span
-						title={pop.text}
-						style={{
-							overflow: "hidden",
-							color: "var(--color-text-muted)",
-							fontSize: "var(--ui-font-size-xs)",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-						}}
-					>
+					<span className="gui-select-pop-comment-quote" title={pop.text}>
 						{pop.text.replace(/\s+/g, " ")}
 					</span>
-					<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+					<div className="gui-select-pop-comment-row">
 						<input
 							ref={commentInputRef}
 							className="gui-select-pop-comment-input"
@@ -988,47 +967,15 @@ export function SelectionToolbar({
 								event.stopPropagation();
 								submitComment();
 							}}
-							style={{
-								flex: 1,
-								minWidth: 0,
-								padding: "5px 8px",
-								border: "1px solid var(--border)",
-								borderRadius: "var(--radius-lg)",
-								background: "var(--color-surface-sunken)",
-								color: "var(--color-text)",
-								fontSize: "var(--ui-font-size-sm)",
-								outline: "none",
-							}}
 						/>
-						<button
-							type="button"
-							onClick={closeComment}
-							style={{
-								padding: "4px 9px",
-								border: 0,
-								borderRadius: "var(--radius-lg)",
-								background: "transparent",
-								color: "var(--color-text-muted)",
-								fontSize: "var(--ui-font-size-xs)",
-								cursor: "pointer",
-							}}
-						>
+						<button type="button" className="gui-select-pop-comment-cancel" onClick={closeComment}>
 							{t("settings.cancel")}
 						</button>
 						<button
 							type="button"
+							className="gui-select-pop-comment-add"
 							disabled={!commentText.trim()}
 							onClick={submitComment}
-							style={{
-								padding: "4px 9px",
-								border: 0,
-								borderRadius: "var(--radius-lg)",
-								background: "var(--color-accent-soft)",
-								color: "var(--color-text)",
-								fontSize: "var(--ui-font-size-xs)",
-								cursor: commentText.trim() ? "pointer" : "default",
-								opacity: commentText.trim() ? 1 : 0.5,
-							}}
 						>
 							{t("settings.add")}
 						</button>

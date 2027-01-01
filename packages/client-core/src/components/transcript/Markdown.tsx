@@ -2372,15 +2372,6 @@ export const Markdown = memo(function Markdown({
 		chipifyMarkdownRoot(root, { onOpenBot });
 	}, [text, onOpenBot]);
 
-	// P1/P2: official-mermaid fallback for blocks beautiful-mermaid can't
-	// render synchronously (gantt/pie/timeline/…). A module-level
-	// MutationObserver (ensureMermaidFallbackObserver, idempotent) watches
-	// for .tr-mermaid-async placeholders appearing anywhere in the DOM —
-	// component-lifecycle/timing independent — and fills each with the
-	// debounced official-mermaid render (streaming blocks keep changing
-	// hash → their placeholder is replaced by the next sync render, and
-	// the stale timer's element is no longer connected).
-
 	// The copy button's feedback is applied to the rendered DOM (attribute +
 	// morphicon), not by rewriting the markdown HTML — a string swap replaced
 	// the whole body and dropped the icon element with it.

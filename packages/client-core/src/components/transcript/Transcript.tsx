@@ -4633,8 +4633,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const onScrollEnd = (): void => {
 			smoothScrollRef.current = false;
 		};
-		scroller.addEventListener("scroll", onScroll);
-		scroller.addEventListener("scrollend", onScrollEnd);
+		scroller.addEventListener("scroll", onScroll, { passive: true });
+		scroller.addEventListener("scrollend", onScrollEnd, { passive: true });
 		return () => {
 			scroller.removeEventListener("scroll", onScroll);
 			scroller.removeEventListener("scrollend", onScrollEnd);

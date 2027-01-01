@@ -133,7 +133,7 @@ export function DesignSystemHoverCard({
 	return createPortal(
 		<div
 			className={`gui-menu-popup gui-ds-hover${entered}`}
-			style={{ position: "fixed", left, top, width: PREVIEW_CARD_W, zIndex: 4200 }}
+			style={{ position: "fixed", left, top, width: PREVIEW_CARD_W, zIndex: "calc(var(--z-menu) + 100)" }}
 			role="tooltip"
 		>
 			<DesignSystemPreviewCard entry={entry} />

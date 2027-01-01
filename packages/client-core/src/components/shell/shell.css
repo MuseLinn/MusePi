@@ -492,11 +492,6 @@
 	position: absolute;
 	inset: -3px;
 }
-@media (pointer: coarse) {
-	.cvp-chip-close::after {
-		inset: -11px;
-	}
-}
 .cvp-chip-close:hover {
 	background: var(--glass-border);
 	color: var(--fg);
@@ -565,11 +560,6 @@
 	content: "";
 	position: absolute;
 	inset: -4px;
-}
-@media (pointer: coarse) {
-	.cvp-thumb-close::after {
-		inset: -12px;
-	}
 }
 .cvp-thumb-close:hover {
 	color: var(--fg);
@@ -5018,6 +5008,14 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 		min-width: 48px;
 		min-height: 48px;
 	}
+	.cvp-chip-close::after,
+	.sh-jobcard-collapse::after,
+	.bm-library-search-clear::after {
+		inset: -11px;
+	}
+	.cvp-thumb-close::after {
+		inset: -12px;
+	}
 	/* The collapsed rail is an `overflow: hidden` strip around its own toggle,
 	 * so the rail's border box must hold a 48px content box:
 	 * 48 + 8px × 2 inline padding + 1px × 2 border. The compound selector is
@@ -8128,11 +8126,6 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	position: absolute;
 	inset: -6px;
 }
-@media (pointer: coarse) {
-	.sh-attach-remove::after {
-		inset: -14px;
-	}
-}
 
 .sh-attach-remove:hover {
 	color: var(--fg);
@@ -10334,11 +10327,6 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	position: absolute;
 	inset: -3px;
 }
-@media (pointer: coarse) {
-	.sh-jobcard-collapse::after {
-		inset: -11px;
-	}
-}
 
 .sh-jobcard-collapse:hover,
 .sh-jobcard-collapse:focus-visible {
@@ -11740,11 +11728,6 @@ html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
 	content: "";
 	position: absolute;
 	inset: -3px;
-}
-@media (pointer: coarse) {
-	.bm-library-search-clear::after {
-		inset: -11px;
-	}
 }
 
 .bm-library-search-clear:hover,
