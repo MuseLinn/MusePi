@@ -3791,8 +3791,7 @@
 /* Followers are geometry for the FLIP only — never a clipped card on screen.
  * `visibility` keeps their boxes measurable without painting their pane,
  * borders, frost or glow through the translucent head. */
-.gui-action-toasts[data-deck="true"] .gui-action-toast:not(.gui-action-toast--closing)[data-stack-index="1"],
-.gui-action-toasts[data-deck="true"] .gui-action-toast:not(.gui-action-toast--closing)[data-stack-index="2"] {
+.gui-action-toasts[data-deck="true"] .gui-action-toast:not(.gui-action-toast--closing):not([data-stack-index="0"]) {
 	position: absolute;
 	top: 0;
 	right: 0;
@@ -3821,7 +3820,7 @@
 	pointer-events: none;
 	border: 0;
 	border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-	animation: gui-notification-shell-in 180ms ease both;
+	animation: gui-notification-shell-in var(--duration-settle, 200ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)) both;
 }
 
 .gui-action-toast-stack-shelf[data-depth="1"] {
@@ -3886,25 +3885,27 @@
 	color: var(--color-text-muted);
 }
 
-/* Exit: the row stays mounted for the keyframe's 180 ms. */
+/* Exit: the keyframe completes at 220ms inside the 240ms unmount window so
+ * the final opacity-0 frame lands cleanly without clipping or stuttering.
+ * `transform-origin` is fixed on the element (never changed inside `to {}`)
+ * so Chromium does not snap the origin on frame 0. */
 .gui-action-toast--closing {
 	pointer-events: none;
-	animation: gui-action-toast-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+	transform-origin: 100% 0;
+	will-change: transform, opacity;
+	animation: gui-action-toast-out 220ms var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1)) both;
 }
 
-/* A leaving card travels INTO the bell, not into the void.
- *
- * The reference measures the vector from the card's own corner to the bell's
- * centre and shrinks the card along it (`scale 0.15`), which is what makes a
- * dismissal read as "this note went where it lives" instead of "it faded". The
- * vector is handed in as `--gui-toast-exit-x/y` by the host, which measures it
- * while the card is still on screen; the fallbacks keep a card sane when the
- * bell has not measured itself yet (a deck rendered in a test harness). */
+/* A leaving card glides smoothly toward the bell and dissolves without
+ * crushing its backdrop-filter surface to an extreme scale. */
 @keyframes gui-action-toast-out {
+	from {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
 	to {
 		opacity: 0;
-		transform: translate(var(--gui-toast-exit-x, 0), var(--gui-toast-exit-y, 6px)) scale(0.15);
-		transform-origin: 100% 0;
+		transform: translate3d(var(--gui-toast-exit-x, 0), var(--gui-toast-exit-y, -12px), 0) scale(0.82);
 	}
 }
 

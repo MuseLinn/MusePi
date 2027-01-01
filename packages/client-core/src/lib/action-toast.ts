@@ -5,9 +5,11 @@ import type {
 	NotificationPriority,
 } from "./notification-history";
 import {
+	listNotificationHistory,
 	nextNotificationHistoryId,
 	recordNotificationHistory,
 	removeNotificationHistoryEntry,
+	subscribeNotificationHistory,
 	UNTITLED_NOTE_TITLE,
 } from "./notification-history";
 
@@ -104,6 +106,21 @@ let toasts: readonly ActionToast[] = [];
 
 const listeners = new Set<() => void>();
 const pausedRemaining = new Map<number, number>();
+/** Live toast ids backed by a Notification Center history row (non-ephemeral). */
+const historyBackedIds = new Set<number>();
+
+// Keep live corner toasts in sync with Notification Center mutations: if a
+// user deletes, clears, or marks a notification read inside the sheet while
+// its banner countdown was still running, retire its live toast immediately
+// so it never resurfaces when the sheet closes.
+subscribeNotificationHistory(() => {
+	if (historyBackedIds.size === 0 || toasts.length === 0) return;
+	const unreadById = new Map(listNotificationHistory().map(entry => [entry.id, !entry.read]));
+	dismissActionToastWhere(toast => {
+		if (!historyBackedIds.has(toast.id)) return false;
+		return unreadById.get(toast.id) !== true;
+	});
+});
 
 function emit(): void {
 	for (const listener of listeners) listener();
@@ -150,17 +167,22 @@ export function pushActionToast(toast: ActionToastInput): number {
 			const previousKey = previous.dedupeKey ?? `message:${previous.message}`;
 			if (previousKey !== dedupeKey) return true;
 			pausedRemaining.delete(previous.id);
+			historyBackedIds.delete(previous.id);
 			return false;
 		});
 		retained.push(next);
 		while (retained.length > MAX_ACTION_TOASTS) {
 			const transient = retained.findIndex(previous => previous.kind !== "error");
 			const [evicted] = retained.splice(transient >= 0 ? transient : 0, 1);
-			if (evicted) pausedRemaining.delete(evicted.id);
+			if (evicted) {
+				pausedRemaining.delete(evicted.id);
+				historyBackedIds.delete(evicted.id);
+			}
 		}
 		toasts = retained;
 	}
 	if (!ephemeral || historyOnly) {
+		if (!historyOnly && !read) historyBackedIds.add(id);
 		recordNotificationHistory({
 			id,
 			kind,
@@ -223,6 +245,7 @@ export function setActionToastTtl(id: number, ttlMs: number): void {
 /** Drop one by id (the toast's own timer fired, or it was clicked). */
 export function dismissActionToast(id: number): void {
 	pausedRemaining.delete(id);
+	historyBackedIds.delete(id);
 	if (!toasts.some(t => t.id === id)) return;
 	toasts = toasts.filter(t => t.id !== id);
 	emit();
@@ -241,6 +264,7 @@ export function dismissActionToastWhere(predicate: (toast: ActionToast) => boole
 		if (predicate(toast)) {
 			if (!kept) kept = toasts.slice(0, i);
 			pausedRemaining.delete(toast.id);
+			historyBackedIds.delete(toast.id);
 		} else if (kept) {
 			kept.push(toast);
 		}

@@ -12,7 +12,7 @@ import {
 	ttlFor,
 	WARNING_TOAST_TTL_MS,
 } from "@musepi/client-core/src/lib/action-toast";
-import { listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
+import { clearNotificationHistory, listNotificationHistory } from "@musepi/client-core/src/lib/notification-history";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { defineGlobal } from "./define-global";
@@ -688,6 +688,21 @@ describe("the deck and the sheet", () => {
 		});
 		// Closing brings the still-live note back rather than dropping it.
 		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(1);
+	});
+
+	test("clearing or deleting notifications inside the sheet also retires their live toasts", () => {
+		mountStack();
+		act(() => {
+			pushActionToast({ message: "first" });
+			pushActionToast({ message: "second" });
+		});
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(2);
+		act(() => {
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: true } }));
+			clearNotificationHistory();
+			window.dispatchEvent(new CustomEvent("musepi-notification-sheet", { detail: { open: false } }));
+		});
+		expect(document.querySelectorAll(".gui-action-toast")).toHaveLength(0);
 	});
 });
 

@@ -292,6 +292,8 @@ export function ActionToastStack({
 	const locale = useLocale();
 	const toasts = useSyncExternalStore(subscribeActionToasts, getToasts);
 	const [sheetOpen, setSheetOpen] = useState(false);
+	const sheetOpenRef = useRef(false);
+	sheetOpenRef.current = sheetOpen;
 	useEffect(() => subscribeNotificationSheetState(setSheetOpen), []);
 	const [hovered, setHovered] = useState(false);
 	/** Hover with intent applied: stays true for HOVER_LEAVE_MS after the
@@ -349,8 +351,24 @@ export function ActionToastStack({
 		dismissActionToast(toast.id);
 	}, []);
 
+	// Opening the sheet retires the live deck immediately: clear any in-flight
+	// exit animations so closing the sheet never replays stale leaving cards.
+	useEffect(() => {
+		if (!sheetOpen) return;
+		for (const timer of exitTimers.current) window.clearTimeout(timer);
+		exitTimers.current.clear();
+		exitVectors.current.clear();
+		setLeaving(previous => (previous.length === 0 ? previous : []));
+	}, [sheetOpen]);
+
 	const dismiss = useCallback(
 		(toast: ActionToast): void => {
+			// While the notification sheet owns the screen the live deck is unmounted;
+			// retire directly without measuring DOM geometry or queueing exit frames.
+			if (sheetOpenRef.current) {
+				dismissActionToast(toast.id);
+				return;
+			}
 			// The vector is measured NOW, while the card is still on screen: after
 			// the state change the deck has already started moving, and the
 			// reference makes the same point for the same reason.

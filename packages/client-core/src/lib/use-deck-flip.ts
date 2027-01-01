@@ -33,7 +33,7 @@ export function useDeckFlip(options: {
 	/** Where a newly arrived card starts, as a CSS transform value. */
 	enterFrom?: string;
 }): (id: number, element: HTMLElement | null) => void {
-	const { signature, collapsed, transformOrigin = "50% 0", enterFrom = "translateX(16px)" } = options;
+	const { signature, collapsed, transformOrigin = "50% 0", enterFrom = "translateX(24px) scale(0.96)" } = options;
 	const cardRefs = useRef(new Map<number, HTMLElement>());
 	const lastRects = useRef(new Map<number, DOMRect>());
 	const seenIds = useRef(new Set<number>());
@@ -73,6 +73,8 @@ export function useDeckFlip(options: {
 		// visual origin BEFORE cancelling its running WAAPI animation, so we
 		// don't interleave layout reads and animation writes across cards.
 		for (const [id, element] of cardRefs.current) {
+			// Never run WAAPI arrival/FLIP animations on hidden collapsed followers.
+			if (getComputedStyle(element).visibility === "hidden") continue;
 			const before = from.get(id);
 			if (!before) {
 				if (!seenIds.current.has(id)) arrivals.push(element);
@@ -111,19 +113,19 @@ export function useDeckFlip(options: {
 			const arrival = element.animate(
 				[
 					{ transform: enterFrom, transformOrigin },
-					{ transform: "none", transformOrigin },
+					{ transform: "translate3d(0, 0, 0) scale(1)", transformOrigin },
 				],
-				{ duration: 220, easing: "ease-out", composite: "add" },
+				{ duration: 280, easing: "cubic-bezier(0.19, 1, 0.22, 1)" },
 			);
 			arrival.onfinish = () => captureRects();
 		}
 		for (const { element, dy, scaleBy, destination } of moves) {
 			element.animate(
 				[
-					{ transform: `translateY(${dy}px) scale(${scaleBy})`, transformOrigin },
+					{ transform: `translate3d(0, ${dy}px, 0) scale(${scaleBy})`, transformOrigin },
 					{ transform: destination, transformOrigin },
 				],
-				{ duration: 200, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+				{ duration: 240, easing: "cubic-bezier(0.19, 1, 0.22, 1)" },
 			);
 		}
 
