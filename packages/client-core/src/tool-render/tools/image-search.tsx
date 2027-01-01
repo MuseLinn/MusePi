@@ -296,18 +296,18 @@ export const imageGallerySlotPlugin: ClientToolViewPlugin = {
 	name: "tool-image-gallery-slot",
 	inject: ["slots"],
 	apply(ctx) {
-		return ctx.slots.inject("tool.call.images", function* () {
+		ctx.slots.inject("tool.call.images", function* () {
 			yield ctx.slots.register({ name: "tool.call.images" }, DefaultToolImageGallery);
 		});
 	},
 };
 
-/** Cordis-style client plugin registering `image_search` & `reverse_image_search` into `tool.call.toolview`. */
+/** Cordis client plugin registering `image_search` & `reverse_image_search` into `tool.call.toolview`. */
 export const imageSearchToolviewPlugin: ClientToolViewPlugin = {
 	name: "image-search-toolview",
 	inject: ["slots"],
 	apply(ctx) {
-		return ctx.slots.inject("tool.call.toolview", function* () {
+		ctx.slots.inject("tool.call.toolview", function* () {
 			yield ctx.slots.register({ name: "tool.call.toolview", key: "image_search" }, imageSearchRenderer);
 			yield ctx.slots.register(
 				{ name: "tool.call.toolview", key: "reverse_image_search" },

@@ -167,16 +167,12 @@ describe("image_search & reverse_image_search models + slot plugins", () => {
 			name: "custom-image-override",
 			inject: ["slots"],
 			apply(ctx) {
-				const releaseViews = ctx.slots.inject("tool.call.toolview", function* () {
+				ctx.slots.inject("tool.call.toolview", function* () {
 					yield ctx.slots.register({ name: "tool.call.toolview", key: "image_search" }, customRenderer);
 				});
-				const releaseGallery = ctx.slots.inject("tool.call.images", function* () {
+				ctx.slots.inject("tool.call.images", function* () {
 					yield ctx.slots.register({ name: "tool.call.images" }, CustomGallery);
 				});
-				return () => {
-					releaseGallery();
-					releaseViews();
-				};
 			},
 		};
 

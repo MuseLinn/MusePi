@@ -1,13 +1,15 @@
 #!/usr/bin/env bun
 /**
- * Cordis boundary & Context isolation gate (ADR 0001):
+ * Cordis boundary & Context isolation gate (ADR 0001 + browser host):
  *
  * 1. Core domain & wire packages (`agent`, `ai`, `wire`, `collab-proto`, `sdk`,
- *    `catalog`) and all client packages (`client-core`, `packages/client/*`)
- *    must not import `cordis` (`@deepseek-ai/cordis`, `cordis`, etc.).
- * 2. None of those packages may declare a `declare module "...cordis..."`
+ *    `catalog`) and leaf client packages (`packages/client/*`) must not import
+ *    `cordis` (`@deepseek-ai/cordis`, `cordis`, etc.). Browser-side Cordis host
+ *    wiring lives solely in `packages/client-core`.
+ * 2. None of those guarded packages may declare a `declare module "...cordis..."`
  *    augmentation (such as Host-side `interface Context` merges), which would
- *    silently leak Host Cordis declarations into shared types or client bundles.
+ *    silently leak Cordis declarations into shared domain/wire types or leaf
+ *    client packages.
  *
  * Uses TypeScript's AST parser so comments and fixture strings never trigger
  * false positives while static imports, `export ... from`, dynamic `import()`,
@@ -18,7 +20,7 @@ import { join, relative, sep } from "node:path";
 import { ts } from "ts-morph";
 
 const DEFAULT_ROOT = join(import.meta.dir, "..");
-const GUARDED_TOP_PACKAGES = ["agent", "ai", "wire", "collab-proto", "sdk", "catalog", "client-core"];
+const GUARDED_TOP_PACKAGES = ["agent", "ai", "wire", "collab-proto", "sdk", "catalog"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", ".git"]);
 const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
 const CORDIS_SPECIFIER = /(?:^|\/)cordis(?:$|\/)|@deepseek-ai\/cordis(?:$|\/)|@cordisjs\//i;
