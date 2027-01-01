@@ -81,13 +81,68 @@ export function resolveArtifactUrl(
 	return rawUrl;
 }
 
-export async function importCompiledModule(artifact: { code?: string; url?: string }): Promise<unknown> {
+/**
+ * Append a cache-busting query parameter for targeted plugin retries while
+ * preserving existing query parameters and hash fragments. Leaves `data:` /
+ * `blob:` URLs and initial attempts (`attempt <= 0`) untouched.
+ */
+export function bustArtifactUrl(rawUrl: string, attempt: number): string {
+	if (attempt <= 0 || !rawUrl || rawUrl.startsWith("data:") || rawUrl.startsWith("blob:")) {
+		return rawUrl;
+	}
+	const hashIdx = rawUrl.indexOf("#");
+	const base = hashIdx >= 0 ? rawUrl.slice(0, hashIdx) : rawUrl;
+	const hash = hashIdx >= 0 ? rawUrl.slice(hashIdx) : "";
+	const sep = base.includes("?") ? "&" : "?";
+	return `${base}${sep}retry=${attempt}${hash}`;
+}
+
+/**
+ * Evict a compiled artifact's cached module promise (both exact URL/code key
+ * and any revision-sibling cache entries sharing its artifact identity prefix)
+ * so a targeted retry re-fetches and re-evaluates fresh bytes.
+ */
+export function invalidateCompiledModule(artifact: { code?: string; url?: string }): void {
+	const resolvedUrl = artifact.url ? resolveArtifactUrl(artifact.url) : undefined;
+	if (resolvedUrl) {
+		moduleCache.delete(resolvedUrl);
+		const prefix = artifactIdentityPrefix(resolvedUrl);
+		if (prefix !== null) {
+			for (const existing of [...moduleCache.keys()]) {
+				if (artifactIdentityPrefix(existing) === prefix) {
+					moduleCache.delete(existing);
+				}
+			}
+		}
+	}
+	if (artifact.code) {
+		moduleCache.delete(`code:${artifact.code}`);
+	}
+}
+
+export interface ImportCompiledModuleOptions {
+	/** Targeted retry counter (`> 0` appends `?retry=<attempt>` to bypass browser ESM cache). */
+	attempt?: number;
+	/** Evict any cached promise for this artifact before importing. */
+	forceReload?: boolean;
+}
+
+export async function importCompiledModule(
+	artifact: { code?: string; url?: string },
+	options?: ImportCompiledModuleOptions,
+): Promise<unknown> {
 	// An HTTP-served shell imports the module URL directly — except while the
 	// document runs from a dev server: a dev page's CSP (`script-src-elem`
 	// without the artifact origin) blocks a fetched module URL, and the whole
 	// surface then fails to mount. The blob below is how a `file://` document
 	// already imports a cross-origin module, and it works under that CSP.
-	const resolvedUrl = artifact.url ? resolveArtifactUrl(artifact.url) : undefined;
+	const attempt = options?.attempt ?? 0;
+	const forceReload = options?.forceReload === true;
+	const baseResolvedUrl = artifact.url ? resolveArtifactUrl(artifact.url) : undefined;
+	const resolvedUrl = baseResolvedUrl ? bustArtifactUrl(baseResolvedUrl, attempt) : undefined;
+	if (forceReload) {
+		invalidateCompiledModule(artifact);
+	}
 	const pageOrigin = typeof window !== "undefined" ? window.location.origin : undefined;
 	const sameOrigin =
 		resolvedUrl !== undefined &&
@@ -102,7 +157,7 @@ export async function importCompiledModule(artifact: { code?: string; url?: stri
 		window.location.protocol !== "file:" &&
 		(sameOrigin || !devDocument);
 	const key = resolvedUrl ?? (artifact.code ? `code:${artifact.code}` : null);
-	if (key !== null) {
+	if (key !== null && !forceReload) {
 		const hit = moduleCache.get(key);
 		if (hit) return hit;
 	}

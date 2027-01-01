@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { resolveArtifactUrl } from "../src/lib/artifact-module";
+import { bustArtifactUrl, resolveArtifactUrl } from "../src/lib/artifact-module";
 
 describe("resolveArtifactUrl", () => {
 	it("rewrites loopback artifact URLs to the active HTTP(S) page origin", () => {
@@ -32,5 +32,16 @@ describe("resolveArtifactUrl", () => {
 		expect(resolveArtifactUrl("http://127.0.0.1:8301/other/path.js", webPage)).toBe(
 			"http://127.0.0.1:8301/other/path.js",
 		);
+	});
+});
+
+describe("bustArtifactUrl", () => {
+	it("appends retry query param while preserving existing query and hash", () => {
+		expect(bustArtifactUrl("/extensions/artifacts/slot-a.js", 0)).toBe("/extensions/artifacts/slot-a.js");
+		expect(bustArtifactUrl("/extensions/artifacts/slot-a.js", 1)).toBe("/extensions/artifacts/slot-a.js?retry=1");
+		expect(bustArtifactUrl("/extensions/artifacts/slot-a.js?v=2#frag", 3)).toBe(
+			"/extensions/artifacts/slot-a.js?v=2&retry=3#frag",
+		);
+		expect(bustArtifactUrl("data:text/javascript,export default 1", 2)).toBe("data:text/javascript,export default 1");
 	});
 });

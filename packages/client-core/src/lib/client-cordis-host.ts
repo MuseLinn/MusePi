@@ -343,21 +343,25 @@ export function mountClientCordisPlugin<T = unknown>(plugin: Plugin<T>, config?:
 export function mountClientSlotEffect(name: string, apply: (ctx: Context) => void): ToolSlotDisposer {
 	const root = getClientCordisRoot();
 	const collected: ToolSlotDisposer[] = [];
+	const rollbackCollected = (): void => {
+		for (let i = collected.length - 1; i >= 0; i -= 1) {
+			collected[i]!();
+		}
+		collected.length = 0;
+	};
 	const disposeEffect = root.effect(() => {
 		const scopedCtx = root.extend();
 		const prev = activeSyncDisposerCollector;
 		activeSyncDisposerCollector = d => collected.push(d);
 		try {
 			apply(scopedCtx);
+		} catch (error) {
+			rollbackCollected();
+			throw error;
 		} finally {
 			activeSyncDisposerCollector = prev;
 		}
-		return () => {
-			for (let i = collected.length - 1; i >= 0; i -= 1) {
-				collected[i]!();
-			}
-			collected.length = 0;
-		};
+		return rollbackCollected;
 	}, name);
 	let disposed = false;
 	return () => {
@@ -387,26 +391,36 @@ export function mountClientModuleScope(
 ): ToolSlotDisposer {
 	const controller = new AbortController();
 	const userDisposers: Array<() => void> = [];
-	const disposeSlotScope = mountClientSlotEffect(name, cordis => {
-		setup({
-			cordis,
-			slots: cordis.slots,
-			signal: controller.signal,
-			effect(dispose, label) {
-				void label;
-				userDisposers.push(dispose);
-			},
+	const runUserDisposers = (): void => {
+		for (let i = userDisposers.length - 1; i >= 0; i -= 1) {
+			userDisposers[i]?.();
+		}
+		userDisposers.length = 0;
+	};
+	let disposeSlotScope: ToolSlotDisposer;
+	try {
+		disposeSlotScope = mountClientSlotEffect(name, cordis => {
+			setup({
+				cordis,
+				slots: cordis.slots,
+				signal: controller.signal,
+				effect(dispose, label) {
+					void label;
+					userDisposers.push(dispose);
+				},
+			});
 		});
-	});
+	} catch (error) {
+		controller.abort();
+		runUserDisposers();
+		throw error;
+	}
 	let disposed = false;
 	return () => {
 		if (disposed) return;
 		disposed = true;
 		controller.abort();
-		for (let i = userDisposers.length - 1; i >= 0; i -= 1) {
-			userDisposers[i]?.();
-		}
-		userDisposers.length = 0;
+		runUserDisposers();
 		disposeSlotScope();
 	};
 }

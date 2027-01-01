@@ -231,7 +231,33 @@ export {
 	ttlFor,
 	WARNING_TOAST_TTL_MS,
 } from "./lib/action-toast";
-export { importCompiledModule } from "./lib/artifact-module";
+export {
+	bustArtifactUrl,
+	type ImportCompiledModuleOptions,
+	importCompiledModule,
+	invalidateCompiledModule,
+} from "./lib/artifact-module";
+export {
+	type ClientExtensionApply,
+	type ClientExtensionDescriptor,
+	type ClientExtensionKind,
+	type ClientExtensionLoadContext,
+	type ClientExtensionLoadedModule,
+	type ClientExtensionLoader,
+	type ClientExtensionLoaderOptions,
+	type ClientExtensionLoaderSnapshot,
+	type ClientExtensionSnapshot,
+	type ClientExtensionStatus,
+	type ClientExtensionSyncOptions,
+	clientExtensionLoader,
+	createClientExtensionLoader,
+	enterClientPluginPage,
+	retryClientExtension,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
+} from "./lib/client-extension-loader";
 export {
 	type AsyncJobItem,
 	type AsyncJobsSnapshot,

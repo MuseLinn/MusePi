@@ -74,7 +74,12 @@ import { loadExtensionWidgets } from "../widgets/extension-widgets";
 import { registerExternalWidgets } from "../widgets/registry";
 import { dismissActionToastSource, pushActionToast } from "./action-toast";
 import type { SessionArtifactFile } from "./artifact-index";
-import { importCompiledModule, resolveArtifactUrl } from "./artifact-module";
+import {
+	importCompiledModule,
+	type ImportCompiledModuleOptions,
+	invalidateCompiledModule,
+	resolveArtifactUrl,
+} from "./artifact-module";
 import {
 	bindClientCordisRpc,
 	type ClientModuleScopeContext,
@@ -84,10 +89,29 @@ import {
 	getClientUISlotVersion,
 	mountClientCordisPlugin,
 	mountClientModuleScope,
-	mountClientSlotEffect,
 	resolveClientUISlotContributions,
 	subscribeClientUISlots,
 } from "./client-cordis-host";
+import {
+	type ClientExtensionDescriptor,
+	clientExtensionLoader,
+	enterClientPluginPage,
+	retryClientExtension,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
+} from "./client-extension-loader";
+
+export {
+	clientExtensionLoader,
+	enterClientPluginPage,
+	retryClientExtension,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
+};
 import type { FileWorkspaceHost } from "./file-workspace";
 import { fmtTokens } from "./format";
 import { exposeHostModules, registerHostModule } from "./host-modules";
@@ -219,6 +243,9 @@ function exposeHostReact(): void {
 	(window as unknown as { MusePiCordis: unknown }).MusePiCordis = {
 		getRoot: getClientCordisRoot,
 		mountPlugin: mountClientCordisPlugin,
+		loader: clientExtensionLoader,
+		enterPage: enterClientPluginPage,
+		retryExtension: retryClientExtension,
 	};
 }
 
@@ -1137,12 +1164,12 @@ function cacheSlotComp(key: string, entry: SlotCompEntry): void {
 }
 
 /** Load (or reuse) a slot module and its component, without running apply(). */
-async function loadSlotModule(item: SlotComponent): Promise<SlotCompEntry> {
+async function loadSlotModule(item: SlotComponent, options?: ImportCompiledModuleOptions): Promise<SlotCompEntry> {
 	// Compiled components bind to the HOST react instance via the
 	// `React` identifier (window.MusePiReact) — see
 	// daemon/extension-artifact-compiler.ts. Inject before import.
 	ensureSlotHostPublished();
-	const mod = (await importCompiledModule(item)) as {
+	const mod = (await importCompiledModule(item, options)) as {
 		default?: unknown;
 		apply?: (ctx: PluginClientContext) => void;
 	};
@@ -1453,11 +1480,17 @@ export function SlotComponentMount({
 	children?: ReactNode;
 }): ReactNode {
 	const [error, setError] = useState<string | null>(null);
-	// This mount's module-level teardown (see the pply(ctx) call below). Held in
-	// This mount's module-level teardown (see the apply(ctx) call below). Held
-	// resolved — a local would be out of scope by then.
+	const [retryAttempt, setRetryAttempt] = useState(0);
 	const moduleTeardown = useRef<(() => void) | null>(null);
 	const [Comp, setComp] = useState<ComponentType<SlotComponentBaseProps> | null>(() => peekSlotComponent(item));
+	const handleRetryLoad = useCallback(() => {
+		const key = slotCompKey(item);
+		if (key) slotCompCache.delete(key);
+		invalidateCompiledModule(item);
+		setError(null);
+		setComp(null);
+		setRetryAttempt(attempt => attempt + 1);
+	}, [item]);
 	// The form is always constructed (never conditionally) — a component with
 	// no namespace simply gets `null`, which is what "no form" means.
 	const ownConfigForm = useConfigForm(rpc ?? null, item.extensionId);
@@ -1578,7 +1611,7 @@ export function SlotComponentMount({
 		// in this layout effect — before paint, exactly as the async path
 		// awaited it before first render.
 		const key = slotCompKey(item);
-		const cached = key ? slotCompCache.get(key) : undefined;
+		const cached = key && retryAttempt === 0 ? slotCompCache.get(key) : undefined;
 		if (cached) {
 			runApply(cached.mod);
 			clearSlotLoadError(item);
@@ -1587,7 +1620,10 @@ export function SlotComponentMount({
 		}
 		void (async () => {
 			try {
-				const entry = await loadSlotModule(item);
+				const entry = await loadSlotModule(
+					item,
+					retryAttempt > 0 ? { attempt: retryAttempt, forceReload: true } : undefined,
+				);
 				if (!alive) return;
 				runApply(entry.mod);
 				clearSlotLoadError(item);
@@ -1604,8 +1640,9 @@ export function SlotComponentMount({
 			}
 		})();
 		return cleanup;
-	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount]);
+	}, [item.code, item.url, item.error, item.extensionId, item.slot, scopeGatedMount, retryAttempt]);
 	if (error) {
+		const canRetryLoad = !item.error && Boolean(item.url || item.code);
 		if (isCompactSlot(item.slot)) {
 			const pluginLabel = item.label ?? item.extensionId ?? item.slot;
 			const summary = summarizeSlotError(error, 120);
@@ -1618,7 +1655,8 @@ export function SlotComponentMount({
 					aria-label={tooltip}
 					onClick={event => {
 						event.stopPropagation();
-						reportSlotLoadError(item, error);
+						if (canRetryLoad) handleRetryLoad();
+						else reportSlotLoadError(item, error);
 					}}
 				>
 					<span aria-hidden="true">!</span>
@@ -1630,6 +1668,7 @@ export function SlotComponentMount({
 				className="gui-slot-error"
 				title={`${item.label ?? item.slot} · ${t("general.guiSlotLoadFailed")}`}
 				message={error}
+				onRetry={canRetryLoad ? handleRetryLoad : undefined}
 			/>
 		);
 		const paneClass = sidebarPaneClass(item.slot);
@@ -1724,65 +1763,52 @@ export function useExtensionToolViews(rpc: RpcClient | null): void {
 	const data = useExtensionRegistry(rpc);
 	const toolViews = data?.toolViews ?? [];
 	useEffect(() => {
-		if (toolViews.length === 0) return;
-		let alive = true;
-		let disposeScope: (() => void) | null = null;
-		const registered: Array<{ tool: string; renderer: ToolRenderer }> = [];
-		const cordisApplies: Array<(ctx: ClientModuleScopeContext["cordis"]) => void> = [];
-		void (async () => {
-			for (const item of toolViews) {
-				if (item.error) continue; // 编译失败:回退内置/generic 渲染器
-				try {
-					ensureSlotHostPublished();
-					const mod = (await importCompiledModule(item)) as { default?: unknown; apply?: unknown };
-					if (!alive) return;
-					if (typeof mod.apply === "function") {
-						cordisApplies.push(mod.apply as (ctx: ClientModuleScopeContext["cordis"]) => void);
-					}
-					const exported = mod.default;
-					// 两种合法形状:
-					// ① default = React 组件 → 作为全卡 Card 渲染;
-					// ② default = ToolRenderer 对象({ Summary, Body?, Card? })
-					// 与 peer-client 内置注册表同构。
-					let renderer: ToolRenderer | null = null;
-					if (typeof exported === "function") {
-						renderer = { Card: exported as ToolRenderer["Card"] } as ToolRenderer;
-					} else if (exported && typeof exported === "object") {
-						renderer = exported as ToolRenderer;
-					}
-					if (!renderer && typeof mod.apply !== "function") {
-						console.warn(`toolview for "${item.tool}" missing default export (component or ToolRenderer)`);
-						continue;
-					}
-					if (renderer) {
-						registered.push({
-							tool: item.tool,
-							renderer: item.label && !renderer.label ? { ...renderer, label: item.label } : renderer,
+		const descriptors: ClientExtensionDescriptor[] = toolViews.map(item => ({
+			id: `toolview:${item.extensionId}:${item.tool}`,
+			name: item.label ?? item.tool,
+			kind: "toolview",
+			url: item.url,
+			code: item.code,
+			error: item.error,
+			load: async ({ attempt, epoch }) => {
+				ensureSlotHostPublished();
+				const mod = (await importCompiledModule(item, {
+					attempt: attempt + epoch,
+					forceReload: attempt > 0 || epoch > 0,
+				})) as { default?: unknown; apply?: unknown };
+				const exported = mod.default;
+				// 两种合法形状:
+				// ① default = React 组件 → 作为全卡 Card 渲染;
+				// ② default = ToolRenderer 对象({ Summary, Body?, Card? })
+				// 与 peer-client 内置注册表同构。
+				let renderer: ToolRenderer | null = null;
+				if (typeof exported === "function") {
+					renderer = { Card: exported as ToolRenderer["Card"] } as ToolRenderer;
+				} else if (exported && typeof exported === "object") {
+					renderer = exported as ToolRenderer;
+				}
+				const cordisApply =
+					typeof mod.apply === "function"
+						? (mod.apply as (ctx: ClientModuleScopeContext["cordis"]) => void)
+						: null;
+				if (!renderer && !cordisApply) {
+					throw new TypeError(`toolview for "${item.tool}" missing default export (component or ToolRenderer)`);
+				}
+				const finalRenderer =
+					renderer && item.label && !renderer.label ? { ...renderer, label: item.label } : renderer;
+				return scope => {
+					if (finalRenderer) {
+						scope.slots.inject("tool.call.toolview", function* () {
+							yield scope.slots.register({ name: "tool.call.toolview", key: item.tool }, finalRenderer);
 						});
 					}
-				} catch (e) {
-					console.warn(`toolview "${item.tool}" load failed`, e);
-				}
-			}
-			if (!alive) return;
-			disposeScope = mountClientSlotEffect("extension-toolviews", ctx => {
-				if (registered.length > 0) {
-					ctx.slots.inject("tool.call.toolview", function* () {
-						for (const { tool, renderer } of registered) {
-							yield ctx.slots.register({ name: "tool.call.toolview", key: tool }, renderer);
-						}
-					});
-				}
-				for (const apply of cordisApplies) {
-					apply(ctx);
-				}
-			});
-		})();
-		return () => {
-			alive = false;
-			disposeScope?.();
-			disposeScope = null;
-		};
+					if (cordisApply) {
+						cordisApply(scope.cordis);
+					}
+				};
+			},
+		}));
+		void clientExtensionLoader.sync(descriptors, { scope: "toolviews" });
 	}, [toolViews]);
 }
 

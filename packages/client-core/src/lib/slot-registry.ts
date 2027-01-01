@@ -554,64 +554,71 @@ function startRegistryStore(rpc: RpcClient): void {
 	st.epoch += 1;
 	const epoch = st.epoch;
 	const alive = (): boolean => st.started && st.epoch === epoch;
-	let fullInFlight: Promise<void> | null = null;
-	let fullQueued = false;
+	// Single FIFO async queue per store so nav/full refreshes and light polls
+	// never race or overwrite newer state with an out-of-order response.
+	let queueTail: Promise<void> = Promise.resolve();
+	let fullPending = false;
+	let lightPending = false;
+	const enqueue = (task: () => Promise<void>): void => {
+		const next = queueTail.then(
+			() => (alive() ? task() : undefined),
+			() => (alive() ? task() : undefined),
+		);
+		queueTail = next.then(
+			() => undefined,
+			() => undefined,
+		);
+	};
 	/** Full fetch: carries the compiled slot/view payloads. `delivery: "url"`
 	 *  makes the daemon publish each module on its loopback origin and answer
 	 *  with URLs, so this response stays metadata and a slot fetches the one
-	 *  module it mounts. Single-flight: a burst of `extensions.changed` or a
-	 *  poll mismatch coalesces into one re-fetch instead of stacking duplicate
-	 *  compiles on the daemon. */
-	const loadFull = (): void => {
-		if (fullInFlight) {
-			fullQueued = true;
-			return;
+	 *  module it mounts. */
+	const runFull = async (): Promise<void> => {
+		try {
+			const res = await rpc.request<ExtensionRegistryData | null>("extensions.list", { delivery: "url" });
+			if (!alive() || !res) return;
+			// Warm the boot-critical module: the chat surface is imported the
+			// moment a session opens, and its parse is the longest single step
+			// on that path. Fetching it together with the registry overlaps it
+			// with everything else the shell does before the first click.
+			const chat = res.components?.find(
+				c =>
+					c.slot === MAIN_SLOT &&
+					(c.key === MAIN_CONVERSATION_KEY || c.entryKinds?.includes(MAIN_CONVERSATION_KEY) === true) &&
+					(c.url || c.code),
+			);
+			if (chat) {
+				// The module runs against the host's React the moment it
+				// evaluates; publishing it here (the mount path does the same)
+				// keeps the prefetch from being the first, React-less evaluation.
+				void importCompiledModule(chat).catch(() => undefined);
+			}
+			st.version = res.version ?? null;
+			if (Array.isArray(res.extensions)) {
+				latestExtensions = res.extensions;
+				syncPluginLoadErrorToasts(res.extensions);
+			}
+			const metaChanged = applyNav(st, res);
+			const dataChanged = res !== st.data;
+			if (dataChanged) st.data = res;
+			if (dataChanged || metaChanged) notifyRegistry(st);
+		} catch {
+			// 轮询失败保留上次数据(瞬时断连不闪空)
 		}
-		fullInFlight = (async () => {
-			try {
-				const res = await rpc.request<ExtensionRegistryData | null>("extensions.list", { delivery: "url" });
-				if (!alive() || !res) return;
-				// Warm the boot-critical module: the chat surface is imported the
-				// moment a session opens, and its parse is the longest single step
-				// on that path. Fetching it together with the registry overlaps it
-				// with everything else the shell does before the first click.
-				const chat = res.components?.find(
-					c =>
-						c.slot === MAIN_SLOT &&
-						(c.key === MAIN_CONVERSATION_KEY || c.entryKinds?.includes(MAIN_CONVERSATION_KEY) === true) &&
-						(c.url || c.code),
-				);
-				if (chat) {
-					// The module runs against the host's React the moment it
-					// evaluates; publishing it here (the mount path does the same)
-					// keeps the prefetch from being the first, React-less evaluation.
-					void importCompiledModule(chat).catch(() => undefined);
-				}
-				st.version = res.version ?? null;
-				if (Array.isArray(res.extensions)) {
-					latestExtensions = res.extensions;
-					syncPluginLoadErrorToasts(res.extensions);
-				}
-				const metaChanged = applyNav(st, res);
-				const dataChanged = res !== st.data;
-				if (dataChanged) st.data = res;
-				if (dataChanged || metaChanged) notifyRegistry(st);
-			} catch {
-				// 轮询失败保留上次数据(瞬时断连不闪空)
-			}
-		})().finally(() => {
-			fullInFlight = null;
-			if (fullQueued && alive()) {
-				fullQueued = false;
-				loadFull();
-			}
+	};
+	const enqueueFull = (): void => {
+		if (fullPending) return;
+		fullPending = true;
+		enqueue(async () => {
+			fullPending = false;
+			await runFull();
 		});
 	};
 	/** Navigation metadata first: a light response (manifest-only on the daemon)
 	 *  paints the rail long before the compiled payload finishes. Older daemons
 	 *  answer with an unknown-method error; the full fetch still covers it.
 	 *  Returns when the nav answer (or its failure) has settled. */
-	const loadNav = (): Promise<void> =>
+	const runNav = (): Promise<void> =>
 		rpc
 			.request<ExtensionNavData | null>("extensions.nav")
 			.then(res => {
@@ -626,22 +633,28 @@ function startRegistryStore(rpc: RpcClient): void {
 	 *  nav answer if both race the daemon at socket-open (measured: 300 ms nav
 	 *  became 2.5 s when started beside the full scan). */
 	const refreshAll = (): void => {
-		void loadNav().then(() => {
-			if (alive()) loadFull();
+		enqueue(async () => {
+			await runNav();
+			if (!alive()) return;
+			fullPending = false;
+			await runFull();
 		});
 	};
 	/** Poll: light rows only. The compiled payload is the expensive half and
 	 *  only changes with the contribution set, so a matching `version` keeps
 	 *  the last full payload in place. */
 	const loadLight = (): void => {
-		void rpc
-			.request<ExtensionRegistryData | null>("extensions.list", { components: false })
-			.then(res => {
+		if (lightPending) return;
+		lightPending = true;
+		enqueue(async () => {
+			lightPending = false;
+			try {
+				const res = await rpc.request<ExtensionRegistryData | null>("extensions.list", { components: false });
 				if (!alive() || !res) return;
 				if (!st.data || st.version === null || res.version !== st.version) {
 					const metaChanged = applyNav(st, res);
 					if (metaChanged) notifyRegistry(st);
-					loadFull();
+					enqueueFull();
 					return;
 				}
 				if (sameLightPayload(st.data, res)) return;
@@ -654,10 +667,10 @@ function startRegistryStore(rpc: RpcClient): void {
 					syncPluginLoadErrorToasts(res.extensions);
 				}
 				notifyRegistry(st);
-			})
-			.catch(() => {
+			} catch {
 				// 轮询失败保留上次数据(瞬时断连不闪空)
-			});
+			}
+		});
 	};
 	refreshAll();
 	st.timer = setInterval(() => {
