@@ -35,6 +35,13 @@ const RESTRUCTURE_KEYS = [
 	"settings.onboardingTitle3",
 	"settings.onboardingTitle4",
 	"settings.onboardingTitle5",
+	// Runtime engine switcher on the provider/engine onboarding step.
+	"settings.onboardingRuntimeEngine",
+	"settings.onboardingRuntimeEngineDesc",
+	"settings.onboardingRuntimeEngineMusePi",
+	"settings.onboardingRuntimeEngineDsh",
+	"settings.onboardingRuntimeEngineDshReady",
+	"settings.onboardingRuntimeEngineDshMissing",
 ] as const;
 
 describe("onboarding copy (3 main steps + 3 branches)", () => {

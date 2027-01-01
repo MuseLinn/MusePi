@@ -819,6 +819,66 @@ function StepDemo({
 	);
 }
 
+export type OnboardingRuntimeEngine = "musepi" | "dsh";
+
+/**
+ * Runtime engine switcher on the provider/engine onboarding step: lets the
+ * user choose between MusePi's native in-process runtime and DeepSeek Harness
+ * (`dsh --profile acp`), writing `runtime.defaultEngine` immediately.
+ */
+export function RuntimeEngineSetup({
+	rpc,
+	defaultEngine,
+	dshDetected,
+	onDefaultEngine,
+}: {
+	rpc: RpcClient | null;
+	defaultEngine: OnboardingRuntimeEngine;
+	dshDetected: boolean | null;
+	onDefaultEngine(engine: OnboardingRuntimeEngine): void;
+}): ReactNode {
+	const options: SegmentedOption<OnboardingRuntimeEngine>[] = [
+		{ value: "musepi", label: t("settings.onboardingRuntimeEngineMusePi") },
+		{ value: "dsh", label: t("settings.onboardingRuntimeEngineDsh") },
+	];
+	return (
+		<SpotlightCard
+			className="gui-obo-toggle-row mt-2.5 flex-col items-stretch gap-2"
+			glowSize={190}
+			restingOpacity={0}
+		>
+			<div className="flex items-center justify-between gap-3">
+				<div>
+					<div className="text-[12.5px] font-medium">{t("settings.onboardingRuntimeEngine")}</div>
+					<div className="text-[11.5px] text-[var(--color-text-muted)]">
+						{t("settings.onboardingRuntimeEngineDesc")}
+					</div>
+				</div>
+				<Segmented<OnboardingRuntimeEngine>
+					className="gui-seg--compact shrink-0"
+					ariaLabel={t("settings.onboardingRuntimeEngine")}
+					value={defaultEngine}
+					options={options}
+					onChange={next => {
+						tapFeedback();
+						onDefaultEngine(next);
+						if (rpc) {
+							void rpc.request("settings.set", { key: "runtime.defaultEngine", value: next }).catch(() => {});
+						}
+					}}
+				/>
+			</div>
+			{defaultEngine === "dsh" && dshDetected !== null && (
+				<div className="text-[11.5px] text-[var(--color-text-muted)]">
+					{dshDetected
+						? t("settings.onboardingRuntimeEngineDshReady")
+						: t("settings.onboardingRuntimeEngineDshMissing")}
+				</div>
+			)}
+		</SpotlightCard>
+	);
+}
+
 /**
  * Memory setup for the done step: one choice between the recommended on-device
  * pipeline and no memory, and an optional idle pass that stays off until the
@@ -1703,13 +1763,15 @@ export function OnboardingOverlay({
 	const [memoryBackend, setMemoryBackend] = useState("off");
 	const [demoProviders, setDemoProviders] = useState<DemoProviderRow[]>([]);
 	const [memoryIdleEnqueue, setMemoryIdleEnqueue] = useState(false);
+	const [defaultEngine, setDefaultEngine] = useState<OnboardingRuntimeEngine>("musepi");
+	const [dshDetected, setDshDetected] = useState<boolean | null>(null);
 
 	useEffect(() => {
 		if (!open || !rpc) return;
 		let alive = true;
 		void rpc
 			.request<Record<string, unknown>>("settings.get", {
-				keys: ["memory.backend", "memory.idleEnqueueEnabled"],
+				keys: ["memory.backend", "memory.idleEnqueueEnabled", "runtime.defaultEngine"],
 			})
 			.then(values => {
 				if (!alive) return;
@@ -1718,6 +1780,18 @@ export function OnboardingOverlay({
 				if (typeof values?.["memory.idleEnqueueEnabled"] === "boolean") {
 					setMemoryIdleEnqueue(values["memory.idleEnqueueEnabled"]);
 				}
+				const configuredEngine = values?.["runtime.defaultEngine"];
+				if (configuredEngine === "dsh" || configuredEngine === "musepi") {
+					setDefaultEngine(configuredEngine);
+				}
+			})
+			.catch(() => {});
+		void rpc
+			.request<Array<{ id?: string; detected?: boolean }>>("localAgents.list", {})
+			.then(rows => {
+				if (!alive || !Array.isArray(rows)) return;
+				const dshRow = rows.find(row => row?.id === "dsh");
+				if (dshRow) setDshDetected(Boolean(dshRow.detected));
 			})
 			.catch(() => {});
 		return () => {
@@ -1870,6 +1944,12 @@ export function OnboardingOverlay({
 								{step === 1 && (
 									<>
 										<ProviderSetup rpc={rpc} onDemoRows={setDemoProviders} />
+										<RuntimeEngineSetup
+											rpc={rpc}
+											defaultEngine={defaultEngine}
+											dshDetected={dshDetected}
+											onDefaultEngine={setDefaultEngine}
+										/>
 										<div className="gui-obo-acp-note">
 											<CpuIcon size={13} />
 											<span>{t("settings.onboardingEngineAcpHint")}</span>

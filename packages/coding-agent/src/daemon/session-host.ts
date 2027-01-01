@@ -191,6 +191,7 @@ import {
 	buildSessionLocalAgentInfo,
 	DRIVABLE_KINDS,
 	normalizeSessionEngineInput,
+	resolveDefaultSessionEngine,
 	type SessionLocalAgentInfo,
 	validateEngineBinding,
 } from "../local-agents/binding";
@@ -5005,28 +5006,17 @@ export class DaemonSessionHost {
 		// (see the persist below), so a re-activated session keeps that model
 		// instead of falling back to the app default.
 		const modelPattern = bot ? bot.model?.trim() || params.modelPattern : params.modelPattern;
-		// Local-agent binding: a bound bot or workbench session drives through
-		// its local engine, not a built-in model. Unknown/undetected engines
-		// refuse HERE, visibly — never a silent fall-back to the built-in model.
-		const normalizedCreateEngine =
+		// Validate explicit engine input fail-fast before session discovery.
+		const explicitCreateEngine =
 			!bot && !group && params.engine !== undefined
 				? normalizeSessionEngineInput({ engine: params.engine })
-				: "native";
-		const boundRoute = bot
-			? bot.engine?.trim() || undefined
-			: normalizedCreateEngine !== "native"
-				? normalizedCreateEngine
 				: undefined;
-		const boundEngineId = boundRoute ? localEngineIdOf(boundRoute) : undefined;
-		// Enumerated selection in the route (`local:<engine>/<model>`):
-		// carried into the driver spec so thread/start / --model / the ACP
-		// config option actually receive it (W339).
-		const boundSelectedModel = boundRoute ? localEngineModelOf(boundRoute) : undefined;
+		let boundRoute = bot ? bot.engine?.trim() || undefined : undefined;
+		let boundEngineId = boundRoute ? localEngineIdOf(boundRoute) : undefined;
 		let boundLocalModel = undefined as ReturnType<typeof localAgentModel> | undefined;
-		// Resolved after discovery below: the custom/profile entries live in
-		// the same settings object discovery loads from the agent dir, which
-		// exists before the first session (and before `this.#settings` is
-		// populated by any earlier session).
+		// Resolved after discovery below: both `runtime.defaultEngine` and
+		// custom/profile entries live in the settings object discovery loads
+		// from the agent dir (before `this.#settings` is populated).
 		/**
 		 * What this session's memory belongs to.
 		 *
@@ -5054,13 +5044,45 @@ export class DaemonSessionHost {
 			group ? groupSkillRoots(group, getAgentDir(), cwd) : [],
 		);
 		const mcpManager = await this.#ensureMcpManager(cwd, discovery);
+		// Local-agent binding: explicit `params.engine` and bot bindings fail
+		// fast on missing executables; an implicit `runtime.defaultEngine`
+		// falls back to native MusePi with a warning if its CLI is absent so
+		// users are never locked out of creating new sessions.
+		let engineSource: "explicit" | "workspace" | "default" = "explicit";
+		if (!bot && !group) {
+			const resolvedEngine = resolveDefaultSessionEngine({
+				explicitEngine: explicitCreateEngine !== undefined ? explicitCreateEngine : undefined,
+				configuredDefaultEngine: !modelPattern?.trim()
+					? discovery.settings.get("runtime.defaultEngine")
+					: undefined,
+			});
+			engineSource = resolvedEngine.source;
+			if (resolvedEngine.route !== "native") {
+				boundRoute = resolvedEngine.route;
+				boundEngineId = localEngineIdOf(boundRoute);
+			}
+		}
 		if (boundRoute && boundEngineId) {
-			const resolved = this.#resolveLocalEngineModel(
-				boundRoute,
-				discovery.settings,
-				bot ? `bot "${bot.id}"` : "session",
-			);
-			boundLocalModel = resolved.model;
+			try {
+				const resolved = this.#resolveLocalEngineModel(
+					boundRoute,
+					discovery.settings,
+					bot ? `bot "${bot.id}"` : "session",
+				);
+				boundLocalModel = resolved.model;
+			} catch (err) {
+				if (!bot && engineSource === "default") {
+					logger.warn("Configured runtime.defaultEngine is unavailable; falling back to native MusePi engine", {
+						engine: boundRoute,
+						reason: err instanceof Error ? err.message : String(err),
+					});
+					boundRoute = undefined;
+					boundEngineId = undefined;
+					boundLocalModel = undefined;
+				} else {
+					throw err;
+				}
+			}
 		}
 		// Code-mode assembly bridge: identity pin > session preset template's
 		// `bots.codeMode` setting > global default. The template fragment is

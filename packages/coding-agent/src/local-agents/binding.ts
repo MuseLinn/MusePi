@@ -75,7 +75,8 @@ export function normalizeSessionEngineInput(input: {
 
 	if (input.engine === null || input.engineId === null) return "native";
 	const candidate = rawEngine ?? rawEngineId ?? "";
-	if (!candidate || candidate.toLowerCase() === "native") return "native";
+	const lower = candidate.toLowerCase();
+	if (!candidate || lower === "native" || lower === "musepi") return "native";
 
 	if (candidate.startsWith(LOCAL_ENGINE_PREFIX)) {
 		const bindingId = localEngineIdOf(candidate);
@@ -99,6 +100,48 @@ export function normalizeSessionEngineInput(input: {
 	return finalModel
 		? `${LOCAL_ENGINE_PREFIX}${finalBindingId}/${finalModel}`
 		: `${LOCAL_ENGINE_PREFIX}${finalBindingId}`;
+}
+
+export type RuntimeDefaultEngine = "musepi" | "dsh";
+
+export interface ResolvedSessionEngine {
+	route: "native" | string;
+	source: "explicit" | "workspace" | "default";
+}
+
+/**
+ * Resolve the effective engine route for a new workbench session.
+ *
+ * Precedence:
+ * 1. Explicit caller override (`explicitEngine !== undefined`, including `"native"` / `"musepi"` to stay native).
+ * 2. Workspace-level `defaultEngine` (when non-empty).
+ * 3. Global `runtime.defaultEngine` setting (`"musepi"` -> `"native"`, otherwise `"local:<engineId>"`).
+ */
+export function resolveDefaultSessionEngine(input: {
+	explicitEngine?: unknown;
+	workspaceDefaultEngine?: string | null;
+	configuredDefaultEngine?: unknown;
+}): ResolvedSessionEngine {
+	if (input.explicitEngine !== undefined) {
+		return {
+			route: normalizeSessionEngineInput({ engine: input.explicitEngine }),
+			source: "explicit",
+		};
+	}
+	const workspaceEngine = input.workspaceDefaultEngine?.trim();
+	if (workspaceEngine) {
+		return {
+			route: normalizeSessionEngineInput({ engine: workspaceEngine }),
+			source: "workspace",
+		};
+	}
+	if (typeof input.configuredDefaultEngine === "string" && input.configuredDefaultEngine.trim()) {
+		return {
+			route: normalizeSessionEngineInput({ engine: input.configuredDefaultEngine }),
+			source: "default",
+		};
+	}
+	return { route: "native", source: "default" };
 }
 
 /** Build the UI-facing `SessionLocalAgentInfo` metadata for a bound session. */

@@ -19,7 +19,7 @@ export const name = "musepi-subagent-dsh";
 export const inject = ["subagents", "rpc"] as const;
 export const provide = [] as const;
 
-/** Parse one JSONL event emitted by `dsh --profile headless --json`. */
+/** Parse one headless JSONL event emitted by the external runner. */
 export function parseDshEvent(value: unknown): ExternalJsonlEvent | undefined {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
 	const event = value as {

@@ -6943,7 +6943,16 @@ export const settings = {
 	"settings.rightPanelSlidePrev": "Previous slide",
 	"settings.rightPanelSlideNext": "Next slide",
 	"settings.onboardingEngineAcpHint":
-		"Also bridges ACP runtimes (Claude Code · Codex CLI · Gemini CLI) in the same session.",
+		"Also bridges ACP runtimes (DeepSeek Harness · Claude Code · Codex CLI · Gemini CLI) in the same session.",
+	"settings.onboardingRuntimeEngine": "Default runtime engine",
+	"settings.onboardingRuntimeEngineDesc":
+		"Choose whether new sessions run on native MusePi or delegate to DeepSeek Harness (dsh) over ACP.",
+	"settings.onboardingRuntimeEngineMusePi": "MusePi",
+	"settings.onboardingRuntimeEngineDsh": "dsh (ACP)",
+	"settings.onboardingRuntimeEngineDshReady":
+		"dsh CLI detected on this machine — new sessions will start on DeepSeek Harness.",
+	"settings.onboardingRuntimeEngineDshMissing":
+		"dsh CLI not detected yet. Install via npm install -g @deepseek-ai/dsh and sign in with dsh web; until then new sessions fall back to MusePi.",
 	"settings.onboardingInterfaceLayout": "Interface layout",
 	"settings.onboardingWelcomeStats": "Welcome stats summary",
 	"settings.onboardingWelcomeStatsDesc": "Show compact usage, heatmap, and book equivalents.",
@@ -7159,4 +7168,9 @@ export const settings = {
 		"Voice used by the local TTS backend — the voice picker under each tier in Settings → Voice writes this (Kokoro v1.1-zh 10 curated voices, Kokoro EN 12 voices, MeloTTS-zh single ZH voice)",
 	"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).":
 		"Pitch-preserving native speech rate for local TTS (0.5×–2.0×).",
+	"Default runtime engine": "Default runtime engine",
+	"Select the default agent runtime engine for new sessions. MusePi runs natively in-process; DeepSeek Harness (dsh) delegates over ACP (`dsh --profile acp`).":
+		"Select the default agent runtime engine for new sessions. MusePi runs natively in-process; DeepSeek Harness (dsh) delegates over ACP (`dsh --profile acp`).",
+	"MusePi (Native)": "MusePi (Native)",
+	"DeepSeek Harness (dsh / ACP)": "DeepSeek Harness (dsh / ACP)",
 } as const satisfies Record<SettingsKey, string>;

@@ -6668,7 +6668,16 @@ export const settings = {
 	"settings.rightPanelBrowseAll": "产物库",
 	"settings.rightPanelSlidePrev": "上一页",
 	"settings.rightPanelSlideNext": "下一页",
-	"settings.onboardingEngineAcpHint": "同时支持通过 ACP 协议接入 Claude Code / Codex CLI / Gemini CLI。",
+	"settings.onboardingEngineAcpHint":
+		"同时支持通过 ACP 协议接入 DeepSeek Harness (dsh) / Claude Code / Codex CLI / Gemini CLI。",
+	"settings.onboardingRuntimeEngine": "默认运行时引擎",
+	"settings.onboardingRuntimeEngineDesc":
+		"选择新会话默认使用原生 MusePi 引擎，还是通过 ACP 委派给 DeepSeek Harness (dsh)。",
+	"settings.onboardingRuntimeEngineMusePi": "MusePi 原生",
+	"settings.onboardingRuntimeEngineDsh": "dsh (ACP)",
+	"settings.onboardingRuntimeEngineDshReady": "已检测到本机 dsh CLI，新会话将默认通过 DeepSeek Harness (ACP) 启动。",
+	"settings.onboardingRuntimeEngineDshMissing":
+		"尚未检测到本机 dsh CLI。请先运行 npm install -g @deepseek-ai/dsh 并执行 dsh web 登录；未安装前新会话会自动回退到 MusePi。",
 	"settings.onboardingInterfaceLayout": "界面布局",
 	"settings.onboardingWelcomeStats": "欢迎页用量统计卡片",
 	"settings.onboardingWelcomeStatsDesc": "空态展示轻量用量、热力图与书籍等效换算。",
