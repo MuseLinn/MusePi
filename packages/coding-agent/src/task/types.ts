@@ -415,6 +415,22 @@ export interface ExternalSubagentContext {
 /** A one-shot external product invocation contributed by an extension. */
 export type ExternalSubagentExecutor = (context: ExternalSubagentContext) => Promise<ExternalSubagentResult>;
 
+/**
+ * Optional capability flags declared by an extension-contributed external
+ * subagent adapter. Unset flags remain fail-closed (`false`) so legacy
+ * external adapters keep rejecting unsupported controls at preflight.
+ */
+export interface ExternalAgentCapabilities {
+	/** External adapter honors `options.modelOverride`. */
+	model?: boolean;
+	/** External adapter honors `options.effort`. */
+	effort?: boolean;
+	/** External adapter honors `options.outputSchema` and returns schema-matching output. */
+	schema?: boolean;
+	/** External adapter honors `options.cwd` / `options.worktree` inside an isolated git worktree. */
+	isolation?: boolean;
+}
+
 /** Agent definition (bundled or discovered) */
 export interface AgentDefinition {
 	name: string;
@@ -435,8 +451,10 @@ export interface AgentDefinition {
 	prewalk?: boolean | string;
 	/** Advisor for spawned sessions of this agent: `true` = advise with the default advisor-role model, string = advise with that model pattern (optional `:level` suffix). Absent/`false` = no advisor. */
 	advisor?: boolean | string;
-	/** External product execution. Local-only prompt, schema, isolation, and model controls do not apply. */
+	/** External product execution. Local-only controls are fail-closed unless declared in `externalCapabilities`. */
 	external?: ExternalSubagentExecutor;
+	/** Opt-in capabilities supported by the external product executor. */
+	externalCapabilities?: ExternalAgentCapabilities;
 	source: AgentSource;
 	filePath?: string;
 }
@@ -463,6 +481,7 @@ export interface SubagentDefinition {
 	prewalk?: boolean | string;
 	advisor?: boolean | string;
 	external?: ExternalSubagentExecutor;
+	externalCapabilities?: ExternalAgentCapabilities;
 }
 
 /** Validate and normalize a plugin-owned subagent registration. */
@@ -474,6 +493,23 @@ export function normalizeSubagentDefinition(def: SubagentDefinition): AgentDefin
 	}
 	if (def.external !== undefined && typeof def.external !== "function") {
 		throw new Error(`ctx.subagents.register "${name}" field "external" must be a function`);
+	}
+	if (def.externalCapabilities !== undefined) {
+		if (
+			typeof def.externalCapabilities !== "object" ||
+			def.externalCapabilities === null ||
+			Array.isArray(def.externalCapabilities)
+		) {
+			throw new Error(`ctx.subagents.register "${name}" field "externalCapabilities" must be an object`);
+		}
+		for (const capKey of ["model", "effort", "schema", "isolation"] as const) {
+			const capVal = def.externalCapabilities[capKey];
+			if (capVal !== undefined && typeof capVal !== "boolean") {
+				throw new Error(
+					`ctx.subagents.register "${name}" field "externalCapabilities.${capKey}" must be a boolean`,
+				);
+			}
+		}
 	}
 	if (!def.external && (typeof def.systemPrompt !== "string" || def.systemPrompt.trim() === "")) {
 		throw new Error(`ctx.subagents.register "${name}" requires a non-empty systemPrompt`);

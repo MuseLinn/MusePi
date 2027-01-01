@@ -310,13 +310,14 @@ export async function resolveEffectiveSubagentPolicy(
 		);
 	}
 	if (agent.external) {
-		if (request.model !== undefined) {
+		const caps = agent.externalCapabilities;
+		if (request.model !== undefined && !caps?.model) {
 			throw new StructuredSubagentError(
 				"preflight",
 				`External agent "${agentName}" does not support model overrides; configure its native model in the owning plugin.`,
 			);
 		}
-		if (request.effort !== undefined) {
+		if (request.effort !== undefined && !caps?.effort) {
 			throw new StructuredSubagentError(
 				"preflight",
 				`External agent "${agentName}" does not support effort overrides.`,
@@ -325,13 +326,13 @@ export async function resolveEffectiveSubagentPolicy(
 		if (readOnlyPlanning) {
 			throw new StructuredSubagentError("preflight", `External agent "${agentName}" is unavailable in plan mode.`);
 		}
-		if (schema.source !== "none") {
+		if (schema.source !== "none" && !caps?.schema) {
 			throw new StructuredSubagentError(
 				"preflight",
 				`External agent "${agentName}" does not support output schemas.`,
 			);
 		}
-		if (isIsolated) {
+		if (isIsolated && !caps?.isolation) {
 			throw new StructuredSubagentError(
 				"preflight",
 				`External agent "${agentName}" does not support isolated worktrees.`,
@@ -624,21 +625,22 @@ export async function runStructuredSubagent(request: StructuredSubagentRequest):
 				);
 			}
 		}
-		const result = policy.agent.external
-			? await runExternalSubagent(baseOptions)
-			: !isolationContext
-				? await runSubprocess(baseOptions)
-				: await runIsolatedSubprocess({
-						baseOptions,
-						context: isolationContext,
-						preferredBackend: parseIsolationMode(request.session.settings.get("task.isolation.mode")),
-						agentId: id,
-						mergeMode: policy.mergeMode,
-						artifactsDir: lease.artifactsDir,
-						description: trimToUndefined(request.identity?.label),
-						buildCommitMessage: makeIsolationCommitMessage(request.session),
-						buildFailureResult: buildFailureResult(request, policy, id, Date.now()),
-					});
+		const result = !isolationContext
+			? policy.agent.external
+				? await runExternalSubagent(baseOptions)
+				: await runSubprocess(baseOptions)
+			: await runIsolatedSubprocess({
+					baseOptions,
+					context: isolationContext,
+					preferredBackend: parseIsolationMode(request.session.settings.get("task.isolation.mode")),
+					agentId: id,
+					mergeMode: policy.mergeMode,
+					artifactsDir: lease.artifactsDir,
+					description: trimToUndefined(request.identity?.label),
+					buildCommitMessage: makeIsolationCommitMessage(request.session),
+					buildFailureResult: buildFailureResult(request, policy, id, Date.now()),
+					...(policy.agent.external ? { execute: runExternalSubagent } : {}),
+				});
 		attachStructuredOutputMetadata(result, policy.schema);
 		requiresRecoveryArtifacts =
 			policy.isIsolated &&

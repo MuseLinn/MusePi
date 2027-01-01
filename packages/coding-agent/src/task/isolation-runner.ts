@@ -155,6 +155,8 @@ export interface IsolatedRunOptions {
 	 * build a result shape consistent with their non-isolated path.
 	 */
 	buildFailureResult: (err: unknown) => SingleResult;
+	/** Optional executor override (defaults to `runSubprocess`); used for isolation-capable external agents. */
+	execute?: (options: ExecutorOptions) => Promise<SingleResult>;
 }
 
 async function writeIsolationPatch(
@@ -194,8 +196,10 @@ export async function runIsolatedSubprocess(opts: IsolatedRunOptions): Promise<S
 		const taskBaseline = structuredClone(opts.context.baseline);
 		handle = await ensureIsolation(opts.context.repoRoot, opts.agentId, opts.preferredBackend);
 		const isolationDir = handle.mergedDir;
-		const result = await runSubprocess({
+		const run = opts.execute ?? runSubprocess;
+		const result = await run({
 			...opts.baseOptions,
+			...(opts.execute ? { cwd: isolationDir } : {}),
 			worktree: isolationDir,
 			preloadedExtensionPaths: undefined,
 			preloadedCustomToolPaths: undefined,
