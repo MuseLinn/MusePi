@@ -2919,6 +2919,7 @@
 }
 
 .gui-notes-todo-check {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -2931,6 +2932,14 @@
 	padding: 0;
 	color: var(--color-accent);
 	cursor: pointer;
+}
+.gui-notes-todo-check::after {
+	content: "";
+	position: absolute;
+	inset: -7px;
+}
+.gui-notes-todo-check:hover {
+	border-color: var(--color-accent);
 }
 
 .gui-notes-todo-check--done {
@@ -3400,6 +3409,14 @@
 	background: rgba(0, 0, 0, 0.55);
 	color: #fff;
 	cursor: pointer;
+}
+.gui-attach-x::after {
+	content: "";
+	position: absolute;
+	inset: -4px;
+}
+.gui-attach-x:hover {
+	background: rgba(0, 0, 0, 0.78);
 }
 
 /* Trailing "+" card: same 72px footprint, dashed affordance. */
@@ -11077,6 +11094,7 @@ body.gui-resizing {
 }
 
 .gui-panel-context-dismiss {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -11090,6 +11108,11 @@ body.gui-resizing {
 	cursor: pointer;
 	padding: 0;
 	transition: opacity 120ms ease, background-color 120ms ease, transform 100ms ease;
+}
+.gui-panel-context-dismiss::after {
+	content: "";
+	position: absolute;
+	inset: -7px;
 }
 
 .gui-panel-context-dismiss:hover {
@@ -11228,6 +11251,7 @@ body.gui-resizing {
 }
 
 .gui-surface-tab-close {
+	position: relative;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
@@ -11237,6 +11261,11 @@ body.gui-resizing {
 	border-radius: var(--radius-sm);
 	opacity: 0;
 	transition: opacity 120ms ease-out, background 120ms ease-out;
+}
+.gui-surface-tab-close::after {
+	content: "";
+	position: absolute;
+	inset: -5px;
 }
 
 .gui-surface-tab:hover .gui-surface-tab-close,
@@ -16766,6 +16795,11 @@ html.gui-motion-off .gui-voice-readaloud-guide__chevron {
 	cursor: pointer;
 	opacity: 0;
 	transition: opacity 120ms var(--spring);
+}
+.gui-attach-mention::after {
+	content: "";
+	position: absolute;
+	inset: -4px;
 }
 
 .gui-attach-chip:hover .gui-attach-mention,

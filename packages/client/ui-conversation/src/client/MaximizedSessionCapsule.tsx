@@ -487,6 +487,7 @@ export function MaximizedSessionCapsule({
 			aria-expanded={expanded}
 			onClick={() => setExpanded(true)}
 			onKeyDown={e => {
+				if (e.target !== e.currentTarget) return;
 				if (e.key === "Enter" || e.key === " ") {
 					e.preventDefault();
 					setExpanded(true);

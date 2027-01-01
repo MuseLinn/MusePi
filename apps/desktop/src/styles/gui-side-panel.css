@@ -5123,6 +5123,7 @@ html.gui-vt-bot-pin .gui-bot-list {
 /* The tick is a box, the same one the member list uses: two kinds of "pick
  * these" in one pane should not have two shapes. */
 .gui-room-settings-todo-check {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -5141,6 +5142,14 @@ html.gui-vt-bot-pin .gui-bot-list {
 	transition:
 		background-color 120ms ease-out,
 		border-color 120ms ease-out;
+}
+.gui-room-settings-todo-check::after {
+	content: "";
+	position: absolute;
+	inset: -6px;
+}
+.gui-room-settings-todo-check:hover {
+	border-color: var(--color-accent);
 }
 
 .gui-room-settings-todo-check svg {
@@ -6445,7 +6454,7 @@ button.gui-group-detail-member:hover {
 }
 
 .gui-bot-avatar-library-tile-wrap:hover .gui-bot-avatar-library-delete,
-.gui-bot-avatar-library-tile-wrap:focus-within .gui-bot-avatar-library-delete {
+.gui-bot-avatar-library-tile-wrap:has(:focus-visible) .gui-bot-avatar-library-delete {
 	opacity: 1;
 	transform: scale(1);
 }
@@ -7378,7 +7387,8 @@ button.gui-group-detail-member:hover {
 .gui-btw-ref-chip-icon{color:var(--color-accent)}
 .gui-btw-ref-chip-title{max-width:150px;font-weight:600}
 .gui-btw-ref-chip-snippet{flex:1;min-width:0;max-width:240px;color:var(--color-text-muted)}
-.gui-btw-ref-chip-remove{width:18px;height:18px}
+.gui-btw-ref-chip-remove{position:relative;width:18px;height:18px}
+.gui-btw-ref-chip-remove::after{content:"";position:absolute;inset:-5px}
 [data-btw-jump-highlight="true"]{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:var(--radius-md)}
 html.gui-motion-off :is(.gui-rp-row-delete,.gui-btw-thinking-chevron){transition:none!important}
 @media (prefers-reduced-motion:reduce){.gui-rp-row-delete,.gui-btw-thinking-chevron{transition:none!important}}

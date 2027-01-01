@@ -7,6 +7,10 @@ export const announcement = {
 	"announcement.announcementOlderreleases": "更多版本",
 	"announcement.announcementChangeswithcount": "{count} 项变更",
 	"announcement.announcementViewfullchangelog": "查看完整日志",
+	"announcement.scopeCurrent": "当前端",
+	"announcement.scopeAll": "全部端",
+	"announcement.otherSurfaceCount": "其他端另有 {count} 项变更",
+	"announcement.noChangesForSurface": "本版本暂无当前端专属变更，可切换「全部端」查看其他平台更新。",
 } as const;
 
 export type AnnouncementKey = keyof typeof announcement;

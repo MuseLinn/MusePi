@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeightMorph } from "./HeightMorph";
+import { useBackdropDismiss } from "./use-backdrop-dismiss";
 
 /** Live DialogFrame count: while any modal is mounted the root carries
  *  `data-gui-modal-open`, and shell chrome that lives outside the modal
@@ -167,6 +168,7 @@ export function DialogFrame({
 		return () => clearTimeout(t);
 	}, [open]);
 
+	const backdropDismiss = useBackdropDismiss(onClose);
 	if (!mounted) return null;
 
 	const suppressed = entranceSuppressed.current;
@@ -197,7 +199,7 @@ export function DialogFrame({
 	// — the dialog would be clipped/misplaced inside the panel instead of
 	// covering the viewport (observed: API-key import dialog cut off).
 	return createPortal(
-		<div className={backdropCls} onClick={onClose}>
+		<div className={backdropCls} {...backdropDismiss}>
 			<div
 				ref={dialogRef}
 				className={dialogCls}

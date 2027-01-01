@@ -486,6 +486,7 @@
 }
 
 .ms-search-clear {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -496,6 +497,16 @@
 	background: transparent;
 	color: var(--fg-muted);
 	cursor: pointer;
+}
+.ms-search-clear::after {
+	content: "";
+	position: absolute;
+	inset: -2px;
+}
+@media (pointer: coarse) {
+	.ms-search-clear::after {
+		inset: -10px;
+	}
 }
 
 .ms-search-clear:hover {
@@ -724,6 +735,7 @@
 }
 
 .ms-ctx-close {
+	position: relative;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
@@ -735,6 +747,21 @@
 	background: transparent;
 	color: var(--fg-muted);
 	cursor: pointer;
+	transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.ms-ctx-close::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+@media (pointer: coarse) {
+	.ms-ctx-close::after {
+		inset: -6px;
+	}
+}
+.ms-ctx-close:hover {
+	background: var(--bg-overlay);
+	color: var(--fg);
 }
 
 .ms-ctx-list {

@@ -119,7 +119,7 @@ export function InlineMcpAppCard({
 					marginTop: "6px",
 					padding: "8px 10px",
 					border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-					borderRadius: "10px",
+					borderRadius: "var(--radius-lg)",
 					fontSize: "12px",
 					color: "var(--color-danger, inherit)",
 					display: "flex",
@@ -143,7 +143,7 @@ export function InlineMcpAppCard({
 					marginTop: "6px",
 					padding: "8px 10px",
 					border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-					borderRadius: "10px",
+					borderRadius: "var(--radius-lg)",
 					fontSize: "12px",
 					color: "var(--color-text-muted, inherit)",
 				}}

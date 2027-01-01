@@ -472,6 +472,7 @@
 	opacity: 0.85;
 }
 .cvp-chip-close {
+	position: relative;
 	flex: none;
 	display: grid;
 	place-items: center;
@@ -485,6 +486,16 @@
 	font-size: 13px;
 	line-height: 1;
 	cursor: pointer;
+}
+.cvp-chip-close::after {
+	content: "";
+	position: absolute;
+	inset: -3px;
+}
+@media (pointer: coarse) {
+	.cvp-chip-close::after {
+		inset: -11px;
+	}
 }
 .cvp-chip-close:hover {
 	background: var(--glass-border);
@@ -549,6 +560,16 @@
 	font-size: 12px;
 	line-height: 1;
 	cursor: pointer;
+}
+.cvp-thumb-close::after {
+	content: "";
+	position: absolute;
+	inset: -4px;
+}
+@media (pointer: coarse) {
+	.cvp-thumb-close::after {
+		inset: -12px;
+	}
 }
 .cvp-thumb-close:hover {
 	color: var(--fg);
@@ -8069,6 +8090,16 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
 	cursor: pointer;
 	transition: color 150ms var(--spring-snappy), transform 120ms var(--spring-snappy);
 }
+.sh-attach-remove::after {
+	content: "";
+	position: absolute;
+	inset: -6px;
+}
+@media (pointer: coarse) {
+	.sh-attach-remove::after {
+		inset: -14px;
+	}
+}
 
 .sh-attach-remove:hover {
 	color: var(--fg);
@@ -10253,6 +10284,7 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 }
 
 .sh-jobcard-collapse {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -10263,6 +10295,16 @@ button.sh-mobile-setting-row--danger:active .sh-setting-label {
 	background: transparent;
 	color: var(--fg-muted);
 	cursor: pointer;
+}
+.sh-jobcard-collapse::after {
+	content: "";
+	position: absolute;
+	inset: -3px;
+}
+@media (pointer: coarse) {
+	.sh-jobcard-collapse::after {
+		inset: -11px;
+	}
 }
 
 .sh-jobcard-collapse:hover,
@@ -11648,6 +11690,7 @@ html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
 }
 
 .bm-library-search-clear {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -11659,6 +11702,16 @@ html[data-harmony-window="xl"] .sh-transcript:has(.sh-welcome-hint--hero),
 	background: transparent;
 	color: var(--color-text-muted);
 	cursor: pointer;
+}
+.bm-library-search-clear::after {
+	content: "";
+	position: absolute;
+	inset: -3px;
+}
+@media (pointer: coarse) {
+	.bm-library-search-clear::after {
+		inset: -11px;
+	}
 }
 
 .bm-library-search-clear:hover,

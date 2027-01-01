@@ -271,6 +271,72 @@ describe("private desktop overlays", () => {
 		expect(card.contains(document.activeElement)).toBe(true);
 	});
 
+	test("announcement filters HarmonyOS entries on desktop by default and toggles to all platforms", async () => {
+		localStorage.setItem(DONE_KEY, "1");
+		const prevPlatform = document.documentElement.dataset.platform;
+		document.documentElement.dataset.platform = "win32";
+		const md = [
+			"## [0.9.2] - 2026-12-31",
+			"",
+			"### 新功能",
+			"- **输入框实时渲染 Markdown**：跨端功能。",
+			"- **[鸿蒙] 图片预览可按需超分**：仅鸿蒙。",
+			"- **[桌面端] 看板小组件升级**：仅桌面。",
+		].join("\n");
+		const rpc = {
+			request: async (method: string) => (method === "changelog.startup" ? { markdown: md } : { latest: null }),
+		} as unknown as RpcClient;
+		try {
+			mount(<AnnouncementOverlay rpc={rpc} />);
+			await act(async () => {
+				for (let i = 0; i < 50 && !document.querySelector(".gui-announcement-card"); i += 1) {
+					await Bun.sleep(10);
+				}
+			});
+			const card = document.querySelector<HTMLElement>(".gui-announcement-card");
+			if (!card) throw new Error("announcement did not open");
+			expect(card.textContent).toContain("输入框实时渲染 Markdown");
+			expect(card.textContent).toContain("[桌面端] 看板小组件升级");
+			expect(card.textContent).not.toContain("[鸿蒙] 图片预览可按需超分");
+
+			const allBtn = Array.from(card.querySelectorAll<HTMLButtonElement>(".gui-announcement-scope button")).find(
+				btn => btn.textContent?.includes(t("announcement.scopeAll")),
+			);
+			if (!allBtn) throw new Error("scope toggle did not render");
+			act(() => allBtn.click());
+			expect(card.textContent).toContain("[鸿蒙] 图片预览可按需超分");
+		} finally {
+			if (prevPlatform === undefined) delete document.documentElement.dataset.platform;
+			else document.documentElement.dataset.platform = prevPlatform;
+		}
+	});
+
+	test("backdrop dismisses only when pointerdown and click both target the backdrop", async () => {
+		let closed = 0;
+		mount(
+			<DialogFrame open onClose={() => closed++} label="Backdrop guard">
+				<button type="button">Inside</button>
+			</DialogFrame>,
+		);
+		const backdrop = document.querySelector<HTMLElement>(".gui-dialog-backdrop");
+		const inside = document.querySelector<HTMLElement>(".gui-dialog button");
+		if (!backdrop || !inside) throw new Error("dialog did not mount");
+
+		// Drag-selection starting inside and releasing on backdrop must NOT close.
+		act(() => {
+			inside.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+			backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+		});
+		expect(closed).toBe(0);
+
+		// Genuine click starting and ending on backdrop closes once.
+		act(() => {
+			backdrop.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+			backdrop.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+		});
+		expect(closed).toBe(1);
+	});
+
 	test("changes the onboarding marker so suite cleanup must restore its incoming value", () => {
 		localStorage.setItem(DONE_KEY, ONBOARDING_DONE_BEFORE_TESTS === "1" ? "0" : "1");
 	});

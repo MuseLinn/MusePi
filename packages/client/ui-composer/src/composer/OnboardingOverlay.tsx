@@ -86,7 +86,7 @@ import {
 	useFloatingMenu,
 	useGuiModalOpen,
 } from "@musepi/client-ui-primitives";
-import { FadeScroll, MenuPopup } from "@musepi/client-ui-primitives/client";
+import { FadeScroll, MenuPopup, useBackdropDismiss } from "@musepi/client-ui-primitives/client";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { KeyRound, Languages, Layers, Mic, Sparkles } from "lucide";
 import {
@@ -1808,6 +1808,11 @@ export function OnboardingOverlay({
 		return () => document.removeEventListener("keydown", onKey, true);
 	}, [open, step, finish, requestClose, goToStep, overlayRef]);
 
+	const backdropDismiss = useBackdropDismiss(() => {
+		tapFeedback();
+		finish();
+	});
+
 	if (!open) return null;
 	const current = STEPS[step];
 	const last = step === STEPS.length - 1;
@@ -1821,6 +1826,7 @@ export function OnboardingOverlay({
 			className={`gui-onboarding-backdrop${enteredCls ? " gui-onboarding-backdrop--entered" : ""}${
 				closing ? " gui-onboarding-backdrop--closing" : ""
 			}`}
+			{...backdropDismiss}
 		>
 			<div className="gui-onboarding-aurora" aria-hidden="true" />
 			<div className={`gui-onboarding-card gui-liquid-glass${closing ? " gui-onboarding-card--closing" : ""}`}>

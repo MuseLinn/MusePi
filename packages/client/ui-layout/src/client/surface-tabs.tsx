@@ -454,11 +454,21 @@ function SurfaceTabButton({
 				<span
 					className="gui-surface-tab-close"
 					role="button"
+					tabIndex={-1}
 					aria-label={`${closeLabel} ${tab.title}`}
+					onPointerDown={e => e.stopPropagation()}
+					onMouseDown={e => e.stopPropagation()}
 					onClick={e => {
 						// Without this the click activates the tab before closing it.
 						e.stopPropagation();
 						onClose(tab.id);
+					}}
+					onKeyDown={e => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							e.stopPropagation();
+							onClose(tab.id);
+						}
 					}}
 				>
 					×

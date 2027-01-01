@@ -26,7 +26,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-const ROOTS = ["apps/desktop/src", "packages/client-core/src"];
+const ROOTS = ["apps/desktop/src", "packages/client-core/src", "packages/client"];
 const TOKENS_FILE = "packages/client-core/src/styles/tokens.css";
 const LADDER = ["--radius-xs", "--radius-sm", "--radius-md", "--radius-lg", "--radius-xl", "--radius-2xl"] as const;
 
@@ -68,6 +68,7 @@ export interface CheckResult {
 
 function listCssFiles(dir: string, out: string[] = []): string[] {
 	for (const name of fs.readdirSync(dir)) {
+		if (name === "node_modules" || name === "dist" || name === ".git") continue;
 		const p = path.join(dir, name);
 		const st = fs.statSync(p);
 		if (st.isDirectory()) listCssFiles(p, out);

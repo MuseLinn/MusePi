@@ -1,4 +1,5 @@
 import { isTopModal, t, useModalFocus } from "@musepi/client-core";
+import { useBackdropDismiss, useGuiModalOpen } from "@musepi/client-ui-primitives/client";
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -186,6 +187,9 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
 		return () => document.removeEventListener("keydown", onKey, true);
 	}, [state, phase, finish, dialogRef]);
 
+	const backdropDismiss = useBackdropDismiss(() => finish(null));
+	useGuiModalOpen(state !== null);
+
 	return (
 		<PromptContext.Provider value={prompt}>
 			<ConfirmContext.Provider value={confirm}>
@@ -200,7 +204,7 @@ export function PromptProvider({ children }: { children: ReactNode }): ReactNode
 										? " gui-dialog-backdrop--closing"
 										: " gui-dialog-backdrop--entered"
 							}`}
-							onClick={() => finish(null)}
+							{...backdropDismiss}
 						>
 							<div
 								ref={dialogRef}

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+	classifyChangelogEntrySurface,
+	filterChangelogMarkdownForSurface,
 	HIGHLIGHTS_PER_VERSION,
 	localizeChangelogMarkdown,
 	parseChangelogHighlights,
@@ -302,5 +304,111 @@ describe("localizeChangelogMarkdown", () => {
 		const en = localizeChangelogMarkdown(multi, "en-US");
 		expect(en).toContain("- **标题**：English multi-line.");
 		expect(en).not.toContain("第二行");
+	});
+});
+
+describe("surface-aware changelog filtering", () => {
+	const MULTI_SURFACE = `## [0.9.2] - 2026-12-31
+
+### 新功能
+
+- **输入框实时渲染 Markdown**：跨端通用。
+  - EN: Live Markdown in composer.
+- **[鸿蒙] 折叠屏与平板可并排对话与检查器**：仅鸿蒙。
+  - EN: [HarmonyOS] Foldable split view.
+- **[鸿蒙] 图片预览可按需超分**：仅鸿蒙。
+  - EN: [HarmonyOS] On-demand image SR.
+- **[桌面端] 插件、连接器、技能与规则中心统一**：仅桌面。
+  - EN: [Desktop] Unified hub.
+- **[桌面端] 互动看板小组件**：仅桌面。
+  - EN: [Desktop] Board widgets.
+
+### 改进
+
+- **[引擎] 热路径减少拷贝**：跨端引擎。
+  - EN: [Engine] Fewer copies on hot paths.
+- **[终端] npm 发布包瘦身**：仅终端。
+  - EN: [TUI] Slimmer npm tarball.
+
+### 修复
+
+- **[移动端] 加固 Android 原生能力**：仅移动。
+  - EN: [Mobile] Harden Android native bridges.
+
+## [0.9.1] - 2026-12-30
+
+### 新功能
+
+- **[鸿蒙] 实况窗四态**：仅鸿蒙。
+  - EN: [HarmonyOS] Live view states.
+`;
+
+	test("classifies platform tags and defaults untagged or engine entries to shared", () => {
+		expect(classifyChangelogEntrySurface("- **输入框实时渲染 Markdown**：跨端")).toBe("shared");
+		expect(classifyChangelogEntrySurface("- **[引擎] 热路径优化**：说明")).toBe("shared");
+		expect(classifyChangelogEntrySurface("- **[桌面端] 看板**：说明")).toBe("desktop");
+		expect(classifyChangelogEntrySurface("- **[HarmonyOS] Split view**: detail")).toBe("harmony");
+		expect(classifyChangelogEntrySurface("- **[移动端] 询问卡**：说明")).toBe("mobile");
+		expect(classifyChangelogEntrySurface("- **[Android] Predictive back**: detail")).toBe("mobile");
+		expect(classifyChangelogEntrySurface("- **[终端] npm 瘦身**：说明")).toBe("tui");
+		expect(classifyChangelogEntrySurface("- **[网页端] 同源 WS**：说明")).toBe("web");
+	});
+
+	test("filters markdown for desktop, prunes empty headings, and counts other-surface entries", () => {
+		const filtered = filterChangelogMarkdownForSurface(MULTI_SURFACE, "desktop");
+		expect(filtered.matchedCount).toBe(4);
+		expect(filtered.otherCount).toBe(5);
+		expect(filtered.markdown).toContain("输入框实时渲染 Markdown");
+		expect(filtered.markdown).toContain("[桌面端] 插件、连接器、技能与规则中心统一");
+		expect(filtered.markdown).toContain("[引擎] 热路径减少拷贝");
+		expect(filtered.markdown).not.toContain("[鸿蒙]");
+		expect(filtered.markdown).not.toContain("[移动端]");
+		expect(filtered.markdown).not.toContain("[终端]");
+		expect(filtered.markdown).not.toContain("### 修复");
+	});
+
+	test("desktop highlights exclude HarmonyOS items and prioritize added then changed then fixed", () => {
+		const [v092, v091] = parseChangelogHighlights(MULTI_SURFACE, { surface: "desktop" });
+		expect(v092?.highlights.map(h => h.title)).toEqual([
+			"输入框实时渲染 Markdown",
+			"[桌面端] 插件、连接器、技能与规则中心统一",
+			"[桌面端] 互动看板小组件",
+		]);
+		expect(v092?.count).toBe(4);
+		expect(v092?.otherSurfaceCount).toBe(4);
+		expect(v091?.count).toBe(0);
+		expect(v091?.otherSurfaceCount).toBe(1);
+	});
+
+	test("backfills highlights from changed/fixed when fewer than 3 added entries match the surface", () => {
+		const md = `## [0.9.3-beta.1] - 2027-01-01
+
+### 新功能
+
+- **[鸿蒙] 独有新功能**：仅鸿蒙。
+
+### 改进
+
+- **[桌面端] 点击热区全面扩容**：所有按钮热区 >= 28px。
+- **更新日志按端过滤**：默认只看本端。
+
+### 修复
+
+- **[桌面端] 修复遮罩拖选误关**：按起点判断。
+`;
+		const [current] = parseChangelogHighlights(md, { surface: "desktop" });
+		expect(current?.highlights.map(h => `${h.kind}:${h.title}`)).toEqual([
+			"changed:[桌面端] 点击热区全面扩容",
+			"changed:更新日志按端过滤",
+			"fixed:[桌面端] 修复遮罩拖选误关",
+		]);
+		expect(current?.otherSurfaceCount).toBe(1);
+	});
+
+	test("omitting options preserves legacy unfiltered behavior", () => {
+		const [v092] = parseChangelogHighlights(MULTI_SURFACE);
+		expect(v092?.count).toBe(8);
+		expect(v092?.otherSurfaceCount).toBeUndefined();
+		expect(v092?.highlights.some(h => h.title.includes("[鸿蒙]"))).toBe(true);
 	});
 });

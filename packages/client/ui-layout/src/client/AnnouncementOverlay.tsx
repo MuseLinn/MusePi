@@ -4,6 +4,7 @@ import {
 	isTopModal,
 	Markdown,
 	motionDisabled,
+	Segmented,
 	t,
 	useLocale,
 	useModalFocus,
@@ -11,6 +12,7 @@ import {
 import {
 	type ChangelogHighlight,
 	type ChangelogHighlightKind,
+	type ChangelogSurface,
 	type ChangelogVersion,
 	localizeChangelogMarkdown,
 	parseChangelogHighlights,
@@ -23,12 +25,12 @@ import { stripLeadingVersionHeading } from "@musepi/client-core/src/lib/update-n
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CompanionArt, useCompanionDecor } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { Reveal, useGuiModalOpen } from "@musepi/client-ui-primitives";
-import { FadeScroll } from "@musepi/client-ui-primitives/client";
+import { FadeScroll, useBackdropDismiss } from "@musepi/client-ui-primitives/client";
 import { ChevronDown as ChevronDownIconData, ChevronRight as ChevronRightIconData } from "lucide";
 import { ExternalLink, Info, Palette, Sparkles, Trash2, Wrench, X } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
-import type { CSSProperties, ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RewardOverlay, type RewardPayload } from "./RewardOverlay";
 
 /** Exit animation duration (mirrors gui-obo-card-out in gui-widgets.css). */
@@ -56,63 +58,23 @@ const KIND_ICONS: Record<ChangelogHighlightKind, typeof Sparkles> = {
 	note: Info,
 };
 
-/* ── Inline styles for the structured highlight cards ─────────────────────
- * The allowed-file scope for this change excludes the stylesheets, so the
- * new structural surfaces compose token variables ONLY (zero new visual
- * tokens) inside the component file; the shell classes
- * (gui-onboarding-*, gui-announcement-*) stay untouched. */
-const HIGHLIGHT_CARD_STYLE: CSSProperties = {
-	display: "flex",
-	alignItems: "flex-start",
-	gap: 10,
-	padding: "10px 12px",
-	margin: "0 0 8px",
-	border: "1px solid var(--border)",
-	borderRadius: "var(--radius-lg)",
-	background: "color-mix(in oklab, var(--fg) 4%, transparent)",
-};
-const HIGHLIGHT_ICON_STYLE: CSSProperties = { flexShrink: 0, color: "var(--accent)", marginTop: 2 };
-const HIGHLIGHT_TITLE_STYLE: CSSProperties = { fontWeight: 600, color: "var(--fg)", lineHeight: 1.45 };
-const HIGHLIGHT_DESC_STYLE: CSSProperties = {
-	display: "-webkit-box",
-	WebkitBoxOrient: "vertical",
-	WebkitLineClamp: 2,
-	overflow: "hidden",
-	color: "var(--fg-muted)",
-	fontSize: 12.5,
-	lineHeight: 1.55,
-};
-const FOLD_ROW_STYLE: CSSProperties = {
-	display: "flex",
-	alignItems: "center",
-	gap: 6,
-	width: "100%",
-	padding: "8px 10px",
-	margin: "4px 0 8px",
-	border: "none",
-	borderRadius: "var(--radius-md)",
-	background: "color-mix(in oklab, var(--fg) 6%, transparent)",
-	color: "var(--fg-muted)",
-	fontSize: 12.5,
-	fontWeight: 550,
-	cursor: "pointer",
-	textAlign: "left",
-};
-const VERSION_ROW_STYLE: CSSProperties = { marginTop: 8, borderTop: "1px solid var(--border)", paddingTop: 8 };
-const COUNT_BADGE_STYLE: CSSProperties = {
-	flexShrink: 0,
-	padding: "1px 8px",
-	borderRadius: "var(--radius-xl)",
-	fontSize: 11,
-	fontWeight: 550,
-	color: "var(--accent)",
-	background: "color-mix(in oklab, var(--accent) 14%, transparent)",
-};
-const DATE_STYLE: CSSProperties = { fontSize: 12, color: "var(--fg-muted)" };
-
-/** Reduced-motion probe read once per open: under gui-motion-off /
- *  prefers-reduced-motion the celebrate sprite is dropped entirely (the
- *  builtin engine animates on rAF, and §5u demands no intermediate frames). */
+/** Detect the active client surface so release notes prioritize relevant items. */
+function detectAnnouncementSurface(): Exclude<ChangelogSurface, "all"> {
+	if (typeof window === "undefined") return "desktop";
+	const win = window as {
+		harmonyNative?: unknown;
+		Capacitor?: { isNativePlatform?: () => boolean };
+		electronAPI?: unknown;
+		musepiElectron?: unknown;
+		omp?: unknown;
+	};
+	if (win.harmonyNative) return "harmony";
+	if (win.Capacitor?.isNativePlatform?.() === true) return "mobile";
+	if (win.electronAPI || win.musepiElectron || win.omp) return "desktop";
+	const platform = document.documentElement?.dataset?.platform;
+	if (platform === "win32" || platform === "darwin" || platform === "linux") return "desktop";
+	return "web";
+}
 
 /** One structured highlight card: kind icon + bold title + ≤2-line
  *  description (the parser already provides only the first sentence; the
@@ -120,11 +82,11 @@ const DATE_STYLE: CSSProperties = { fontSize: 12, color: "var(--fg-muted)" };
 function HighlightCard({ highlight }: { highlight: ChangelogHighlight }): ReactNode {
 	const Icon = KIND_ICONS[highlight.kind];
 	return (
-		<div style={HIGHLIGHT_CARD_STYLE}>
-			<Icon size={15} style={HIGHLIGHT_ICON_STYLE} aria-hidden />
-			<div style={{ minWidth: 0, display: "grid", gap: 2 }}>
-				<div style={HIGHLIGHT_TITLE_STYLE}>{highlight.title}</div>
-				{highlight.description && <div style={HIGHLIGHT_DESC_STYLE}>{highlight.description}</div>}
+		<div className="gui-announcement-highlight">
+			<Icon size={15} className="gui-announcement-highlight-icon" aria-hidden />
+			<div className="gui-announcement-highlight-body">
+				<div className="gui-announcement-highlight-title">{highlight.title}</div>
+				{highlight.description && <div className="gui-announcement-highlight-desc">{highlight.description}</div>}
 			</div>
 		</div>
 	);
@@ -147,10 +109,10 @@ function OlderVersionRow({
 	// popping out (the shared Reveal contract).
 	const [mounted, setMounted] = useState(false);
 	return (
-		<div style={VERSION_ROW_STYLE}>
+		<div className="gui-announcement-version-row">
 			<button
 				type="button"
-				style={FOLD_ROW_STYLE}
+				className="gui-announcement-fold-btn"
 				onClick={() => {
 					setMounted(true);
 					onToggle();
@@ -165,8 +127,10 @@ function OlderVersionRow({
 					aria-hidden
 				/>
 				<span style={{ fontWeight: 600, color: "var(--fg)" }}>v{entry.version}</span>
-				{entry.date && <span style={DATE_STYLE}>{entry.date}</span>}
-				<span style={COUNT_BADGE_STYLE}>{t("announcement.announcementChangeswithcount", { count: total })}</span>
+				{entry.date && <span className="gui-announcement-date">{entry.date}</span>}
+				<span className="gui-announcement-count-badge">
+					{t("announcement.announcementChangeswithcount", { count: total })}
+				</span>
 			</button>
 			{mounted && (
 				<Reveal open={expanded}>
@@ -223,20 +187,40 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 	const [fullLogMounted, setFullLogMounted] = useState(false);
 	const [expandedVersions, setExpandedVersions] = useState<ReadonlySet<string>>(() => new Set());
 	const [reducedMotion, setReducedMotion] = useState(false);
+	const [scope, setScope] = useState<"current" | "all">("current");
 	const cardRef = useModalFocus<HTMLDivElement>(open && !reward);
 	// Hand-rolled modal backdrop: mark the root like DialogFrame (#W306).
 	useGuiModalOpen(open);
 	const enteredCls = useTwoPhaseEnter(open);
 	// Stay mounted through the exit so the fade-out plays instead of cutting.
 	const [closing, setClosing] = useState(false);
+	const closingRef = useRef(false);
+	const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	const clearCloseTimer = useCallback((): void => {
+		if (closeTimerRef.current !== null) {
+			clearTimeout(closeTimerRef.current);
+			closeTimerRef.current = null;
+		}
+		closingRef.current = false;
+	}, []);
 
 	const requestClose = useCallback((): void => {
+		if (closingRef.current) return;
+		closingRef.current = true;
 		setClosing(true);
-		setTimeout(() => {
+		closeTimerRef.current = setTimeout(() => {
+			closeTimerRef.current = null;
+			closingRef.current = false;
 			setOpen(false);
 			setClosing(false);
 		}, ANNOUNCEMENT_EXIT_MS);
 	}, []);
+
+	useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
+
+	const backdropDismiss = useBackdropDismiss(requestClose);
+	const currentSurface = useMemo(() => detectAnnouncementSurface(), []);
 
 	useEffect(() => {
 		if (!rpc) return;
@@ -305,6 +289,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 				)
 				.then(changelog => {
 					if (!changelog?.markdown && !changelog?.reward) return;
+					clearCloseTimer();
 					setMarkdown(changelog.markdown ?? null);
 					setReward(changelog.reward ?? null);
 					setLatest(null);
@@ -315,7 +300,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 		};
 		window.addEventListener("musepi-open-announcement", onOpen);
 		return () => window.removeEventListener("musepi-open-announcement", onOpen);
-	}, [rpc]);
+	}, [rpc, clearCloseTimer]);
 
 	// Per-open reset: folds collapse again and the reduced-motion probe is
 	// re-read (the class can change while the app is running).
@@ -323,6 +308,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 		if (!open) return;
 		setShowFullLog(false);
 		setExpandedVersions(new Set());
+		setScope("current");
 		setReducedMotion(motionDisabled());
 	}, [open]);
 
@@ -390,14 +376,21 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 	if (!markdown) return null;
 
 	const localized = localizeChangelogMarkdown(markdown, locale);
-	const versions = parseChangelogHighlights(localized);
-	const current = versions[0];
+	const allVersions = parseChangelogHighlights(localized);
+	const surfaceVersions = parseChangelogHighlights(localized, { surface: currentSurface });
+	const currentAll = allVersions[0];
+	const currentFiltered = surfaceVersions[0];
+	const otherSurfaceCount = currentFiltered?.otherSurfaceCount ?? 0;
+	const hasOtherSurfaceEntries = otherSurfaceCount > 0;
+	const activeVersions = scope === "all" || !hasOtherSurfaceEntries ? allVersions : surfaceVersions;
+	const current = activeVersions[0];
 	// Parse fell through (no version sections) → keep the original raw
 	// markdown rendering; never a blank card.
-	if (!current) {
+	if (!current || !currentAll) {
 		return (
 			<div
 				className={`gui-onboarding-backdrop${enteredCls ? " gui-onboarding-backdrop--entered" : ""}${closing ? " gui-onboarding-backdrop--closing" : ""}`}
+				{...backdropDismiss}
 			>
 				<div
 					ref={cardRef}
@@ -409,7 +402,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 				>
 					<div className="gui-onboarding-topbar">
 						<div className="gui-onboarding-badge">
-							<Sparkles size={14} />
+							<Sparkles size={14} aria-hidden />
 							{t("settings.whatSNew")}
 						</div>
 						<button
@@ -418,7 +411,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 							onClick={requestClose}
 							aria-label={t("settings.close")}
 						>
-							<X size={16} />
+							<X size={16} aria-hidden />
 						</button>
 					</div>
 					<div className="gui-announcement-title">
@@ -442,13 +435,18 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 		);
 	}
 
-	const older = versions.slice(1);
+	const older = activeVersions.slice(1).filter(entry => entry.count > 0 || scope === "all");
 	const currentTotal = current.count;
 	const remaining = Math.max(0, currentTotal - current.highlights.length);
+	const scopeOptions = [
+		{ value: "current" as const, label: t("announcement.scopeCurrent") },
+		{ value: "all" as const, label: t("announcement.scopeAll") },
+	];
 
 	return (
 		<div
 			className={`gui-onboarding-backdrop${enteredCls ? " gui-onboarding-backdrop--entered" : ""}${closing ? " gui-onboarding-backdrop--closing" : ""}`}
+			{...backdropDismiss}
 		>
 			<div
 				ref={cardRef}
@@ -460,19 +458,29 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 			>
 				<div className="gui-onboarding-topbar">
 					<div className="gui-onboarding-badge">
-						<Sparkles size={14} />
+						<Sparkles size={14} aria-hidden />
 						{t("settings.whatSNew")}
 					</div>
+					{hasOtherSurfaceEntries && (
+						<div className="gui-announcement-scope">
+							<Segmented
+								options={scopeOptions}
+								value={scope}
+								onChange={next => setScope(next === "all" ? "all" : "current")}
+								ariaLabel={t("settings.whatSNew")}
+							/>
+						</div>
+					)}
 					<button
 						className="gui-onboarding-close"
 						type="button"
 						onClick={requestClose}
 						aria-label={t("settings.close")}
 					>
-						<X size={16} />
+						<X size={16} aria-hidden />
 					</button>
 				</div>
-				<div className="gui-announcement-title" style={{ gap: 14, padding: "16px 24px 12px" }}>
+				<div className="gui-announcement-title gui-announcement-title--structured">
 					{!reducedMotion && (
 						<CompanionArt
 							mood="rest"
@@ -486,12 +494,17 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 							beadSize={decor.beadSize}
 						/>
 					)}
-					<div style={{ minWidth: 0, display: "grid", gap: 4 }}>
+					<div className="gui-announcement-highlight-body">
 						<div className="gui-announcement-heading">
 							{t("announcement.announcementUpdatedtoversionwithversion", { version: current.version })}
 						</div>
-						<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-							{current.date && <span style={DATE_STYLE}>{current.date}</span>}
+						<div className="gui-announcement-meta">
+							{current.date && <span className="gui-announcement-date">{current.date}</span>}
+							{scope === "current" && hasOtherSurfaceEntries && (
+								<span className="gui-announcement-date">
+									{t("announcement.otherSurfaceCount", { count: otherSurfaceCount })}
+								</span>
+							)}
 							{latest && (
 								<span className="gui-announcement-latest">
 									{t("settings.discoverNewVersion")} v{latest}
@@ -501,13 +514,15 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 					</div>
 				</div>
 				<FadeScroll className="gui-announcement-body">
-					{current.highlights.map(highlight => (
-						<HighlightCard key={highlight.title} highlight={highlight} />
-					))}
+					{scope === "current" && current.count === 0 && hasOtherSurfaceEntries ? (
+						<div className="gui-announcement-empty">{t("announcement.noChangesForSurface")}</div>
+					) : (
+						current.highlights.map(highlight => <HighlightCard key={highlight.title} highlight={highlight} />)
+					)}
 					{remaining > 0 && (
 						<button
 							type="button"
-							style={FOLD_ROW_STYLE}
+							className="gui-announcement-fold-btn"
 							onClick={() => {
 								// Mount the (large) full log on first expand only —
 								// boot shouldn't pay its render cost until asked.
@@ -533,7 +548,7 @@ export function AnnouncementOverlay({ rpc }: { rpc: RpcClient | null }): ReactNo
 					)}
 					{older.length > 0 && (
 						<div>
-							<div style={{ ...DATE_STYLE, margin: "6px 0 2px", fontWeight: 600 }}>
+							<div className="gui-announcement-date gui-announcement-older-label">
 								{t("announcement.announcementOlderreleases")}
 							</div>
 							{older.map(entry => (

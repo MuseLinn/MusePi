@@ -713,8 +713,8 @@ export function TerminalPanel({
 							type="button"
 							aria-label={t("settings.close")}
 							title={t("settings.close")}
-							className={`gui-term-close ml-0.5 rounded p-0.5 text-[var(--color-text-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]${
-								tab.key === activeKey ? " block" : " hidden group-hover:block"
+							className={`gui-term-close ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-text-faint)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:opacity-100${
+								tab.key === activeKey ? " opacity-80" : " opacity-0 group-hover:opacity-100"
 							}`}
 							onClick={e => {
 								e.stopPropagation();

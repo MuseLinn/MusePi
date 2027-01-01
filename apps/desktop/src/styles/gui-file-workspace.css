@@ -141,7 +141,7 @@
 }
 
 .gui-filepane-vrow:hover .gui-filepane-open-btn,
-.gui-filepane-vrow:focus-within .gui-filepane-open-btn {
+.gui-filepane-vrow:has(:focus-visible) .gui-filepane-open-btn {
 	opacity: 1;
 }
 

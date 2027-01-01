@@ -255,7 +255,7 @@ export function McpAppHostPanel({
 							style={{
 								background: "transparent",
 								border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-								borderRadius: "6px",
+								borderRadius: "var(--radius-md)",
 								padding: "2px 8px",
 								fontSize: "12px",
 								color: "var(--color-text-muted, inherit)",
@@ -297,7 +297,7 @@ export function McpAppHostPanel({
 										alignItems: "flex-start",
 										gap: "2px",
 										padding: "8px 10px",
-										borderRadius: "8px",
+										borderRadius: "var(--radius-md)",
 										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
 										background: "transparent",
 										color: "var(--color-text, inherit)",
@@ -348,7 +348,7 @@ export function McpAppHostPanel({
 									alignItems: "center",
 									gap: "6px",
 									padding: "4px 8px",
-									borderRadius: "8px",
+									borderRadius: "var(--radius-md)",
 									border: active
 										? "1px solid var(--color-border, rgba(128, 128, 128, 0.36))"
 										: "1px solid transparent",
@@ -377,12 +377,18 @@ export function McpAppHostPanel({
 									aria-label={t("tools.mcpAppCloseTab", { label })}
 									onClick={() => handleCloseTab(tab.appKey)}
 									style={{
+										display: "inline-flex",
+										alignItems: "center",
+										justifyContent: "center",
+										minWidth: "28px",
+										minHeight: "28px",
 										background: "transparent",
 										border: "none",
+										borderRadius: "var(--radius-sm)",
 										color: "var(--color-text-muted, inherit)",
 										cursor: "pointer",
-										padding: "0 2px",
-										fontSize: "12px",
+										padding: 0,
+										fontSize: "14px",
 										lineHeight: 1,
 									}}
 								>
@@ -417,7 +423,7 @@ export function McpAppHostPanel({
 									style={{
 										padding: "12px",
 										border: "1px solid var(--color-border, rgba(128, 128, 128, 0.24))",
-										borderRadius: "8px",
+										borderRadius: "var(--radius-md)",
 										fontSize: "12px",
 										color: "var(--color-danger, inherit)",
 										display: "flex",

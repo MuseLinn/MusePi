@@ -9,3 +9,4 @@ export * from "./ScrollEdgeBlur";
 export * from "./shared-resize";
 export * from "./SplitterGrip";
 export * from "./scroll-shadow";
+export * from "./use-backdrop-dismiss";

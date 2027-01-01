@@ -10,7 +10,7 @@ import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
 import { useSlidingThumb } from "@musepi/client-core/src/lib/use-sliding-thumb";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { GuiSelect, HeightMorph, Icon, shortcutLabel } from "@musepi/client-ui-primitives";
-import { MENU_ANIM_MS } from "@musepi/client-ui-primitives/client";
+import { MENU_ANIM_MS, useBackdropDismiss } from "@musepi/client-ui-primitives/client";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import { ArrowUp, LayoutGrid, Loader2, MessageSquare, Rocket, Search, Sparkles, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -694,9 +694,11 @@ export function CommandPalette({
 		typeof document !== "undefined" &&
 		document.documentElement.classList.contains("gui-view-transition");
 
+	const backdropDismiss = useBackdropDismiss(onClose);
+
 	if (!visible) return null;
 	return createPortal(
-		<div className={`gui-palette-backdrop${closing ? " gui-palette-backdrop--closing" : ""}`} onClick={onClose}>
+		<div className={`gui-palette-backdrop${closing ? " gui-palette-backdrop--closing" : ""}`} {...backdropDismiss}>
 			<div
 				ref={dialogRef}
 				className={`gui-palette${vtLeaving ? " gui-palette--vt-leaving" : vtSuppressed ? " gui-palette--static" : enteredCls ? " gui-palette--entered" : ""}${closing ? " gui-palette--closing" : ""}`}

@@ -138,7 +138,7 @@
 	width: 38px;
 	height: 38px;
 	margin-left: -9px;
-	border-radius: 11px;
+	border-radius: var(--radius-lg);
 	background: var(--bg-raised);
 	color: var(--accent);
 	box-shadow:
@@ -154,7 +154,7 @@
 .mpc-cover--sheet .mpc-cover-icon {
 	width: 46px;
 	height: 46px;
-	border-radius: 13px;
+	border-radius: var(--radius-xl);
 }
 
 .mpc-cover-more {

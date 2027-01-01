@@ -1882,6 +1882,7 @@
 .gui-onboarding-badge {
 	display: inline-flex;
 	align-items: center;
+	gap: 6px;
 	padding: 4px 12px;
 	border: 1px solid var(--border);
 	border-radius: 999px;
@@ -1894,10 +1895,14 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: none;
 	border-radius: var(--radius-lg);
+	background: transparent;
 	color: var(--fg-faint);
+	cursor: pointer;
 	transition:
 		background 120ms ease,
 		color 120ms ease,
@@ -2058,11 +2063,21 @@
 	padding: 0 12px 12px;
 }
 .gui-onboarding-dot {
+	position: relative;
 	width: 6px;
 	height: 6px;
 	border-radius: 999px;
 	background: color-mix(in oklab, var(--fg) 20%, transparent);
 	transition: background 160ms ease, width 160ms ease;
+}
+.gui-onboarding-dot::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
+}
+.gui-onboarding-dot:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
 }
 .gui-onboarding-dot--active {
 	width: 16px;
@@ -2172,6 +2187,121 @@
 	margin-top: 0;
 	padding: 12px 24px 16px;
 	border-top: 1px solid var(--border);
+}
+.gui-announcement-highlight {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 12px;
+	margin: 0 0 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--fg) 3%, transparent);
+}
+.gui-announcement-highlight-icon {
+	flex-shrink: 0;
+	color: var(--accent);
+	margin-top: 2px;
+}
+.gui-announcement-highlight-body {
+	min-width: 0;
+	display: grid;
+	gap: 2px;
+}
+.gui-announcement-highlight-title {
+	font-weight: 600;
+	color: var(--fg);
+	line-height: 1.45;
+}
+.gui-announcement-highlight-desc {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.55;
+}
+.gui-announcement-fold-btn {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 36px;
+	padding: 8px 10px;
+	margin: 4px 0 8px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--fg) 5%, transparent);
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	font-weight: 550;
+	cursor: pointer;
+	text-align: left;
+	transition:
+		background 120ms ease-out,
+		color 120ms ease-out,
+		border-color 120ms ease-out,
+		transform 120ms ease-out;
+}
+.gui-announcement-fold-btn:hover {
+	background: color-mix(in oklab, var(--fg) 9%, transparent);
+	border-color: color-mix(in oklab, var(--border) 90%, transparent);
+	color: var(--fg);
+}
+.gui-announcement-fold-btn:active {
+	transform: scale(0.99);
+}
+.gui-announcement-fold-btn:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+.gui-announcement-version-row {
+	margin-top: 8px;
+	border-top: 1px solid var(--border);
+	padding-top: 8px;
+}
+.gui-announcement-count-badge {
+	flex-shrink: 0;
+	padding: 1px 8px;
+	border-radius: var(--radius-xl);
+	font-size: 11px;
+	font-weight: 550;
+	color: var(--accent);
+	background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+.gui-announcement-date {
+	font-size: var(--ui-font-size-xs);
+	color: var(--fg-muted);
+}
+.gui-announcement-title--structured {
+	gap: 14px;
+	padding: 16px 24px 12px;
+}
+.gui-announcement-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+.gui-announcement-older-label {
+	margin: 6px 0 2px;
+	font-weight: 600;
+}
+.gui-announcement-empty {
+	padding: 12px;
+	margin: 0 0 8px;
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-lg);
+	color: var(--fg-muted);
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+}
+.gui-announcement-scope {
+	display: inline-flex;
+	align-items: center;
+	margin-left: auto;
+	margin-right: 8px;
 }
 .gui-announcement-body :is(h1, h2, h3) {
 	margin: 14px 0 6px;
@@ -3887,6 +4017,11 @@
 	font-size: 14px;
 	line-height: 1;
 	cursor: pointer;
+}
+.gui-action-toast-close::after {
+	content: "";
+	position: absolute;
+	inset: -6px;
 }
 /* Track + draining progress arc around the ×. The arc's dash offset is
  * driven from the store deadline (useToastCountdown), not a CSS animation:

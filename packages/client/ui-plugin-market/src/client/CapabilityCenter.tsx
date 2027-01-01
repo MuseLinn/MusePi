@@ -198,7 +198,7 @@ function SkillGlyph({ skill, size }: { skill: SkillRow; size: number }): ReactNo
 	const iconUrl = (skill as { iconUrl?: string }).iconUrl ?? lookupSkillMarketIcon(skill.name);
 	const [broken, setBroken] = useState(false);
 	const hue = hashHue(skill.name);
-	const style = { width: size, height: size, borderRadius: 8 } as const;
+	const style = { width: size, height: size, borderRadius: "var(--radius-md)" } as const;
 	if (iconUrl && !broken) {
 		return (
 			<img

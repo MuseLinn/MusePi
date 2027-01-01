@@ -3,6 +3,7 @@ import { openExternalUrl } from "@musepi/client-core/src/lib/electron";
 import { sfxFor } from "@musepi/client-core/src/lib/sfx";
 import { useTwoPhaseEnter } from "@musepi/client-core/src/lib/use-two-phase-enter";
 import { CountUp } from "@musepi/client-core/src/widgets/count-up";
+import { useBackdropDismiss } from "@musepi/client-ui-primitives/client";
 import { CircleCheck, Gift, RotateCcw, Share2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -101,9 +102,12 @@ export function RewardOverlay({ payload, onClose }: { payload: RewardPayload; on
 		setShared(true);
 	}, [payload.brand, payload.successDesc, payload.subtitle]);
 
+	const backdropDismiss = useBackdropDismiss(requestClose);
+
 	return (
 		<div
 			className={`gui-onboarding-backdrop${enteredCls ? " gui-onboarding-backdrop--entered" : ""}${closing ? " gui-onboarding-backdrop--closing" : ""}`}
+			{...backdropDismiss}
 		>
 			<div
 				ref={cardRef}

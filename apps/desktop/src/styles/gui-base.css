@@ -466,3 +466,10 @@ html.gui-glass-adaptive {
 .gui-theme-wallpaper--chat > .gui-theme-wallpaper-img--chat { --gui-wallpaper-scale-opacity: 1; }
 :not(.gui-effect-preview--session) > .gui-theme-wallpaper--chat > .gui-theme-wallpaper-veil { background: color-mix(in oklab, var(--bg) var(--theme-wallpaper-veil, 0%), transparent); }
 :root:not([data-chat-width="full"]) .gui-theme-wallpaper--chat > .gui-theme-wallpaper-column { width: min(100%, calc(var(--gui-chat-max-w, 820px) + 6rem)); }
+
+/* Low-specificity keyboard focus baseline so compact icon/close buttons always
+ * retain a visible focus ring without overriding explicit component rings. */
+:where(button, [role="button"], [role="tab"]):focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}

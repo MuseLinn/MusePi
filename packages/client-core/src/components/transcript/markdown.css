@@ -109,6 +109,7 @@
 .tr-md-carousel-mid { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; flex: 1; }
 .tr-md-carousel-dots { display: inline-flex; align-items: center; gap: 5px; }
 .tr-md-carousel-dot {
+	position: relative;
 	width: 7px;
 	height: 7px;
 	padding: 0;
@@ -117,6 +118,11 @@
 	background: color-mix(in oklab, var(--color-text) 28%, transparent);
 	cursor: pointer;
 	transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), background 140ms ease-out;
+}
+.tr-md-carousel-dot::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
 }
 .tr-md-carousel-dot:hover,
 .tr-md-carousel-dot:focus-visible { background: color-mix(in oklab, var(--color-text) 62%, transparent); }

@@ -281,7 +281,7 @@ export function MobileCapabilitiesPanel({
 						fontSize: 12,
 						color: "#10b981",
 						padding: "6px 10px",
-						borderRadius: 10,
+						borderRadius: "var(--radius-lg)",
 						background: "rgba(16,185,129,0.12)",
 					}}
 				>
@@ -294,7 +294,7 @@ export function MobileCapabilitiesPanel({
 						fontSize: 12,
 						color: "#ef4444",
 						padding: "6px 10px",
-						borderRadius: 10,
+						borderRadius: "var(--radius-lg)",
 						background: "rgba(239,68,68,0.12)",
 					}}
 				>
@@ -338,14 +338,18 @@ export function MobileCapabilitiesPanel({
 									flex: 1,
 									minWidth: 0,
 									padding: "6px 10px",
-									borderRadius: 10,
+									borderRadius: "var(--radius-lg)",
 									border: "1px solid var(--border)",
 								}}
 							/>
 							<select
 								value={newPolicy}
 								onChange={e => setNewPolicy(e.target.value as ApprovalPolicy)}
-								style={{ padding: "6px 8px", borderRadius: 10, border: "1px solid var(--border)" }}
+								style={{
+									padding: "6px 8px",
+									borderRadius: "var(--radius-lg)",
+									border: "1px solid var(--border)",
+								}}
 							>
 								<option value="allow">{t("shell.capPolicyAllow")}</option>
 								<option value="prompt">{t("shell.capPolicyPrompt")}</option>
@@ -393,7 +397,7 @@ export function MobileCapabilitiesPanel({
 									alignItems: "center",
 									gap: 8,
 									padding: "10px 12px",
-									borderRadius: 12,
+									borderRadius: "var(--radius-xl)",
 									border: "1px solid var(--border)",
 									textAlign: "left",
 									background:

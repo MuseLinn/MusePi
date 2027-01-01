@@ -7386,8 +7386,16 @@ export function ChatView({
 																		<div
 																			className={`gui-recap-row gui-liquid-glass${recapExpanded ? " gui-recap-row--expanded" : ""}`}
 																			role="button"
+																			tabIndex={0}
 																			aria-expanded={recapExpanded}
 																			onClick={() => setRecapExpanded(v => !v)}
+																			onKeyDown={e => {
+																				if (e.target !== e.currentTarget) return;
+																				if (e.key === "Enter" || e.key === " ") {
+																					e.preventDefault();
+																					setRecapExpanded(v => !v);
+																				}
+																			}}
 																		>
 																			<span className="gui-recap-prefix">※</span>
 																			<span className="gui-recap-text">{snap.recap.text}</span>

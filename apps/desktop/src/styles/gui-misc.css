@@ -5093,6 +5093,7 @@ html.gui-motion-off .gui-btw-card {
 }
 
 .gui-btw-quote-x {
+	position: relative;
 	flex: none;
 	display: inline-flex;
 	align-items: center;
@@ -5103,6 +5104,11 @@ html.gui-motion-off .gui-btw-card {
 	color: var(--color-text-faint);
 	cursor: pointer;
 	transition: background 120ms ease, color 120ms ease;
+}
+.gui-btw-quote-x::after {
+	content: "";
+	position: absolute;
+	inset: -5px;
 }
 
 .gui-btw-quote-x:hover {

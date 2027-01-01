@@ -96,10 +96,15 @@ describe("SurfaceTabStrip markup", () => {
 		expect(html).toContain('role="tablist"');
 		expect(html).toContain('aria-orientation="horizontal"');
 		// dnd-kit injects role="button" on sortable items; tab semantics must win.
-		expect(html.match(/role="tab"/g)?.length).toBe(2);
+		const tabTags = html.match(/<[^>]*role="tab"[^>]*>/g) ?? [];
+		expect(tabTags.length).toBe(2);
 		// Roving tabindex: exactly one tab in the tab order, the active one.
-		expect(html.match(/tabindex="0"/g)?.length).toBe(1);
-		expect(html.match(/tabindex="-1"/g)?.length).toBe(1);
+		expect(tabTags.filter(tag => tag.includes('tabindex="0"')).length).toBe(1);
+		expect(tabTags.filter(tag => tag.includes('tabindex="-1"')).length).toBe(1);
+		// Nested close controls stay out of the roving tablist order.
+		const closeTags = html.match(/<[^>]*class="gui-surface-tab-close"[^>]*>/g) ?? [];
+		expect(closeTags.length).toBe(2);
+		expect(closeTags.every(tag => tag.includes('tabindex="-1"'))).toBe(true);
 		expect(html).toContain('aria-selected="true"');
 		expect(html).toContain('aria-selected="false"');
 	});

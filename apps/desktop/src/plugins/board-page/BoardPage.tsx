@@ -1632,44 +1632,42 @@ export function BoardPage({
 					})}
 				</div>
 			</div>
-			{genOpen && !genBusy && (
-				<DialogFrame
-					open
-					label={t("settings.boardGenerate")}
-					onClose={() => setGenOpen(false)}
-					className="gui-board-gen-dialog"
-				>
-					<div className="gui-board-gen">
-						<p className="gui-board-gen-desc">{t("settings.boardGeneratePlaceholder")}</p>
-						<textarea
-							className="gui-board-gen-input"
-							value={genText}
-							placeholder={t("settings.boardGeneratePlaceholder")}
-							autoFocus
-							rows={4}
-							onChange={e => setGenText(e.target.value)}
-							onKeyDown={e => {
-								if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void runGenerate();
-							}}
-						/>
-						{genError && <p className="gui-board-gen-error">{genError}</p>}
-						<div className="gui-cron-form-actions">
-							<button type="button" className="gui-btn" onClick={() => setGenOpen(false)}>
-								{t("settings.cancel")}
-							</button>
-							<button
-								type="button"
-								className="gui-btn gui-board-gen-send"
-								disabled={!genText.trim()}
-								onClick={() => void runGenerate()}
-							>
-								<Icon name="robot" className="h-4 w-4" />
-								{t("settings.boardGenerateSend")}
-							</button>
-						</div>
+			<DialogFrame
+				open={genOpen && !genBusy}
+				label={t("settings.boardGenerate")}
+				onClose={() => setGenOpen(false)}
+				className="gui-board-gen-dialog"
+			>
+				<div className="gui-board-gen">
+					<p className="gui-board-gen-desc">{t("settings.boardGeneratePlaceholder")}</p>
+					<textarea
+						className="gui-board-gen-input"
+						value={genText}
+						placeholder={t("settings.boardGeneratePlaceholder")}
+						autoFocus
+						rows={4}
+						onChange={e => setGenText(e.target.value)}
+						onKeyDown={e => {
+							if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void runGenerate();
+						}}
+					/>
+					{genError && <p className="gui-board-gen-error">{genError}</p>}
+					<div className="gui-cron-form-actions">
+						<button type="button" className="gui-btn" onClick={() => setGenOpen(false)}>
+							{t("settings.cancel")}
+						</button>
+						<button
+							type="button"
+							className="gui-btn gui-board-gen-send"
+							disabled={!genText.trim()}
+							onClick={() => void runGenerate()}
+						>
+							<Icon name="robot" className="h-4 w-4" />
+							{t("settings.boardGenerateSend")}
+						</button>
 					</div>
-				</DialogFrame>
-			)}
+				</div>
+			</DialogFrame>
 			{editMode && (
 				<WidgetEditor
 					boards={boards}

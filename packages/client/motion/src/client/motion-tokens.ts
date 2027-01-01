@@ -46,7 +46,7 @@ export function dismissEasing(): string {
 /** The app's motion kill-switch and the OS preference, in one place. */
 export function motionDisabled(): boolean {
 	if (typeof document === "undefined") return true;
-	if (document.documentElement.classList.contains("gui-motion-off")) return true;
+	if (document.documentElement?.classList?.contains("gui-motion-off")) return true;
 	// No matchMedia (non-browser runs) reads as no reduced-motion
 	// preference — the dsh convention for absent media sensing.
 	return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;

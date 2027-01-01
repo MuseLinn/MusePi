@@ -1,4 +1,4 @@
-import { useScrollShadow } from "@musepi/client-ui-primitives/client";
+import { useBackdropDismiss, useScrollShadow } from "@musepi/client-ui-primitives/client";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -82,6 +82,7 @@ export function AdaptiveModalSheet({
 	}, [stage]);
 
 	const close = useCallback((): void => onClose(), [onClose]);
+	const backdropDismiss = useBackdropDismiss(close);
 
 	useBackLayer(
 		backPriority,
@@ -119,7 +120,7 @@ export function AdaptiveModalSheet({
 	const sheetExtra = sheetDataAttr ? { [sheetDataAttr]: "" } : undefined;
 
 	return createPortal(
-		<div className={backdropClasses} data-adaptive-sheet-backdrop="" {...backdropExtra} onClick={close}>
+		<div className={backdropClasses} data-adaptive-sheet-backdrop="" {...backdropExtra} {...backdropDismiss}>
 			<div
 				ref={dialogRef}
 				className={sheetClasses}

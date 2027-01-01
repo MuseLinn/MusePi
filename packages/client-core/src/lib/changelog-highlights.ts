@@ -33,6 +33,9 @@ export interface ChangelogVersionCounts {
 	removed: number;
 }
 
+export type ChangelogSurface = "desktop" | "web" | "mobile" | "harmony" | "tui" | "all";
+export type ChangelogEntrySurface = Exclude<ChangelogSurface, "all"> | "shared";
+
 export interface ChangelogVersion {
 	version: string;
 	/** Date from the `## [x.y.z] - date` heading ("" when it carries none). */
@@ -43,10 +46,134 @@ export interface ChangelogVersion {
 	/** Every top-level bullet in the section, categorized or flat — the
 	 *  number the panel's count badges show. */
 	count: number;
+	/** Bullets in this version that belong exclusively to other surfaces. */
+	otherSurfaceCount?: number;
 	/** Raw markdown of this section (heading included) — the full-log
 	 *  fallback and the per-version expandable rows render this verbatim. */
 	markdown: string;
 }
+
+export interface ParseChangelogOptions {
+	surface?: ChangelogSurface;
+}
+
+const SURFACE_TAGS: ReadonlyArray<readonly [RegExp, Exclude<ChangelogSurface, "all"> | "shared"]> = [
+	[/^\[(?:桌面端|desktop)\]/i, "desktop"],
+	[/^\[(?:鸿蒙|harmonyos|harmony)\]/i, "harmony"],
+	[/^\[(?:移动端|mobile|android|ios)\]/i, "mobile"],
+	[/^\[(?:终端|tui|cli)\]/i, "tui"],
+	[/^\[(?:网页端|web)\]/i, "web"],
+	[/^\[(?:引擎|engine)\]/i, "shared"],
+];
+
+/** Classify a changelog bullet's leading `[平台]` tag (`shared` when untagged or `[引擎]`). */
+export function classifyChangelogEntrySurface(lineOrTitle: string): ChangelogEntrySurface {
+	const cleaned = lineOrTitle
+		.trim()
+		.replace(/^-\s+/, "")
+		.replace(/^\*\*\s*/, "")
+		.trim();
+	for (const [pattern, surface] of SURFACE_TAGS) {
+		if (pattern.test(cleaned)) return surface;
+	}
+	return "shared";
+}
+
+function entryMatchesSurface(line: string, surface: ChangelogSurface): boolean {
+	if (surface === "all") return true;
+	const entrySurface = classifyChangelogEntrySurface(line);
+	return entrySurface === "shared" || entrySurface === surface;
+}
+
+/**
+ * Filter changelog markdown down to entries relevant to `surface` (`shared`
+ * plus exact surface matches), pruning category subheadings that become empty
+ * while preserving version headings.
+ */
+export function filterChangelogMarkdownForSurface(
+	markdown: string,
+	surface: ChangelogSurface,
+): { markdown: string; matchedCount: number; otherCount: number } {
+	if (markdown.trim() === "") return { markdown, matchedCount: 0, otherCount: 0 };
+	const lines = markdown.split(/\r?\n/);
+	let matchedCount = 0;
+	let otherCount = 0;
+	if (surface === "all") {
+		for (const line of lines) {
+			if (line.startsWith("- ")) matchedCount += 1;
+		}
+		return { markdown, matchedCount, otherCount: 0 };
+	}
+
+	const out: string[] = [];
+	let pendingHeading: string | null = null;
+	let inVersion = false;
+	let keepingEntry = true;
+
+	const flushPendingHeading = (): void => {
+		if (pendingHeading !== null) {
+			out.push(pendingHeading);
+			pendingHeading = null;
+		}
+	};
+
+	for (let i = 0; i < lines.length; i += 1) {
+		const line = lines[i] ?? "";
+		if (/^##\s+\[/.test(line)) {
+			pendingHeading = null;
+			inVersion = true;
+			keepingEntry = true;
+			out.push(line);
+			continue;
+		}
+		if (!inVersion) {
+			out.push(line);
+			continue;
+		}
+		if (/^###\s+/.test(line)) {
+			pendingHeading = line;
+			keepingEntry = true;
+			continue;
+		}
+		if (line.startsWith("- ")) {
+			if (entryMatchesSurface(line, surface)) {
+				flushPendingHeading();
+				keepingEntry = true;
+				matchedCount += 1;
+				out.push(line);
+			} else {
+				keepingEntry = false;
+				otherCount += 1;
+			}
+			continue;
+		}
+		if (line.trim() === "") {
+			if (pendingHeading === null && keepingEntry) out.push(line);
+			continue;
+		}
+		if (keepingEntry) {
+			flushPendingHeading();
+			out.push(line);
+		}
+	}
+
+	return {
+		markdown: out
+			.join("\n")
+			.replace(/\n{3,}/g, "\n\n")
+			.replace(/^\n+|\n+$/g, ""),
+		matchedCount,
+		otherCount,
+	};
+}
+
+const HIGHLIGHT_KIND_PRIORITY: Record<ChangelogHighlightKind, number> = {
+	added: 0,
+	changed: 1,
+	fixed: 2,
+	note: 3,
+	removed: 4,
+};
 
 /** Highlights kept per version (the what's-new card shows ≤3). */
 export const HIGHLIGHTS_PER_VERSION = 3;
@@ -157,28 +284,42 @@ export function localizeChangelogMarkdown(markdown: string, locale: string): str
  *  flat bold-bullet list this repository writes directly under the version
  *  heading. Flat entries get the neutral `note` kind so they still become
  *  highlight cards instead of disappearing. */
-export function parseChangelogHighlights(markdown: string): ChangelogVersion[] {
+export function parseChangelogHighlights(markdown: string, options?: ParseChangelogOptions): ChangelogVersion[] {
 	if (markdown.trim() === "") return [];
+	const surface = options?.surface ?? "all";
+	const filterBySurface = surface !== "all";
 	const versions: ChangelogVersion[] = [];
 	let current: {
 		version: string;
 		date: string;
 		lines: string[];
 		highlights: ChangelogHighlight[];
+		candidates: Array<ChangelogHighlight & { index: number }>;
 		counts: ChangelogVersionCounts;
 		count: number;
+		otherSurfaceCount: number;
 	} | null = null;
 	let kind: ChangelogCategory | null = null;
 
 	const push = (): void => {
 		if (!current) return;
+		const highlights = filterBySurface
+			? [...current.candidates]
+					.sort((a, b) => HIGHLIGHT_KIND_PRIORITY[a.kind] - HIGHLIGHT_KIND_PRIORITY[b.kind] || a.index - b.index)
+					.slice(0, HIGHLIGHTS_PER_VERSION)
+					.map(({ index: _idx, ...item }) => item)
+			: current.highlights;
+		const versionMarkdown = filterBySurface
+			? filterChangelogMarkdownForSurface(current.lines.join("\n").trim(), surface).markdown
+			: current.lines.join("\n").trim();
 		versions.push({
 			version: current.version,
 			date: current.date,
-			highlights: current.highlights,
+			highlights,
 			counts: current.counts,
 			count: current.count,
-			markdown: current.lines.join("\n").trim(),
+			...(filterBySurface ? { otherSurfaceCount: current.otherSurfaceCount } : {}),
+			markdown: versionMarkdown,
 		});
 		current = null;
 	};
@@ -199,8 +340,10 @@ export function parseChangelogHighlights(markdown: string): ChangelogVersion[] {
 				date: (heading[2] ?? "").trim(),
 				lines: [line],
 				highlights: [],
+				candidates: [],
 				counts: { added: 0, fixed: 0, changed: 0, removed: 0 },
 				count: 0,
+				otherSurfaceCount: 0,
 			};
 			continue;
 		}
@@ -215,10 +358,20 @@ export function parseChangelogHighlights(markdown: string): ChangelogVersion[] {
 		// Top-level bullets only — the indented `  - EN:` child lines never
 		// match, so they can be neither counted nor highlighted.
 		if (!line.startsWith("- ")) continue;
+		if (filterBySurface && !entryMatchesSurface(line, surface)) {
+			current.otherSurfaceCount += 1;
+			continue;
+		}
 		current.count += 1;
 		if (kind) current.counts[kind] += 1;
-		if (current.highlights.length >= HIGHLIGHTS_PER_VERSION) continue;
 		const parsed = extractHighlight(line.slice(2));
+		if (filterBySurface) {
+			if (parsed) {
+				current.candidates.push({ kind: kind ?? "note", ...parsed, index: current.candidates.length });
+			}
+			continue;
+		}
+		if (current.highlights.length >= HIGHLIGHTS_PER_VERSION) continue;
 		if (parsed) current.highlights.push({ kind: kind ?? "note", ...parsed });
 	}
 	push();

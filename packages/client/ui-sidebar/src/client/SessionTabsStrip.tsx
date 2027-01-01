@@ -331,6 +331,7 @@ function SessionTabItem({
 					if (isPreview) actions.onKeepOpen(tab.id);
 				}}
 				onKeyDown={event => {
+					if (event.target !== event.currentTarget) return;
 					if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
 						event.preventDefault();
 						const list = event.currentTarget.closest('[role="tablist"]');

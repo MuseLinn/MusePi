@@ -100,7 +100,12 @@
 		[role="tab"],
 		[role="link"],
 		[role="menuitem"],
-		[role="separator"]
+		[role="separator"],
+		[role="switch"],
+		[role="checkbox"],
+		[role="combobox"],
+		[role="slider"],
+		summary
 	) {
 	-webkit-app-region: no-drag;
 }
@@ -141,9 +146,26 @@
 .gui-context-menu,
 .gui-palette,
 .gui-palette-backdrop,
+.gui-dialog-backdrop,
+.gui-onboarding-backdrop,
+.gui-task-modal,
+.gui-board-focus,
+.gui-skill-market-dialog-backdrop,
+.mpc-sheet-layer,
+.gui-sketch-veil,
+.gui-shot-veil,
+.gui-browser-confirm-backdrop,
+.tr-img-lb,
 .gui-btw-card,
 .gui-tooltip,
 .gui-rail-tooltip,
-.gui-session-hover-card {
+.gui-hover-card,
+.gui-session-hover-card,
+.gui-select-pop,
+.gui-ask-pop,
+.gui-mention-pop,
+.gui-action-toast,
+.gui-update-toast,
+.gui-notification-sheet {
 	-webkit-app-region: no-drag;
 }

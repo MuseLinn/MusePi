@@ -105,6 +105,7 @@
 .gui-onboarding-dots { gap: 7px; }
 
 button.gui-onboarding-dot {
+	position: relative;
 	width: 7px;
 	height: 7px;
 	border: 0;
@@ -112,6 +113,11 @@ button.gui-onboarding-dot {
 	border-radius: var(--radius-full);
 	cursor: pointer;
 	transition: width 260ms var(--obo-ease), background-color 200ms ease, box-shadow 220ms ease, transform 140ms ease;
+}
+button.gui-onboarding-dot::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
 }
 
 button.gui-onboarding-dot:hover { transform: scale(1.18); }

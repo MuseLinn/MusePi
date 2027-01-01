@@ -11450,6 +11450,7 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 }
 
 .gui-recap-dismiss {
+	position: relative;
 	flex-shrink: 0;
 	display: inline-flex;
 	align-items: center;
@@ -11464,6 +11465,11 @@ html.gui-vt-clip-to-anchor::view-transition-new(gui-right-panel-surface) {
 	cursor: pointer;
 	opacity: 0;
 	transition: opacity 120ms ease-out, background 120ms ease-out, color 120ms ease-out;
+}
+.gui-recap-dismiss::after {
+	content: "";
+	position: absolute;
+	inset: -5px;
 }
 
 .gui-recap-row:hover .gui-recap-dismiss {

@@ -1,4 +1,4 @@
-import { Disclosure } from "@musepi/client-ui-primitives/client";
+import { Disclosure, GuiSelect } from "@musepi/client-ui-primitives/client";
 import type { CronRun, CronSchedule, CronTask } from "@musepi/pi-wire";
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../../i18n/index.js";
 import type { SessionClient } from "../../lib/client";
 import { relTime } from "../../lib/format";
+import { Segmented } from "../shell/Segmented";
 
 /**
  * Peer scheduled-tasks panel: cron.list rendered as a task list with
@@ -191,33 +192,36 @@ function TaskForm({
 				/>
 			</label>
 			<div className="sh-task-form-row">
-				<label className="sh-field">
+				<div className="sh-field">
 					<span className="sh-field-label">{t("peer.scheduleKind")}</span>
-					<select
-						className="sh-input"
+					<Segmented
 						value={kind}
-						onChange={e => setKind(e.target.value as CronSchedule["kind"])}
-					>
-						<option value="peer.once">{t("peer.once")}</option>
-						<option value="peer.daily">{t("peer.daily")}</option>
-						<option value="peer.weekly">{t("peer.weekly")}</option>
-					</select>
-				</label>
+						onChange={next => setKind(next)}
+						ariaLabel={t("peer.scheduleKind")}
+						options={[
+							{ value: "once", label: t("peer.once") },
+							{ value: "daily", label: t("peer.daily") },
+							{ value: "weekly", label: t("peer.weekly") },
+						]}
+					/>
+				</div>
 				<label className="sh-field">
 					<span className="sh-field-label">{t("peer.time")}</span>
-					<input className="sh-input" type="peer.time" value={time} onChange={e => setTime(e.target.value)} />
+					<input className="sh-input" type="time" value={time} onChange={e => setTime(e.target.value)} />
 				</label>
 				{kind === "weekly" && (
-					<label className="sh-field">
+					<div className="sh-field">
 						<span className="sh-field-label">{t("peer.weekday")}</span>
-						<select className="sh-input" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
-							{WEEKDAYS.map((d, i) => (
-								<option key={d} value={d}>
-									{t(WEEKDAY_KEYS[i]!)}
-								</option>
-							))}
-						</select>
-					</label>
+						<GuiSelect
+							value={String(weekday)}
+							onChange={next => setWeekday(Number(next))}
+							ariaLabel={t("peer.weekday")}
+							options={WEEKDAYS.map((d, i) => ({
+								value: String(d),
+								label: t(WEEKDAY_KEYS[i]!),
+							}))}
+						/>
+					</div>
 				)}
 			</div>
 			{error !== null && <p className="sh-panel-error">{error}</p>}
