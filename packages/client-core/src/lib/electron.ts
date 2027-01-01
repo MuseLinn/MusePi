@@ -135,7 +135,10 @@ export interface ElectronAPI {
 		state: "frozen" | "active";
 	}): Promise<{ ok: boolean; error?: string }>;
 	managedBrowserConfirmResult?(input: { requestId: string; allow: boolean }): Promise<{ ok: boolean }>;
-	managedBrowserNavigate?(input: { url: string }): Promise<{ ok: boolean; url?: string; error?: string }>;
+	managedBrowserNavigate?(input: {
+		url: string;
+		tabId?: string;
+	}): Promise<{ ok: boolean; url?: string; error?: string }>;
 	managedBrowserClearData?(mode: "cookies" | "all"): Promise<{ ok: boolean; error?: string }>;
 	managedBrowserPrint?(input: { tabId: string }): Promise<{ ok: boolean; error?: string }>;
 	managedBrowserShowDownloads?(): Promise<{ ok: boolean; error?: string }>;

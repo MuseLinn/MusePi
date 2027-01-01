@@ -36,6 +36,8 @@ export interface RoomSettingsValue {
 	 *  answers with the peer, so the pane explains that instead of offering a
 	 *  segmented control whose value could never take effect. */
 	dm?: boolean;
+	/** Optional explicit workspace folder returned by the daemon. */
+	workspace?: string;
 	/** Conversation parts (machine-managed by the daemon): current timeline
 	 *  session and archived predecessors, oldest first. */
 	currentSessionId?: string;

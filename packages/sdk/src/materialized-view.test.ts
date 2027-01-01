@@ -618,4 +618,36 @@ describe("MaterializedView interrupted tail (daemon died mid-stream, #W311)", ()
 		expect(view.snapshot().state.isStreaming).toBe(true);
 		expect(lastAssistant(view)?.stopReason).toBe("stop");
 	});
+
+	test("fromSnapshot recovers cwd from header or state when caller passes empty string", () => {
+		const fromHeader = MaterializedView.fromSnapshot("s1", "", {
+			header: { type: "session", id: "s1", timestamp: "", cwd: "/repo/header" },
+			entries: [],
+			state: { isStreaming: false, queuedMessageCount: 0, cwd: "", participants: [] },
+			agents: [],
+			cursor: 0,
+		});
+		expect(fromHeader?.snapshot().header.cwd).toBe("/repo/header");
+		expect(fromHeader?.snapshot().state.cwd).toBe("/repo/header");
+
+		const fromState = MaterializedView.fromSnapshot("s1", "", {
+			header: { type: "session", id: "s1", timestamp: "", cwd: "" },
+			entries: [],
+			state: { isStreaming: false, queuedMessageCount: 0, cwd: "/repo/state", participants: [] },
+			agents: [],
+			cursor: 0,
+		});
+		expect(fromState?.snapshot().header.cwd).toBe("/repo/state");
+		expect(fromState?.snapshot().state.cwd).toBe("/repo/state");
+
+		const explicit = MaterializedView.fromSnapshot("s1", "/repo/explicit", {
+			header: { type: "session", id: "s1", timestamp: "", cwd: "/repo/header" },
+			entries: [],
+			state: { isStreaming: false, queuedMessageCount: 0, cwd: "/repo/state", participants: [] },
+			agents: [],
+			cursor: 0,
+		});
+		expect(explicit?.snapshot().header.cwd).toBe("/repo/explicit");
+		expect(explicit?.snapshot().state.cwd).toBe("/repo/explicit");
+	});
 });

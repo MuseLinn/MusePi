@@ -2876,8 +2876,10 @@ class ManagedBrowserController {
 			// Address-bar navigation drives the ACTIVE tab's guest; the
 			// renderer owns the elements, so an unbound tab is a real failure
 			// (never a silent no-op).
-			const tab = this.tabs.get(this.activeTabId);
+			const requestedId = typeof input?.tabId === "string" && input.tabId ? input.tabId : null;
+			const tab = requestedId ? this.tabs.get(requestedId) : this.tabs.get(this.activeTabId);
 			if (!tab) return { ok: false, error: "no active browser tab" };
+			if (requestedId && !this.activeTabId) this.activeTabId = requestedId;
 			const result = await tab.navigate(input?.url ?? "");
 			// Do NOT record user-initiated navigation into the agent activity
 			// ledger — that ledger is the agent's browser lane (user: 浏览器里

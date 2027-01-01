@@ -2113,6 +2113,8 @@ export function ChatView({
 	// File-reveal requests from transcript paths / artifact cards: relayed
 	// into the ContextPanel → FilePane preview. nonce re-triggers the same
 	// path (re-click while already open).
+	const openFileNonceRef = useRef(0);
+	const openBrowserNonceRef = useRef(0);
 	const [openFileReq, setOpenFileReq] = useState<{
 		path: string;
 		nonce: number;
@@ -2126,6 +2128,10 @@ export function ChatView({
 	// External browser reveal (chat link click → managed browser, proma
 	// AgentBrowserLinkProvider parity). nonce re-triggers the same URL.
 	const [openBrowserReq, setOpenBrowserReq] = useState<{ url: string; nonce: number } | null>(null);
+	useEffect(() => {
+		setOpenFileReq(null);
+		setOpenBrowserReq(null);
+	}, [store?.sessionId]);
 	// Active right-panel view — TAB-PRIMARY (supersedes the "single navigation axis" model): one panel-level
 	// tab strip hosts every open surface, and the rail opens-or-focuses tabs
 	// instead of swapping the panel body. `activeView` is DERIVED from the
@@ -2134,8 +2140,11 @@ export function ChatView({
 	// Welcome scene has no session, so its tab set is keyed by the selected
 	// project: workspace tabs (files / git / notes / browser) belong to the
 	// directory, not to the session that will be created from it.
+	const isIdentityLane = Boolean(sessionBotId || roomId || agentRole.id === "bot" || agentRole.id === "group");
 	const effectivePanelSessionId = focusedPanelSessionId ?? store?.sessionId ?? null;
-	const panelTabs = usePanelTabs(`musepi-gui-panel-tabs-${effectivePanelSessionId ?? store?.cwd ?? project ?? ""}`);
+	const panelTabs = usePanelTabs(
+		`musepi-gui-panel-tabs-${effectivePanelSessionId ?? store?.cwd ?? (isIdentityLane ? "" : (project ?? ""))}`,
+	);
 	const activePanelTab = panelTabs.tabs.find(t => t.id === panelTabs.activeId) ?? null;
 	const activeView = activePanelTab?.surface ?? null;
 	// The compaction card renders as pressed while ITS summary is the focused
@@ -2620,27 +2629,6 @@ export function ChatView({
 	// Memoized: the identity is part of EntryRow's memo comparison, and the
 	// component set changes only on extensions.changed — not on stream frames.
 	const transcriptNodeComponents = useSlotComponents(slotRegistryRpc, CONVERSATION_CHAT_NODE_SLOT);
-	const renderTranscriptNode = useCallback(
-		(node: TranscriptNodeInjection) => {
-			const selected = selectTranscriptNodeComponents(transcriptNodeComponents, node.kind);
-			if (selected.length === 0) return node.children;
-			return (
-				<>
-					{selected.map(item => (
-						<SlotComponentMount
-							key={`${item.extensionId}:${item.slot}`}
-							item={item}
-							rpc={rpc}
-							sessionId={activeSessionId ?? null}
-							cwd={store?.cwd ?? undefined}
-							node={node}
-						/>
-					))}
-				</>
-			);
-		},
-		[transcriptNodeComponents, rpc, store?.sessionId, store?.cwd],
-	);
 	useEffect(() => {
 		const onOpenFile = (ev: Event): void => {
 			const detail = (
@@ -2665,16 +2653,17 @@ export function ChatView({
 				typeof detail.column === "number" && Number.isInteger(detail.column) && detail.column > 0
 					? detail.column
 					: undefined;
-			setOpenFileReq(prev => ({
+			openFileNonceRef.current += 1;
+			setOpenFileReq({
 				path,
-				nonce: (prev?.nonce ?? 0) + 1,
+				nonce: openFileNonceRef.current,
 				...(detail.pdf ? { pdf: detail.pdf } : {}),
 				...(detail.office ? { office: detail.office } : {}),
 				...(detail.imageAnnotationId ? { imageAnnotationId: detail.imageAnnotationId } : {}),
 				...(detail.quote ? { quote: detail.quote } : {}),
 				...(line ? { line, ...(column ? { column } : {}) } : {}),
 				...(detail.pin === true ? { pin: true } : {}),
-			}));
+			});
 			onOpenFileInPanel?.(path);
 		};
 		window.addEventListener("musepi-open-file", onOpenFile);
@@ -2699,7 +2688,8 @@ export function ChatView({
 			const detail = (ev as CustomEvent<{ url?: string }>).detail;
 			const url = detail?.url;
 			if (typeof url !== "string" || !url) return;
-			setOpenBrowserReq(prev => ({ url, nonce: (prev?.nonce ?? 0) + 1 }));
+			openBrowserNonceRef.current += 1;
+			setOpenBrowserReq({ url, nonce: openBrowserNonceRef.current });
 			if (!rightPanelOpen) onExpandRightPanel?.();
 		};
 		window.addEventListener("musepi-open-url", onOpenUrl);
@@ -5783,6 +5773,38 @@ export function ChatView({
 		};
 	}, [sessionBotId, rpc]);
 
+	const resolvedSessionCwd =
+		store?.cwd ||
+		snap?.state?.cwd ||
+		(sessionBotId
+			? sessionBot?.workspace?.trim() || ""
+			: roomId
+				? room?.workspace?.trim() || ""
+				: !isIdentityLane
+					? project || ""
+					: "");
+	const renderTranscriptNode = useCallback(
+		(node: TranscriptNodeInjection) => {
+			const selected = selectTranscriptNodeComponents(transcriptNodeComponents, node.kind);
+			if (selected.length === 0) return node.children;
+			return (
+				<>
+					{selected.map(item => (
+						<SlotComponentMount
+							key={`${item.extensionId}:${item.slot}`}
+							item={item}
+							rpc={rpc}
+							sessionId={activeSessionId ?? null}
+							cwd={resolvedSessionCwd || undefined}
+							node={node}
+						/>
+					))}
+				</>
+			);
+		},
+		[transcriptNodeComponents, rpc, activeSessionId, resolvedSessionCwd],
+	);
+
 	/** Per-bot chat background （产品自选、无参考实现）. The identity above
 	 *  already reloads on `bots.changed`, so a settings change repaints this
 	 *  session with no remount. Only a `bot` role one-to-one chat ever sets
@@ -7909,7 +7931,7 @@ export function ChatView({
 								renderMcpAppPanel,
 								snap,
 								rpc,
-								cwd: store?.cwd ?? project ?? "",
+								cwd: resolvedSessionCwd,
 								sessionTitle: sessionTitle ?? null,
 								// A room's island opens the room's own settings: there is no
 								// single agent identity to describe, and its facts are what a
@@ -7998,7 +8020,7 @@ export function ChatView({
 						<RightRail
 							lane={toolLaneOf(agentRole)}
 							sessionId={activeSessionId ?? null}
-							cwd={store?.cwd ?? project ?? ""}
+							cwd={resolvedSessionCwd}
 							rpc={rpc}
 							openSurfaces={openSurfaces}
 							rightPanelOpen={rightPanelOpen}
@@ -8379,7 +8401,7 @@ export function ChatView({
 					{terminalPanelMounted && (
 						<TerminalPanel
 							rpc={rpc}
-							cwd={store?.cwd ?? project ?? ""}
+							cwd={resolvedSessionCwd}
 							defaultLabel={sessionBot?.name?.trim() || undefined}
 							sessionId={store?.sessionId}
 							onAllClosed={onCloseTerminal}

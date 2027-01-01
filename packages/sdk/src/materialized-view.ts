@@ -188,12 +188,18 @@ export class MaterializedView {
 		const snap = raw as Partial<SessionSnapshot>;
 		if (!Array.isArray(snap.entries) || typeof snap.cursor !== "number") return null;
 		const header = (typeof snap.header === "object" && snap.header ? snap.header : {}) as {
+			cwd?: unknown;
 			timestamp?: string;
 			title?: string;
 			model?: string;
 			thinkingLevel?: string;
 		};
-		const view = new MaterializedView(sessionId, cwd, String(header.timestamp ?? ""), {
+		const stateCwd = (snap.state as { cwd?: unknown } | undefined)?.cwd;
+		const resolvedCwd =
+			cwd ||
+			(typeof header.cwd === "string" && header.cwd.trim() ? header.cwd : "") ||
+			(typeof stateCwd === "string" && stateCwd.trim() ? stateCwd : "");
+		const view = new MaterializedView(sessionId, resolvedCwd, String(header.timestamp ?? ""), {
 			...(header.title !== undefined ? { title: header.title } : {}),
 			...(header.model !== undefined ? { model: header.model } : {}),
 			...(header.thinkingLevel !== undefined ? { thinkingLevel: header.thinkingLevel } : {}),

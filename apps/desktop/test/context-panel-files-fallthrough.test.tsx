@@ -177,6 +177,19 @@ describe("ContextPanel surface body fallthrough", () => {
 		expect(host.textContent).not.toContain(t("sessionInfo.tokens"));
 	});
 
+	it("files tab with an absolute target mounts the file workspace using its parent dir when cwd is empty", async () => {
+		const absTab: PanelTab = {
+			...filesTab(),
+			id: "files::C:/bot/app/index.html",
+			target: "C:/bot/app/index.html",
+			label: "index.html",
+		};
+		const host = await renderPanel(absTab, { cwd: "", extTabs: [filesExtTab] });
+		await waitFor(() => globals.__filesWorkspaceMount !== undefined);
+		expect(globals.__filesWorkspaceMount).toEqual({ cwd: "C:/bot/app", sessionId: "s1" });
+		expect(host.textContent).not.toContain(t("settings.noWorkspace"));
+	});
+
 	it("files tab with a workspace mounts the file workspace with that cwd", async () => {
 		const host = await renderPanel(filesTab(), { cwd: "C:/workspace", extTabs: [filesExtTab] });
 		await waitFor(() => globals.__filesWorkspaceMount !== undefined);

@@ -587,6 +587,24 @@ function AgentInfoScrollFrame({ children }: { children: ReactNode }): ReactNode 
 	);
 }
 
+function absoluteParentDir(target: string | null | undefined): string {
+	if (typeof target !== "string") return "";
+	const trimmed = target.trim();
+	if (!trimmed) return "";
+	const normalized = /^\/[A-Za-z]:[\\/]/.test(trimmed) ? trimmed.slice(1) : trimmed;
+	const isWindowsDrive = /^[A-Za-z]:[\\/]/.test(normalized);
+	const isUnc = normalized.startsWith("\\\\");
+	const isPosixAbs = normalized.startsWith("/") && !normalized.startsWith("//");
+	if (!isWindowsDrive && !isUnc && !isPosixAbs) return "";
+	const withoutTrailing = normalized.replace(/[\\/]+$/, "");
+	const lastSep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
+	if (lastSep < 0) return "";
+	if (isWindowsDrive && lastSep === 2) return withoutTrailing.slice(0, 3);
+	if (isPosixAbs && lastSep === 0) return "/";
+	if (isUnc && lastSep < 2) return "";
+	return withoutTrailing.slice(0, lastSep);
+}
+
 export function ContextPanel({
 	snap,
 	rpc,
@@ -2101,35 +2119,40 @@ export function ContextPanel({
 			 * made the 100%-height child overflow that padded box, so the tab
 			 * painted a second scrollbar beside the list's own. The wrapper
 			 * keeps the shared gutter but never scrolls. */
-			<div className="flex min-h-0 flex-1 flex-col px-2.5 pb-3 pt-1.5">
-				{!cwd ? (
-					/* A workspace is the files surface's whole precondition. Without
-					 * one there is no tree to show, and falling through to another
-					 * surface's body would paint the wrong content under this tab. */
-					<div className="gui-pane-tab-empty">
-						<span className="gui-pane-tab-empty-icon">
-							<Icon name="folder" />
-						</span>
-						<p className="gui-pane-tab-empty-title">{t("settings.noWorkspace")}</p>
+			(() => {
+				const filePaneCwd = cwd || absoluteParentDir(bodyTab?.target);
+				return (
+					<div className="flex min-h-0 flex-1 flex-col px-2.5 pb-3 pt-1.5">
+						{!filePaneCwd ? (
+							/* A workspace is the files surface's whole precondition. Without
+							 * one there is no tree to show, and falling through to another
+							 * surface's body would paint the wrong content under this tab. */
+							<div className="gui-pane-tab-empty">
+								<span className="gui-pane-tab-empty-icon">
+									<Icon name="folder" />
+								</span>
+								<p className="gui-pane-tab-empty-title">{t("settings.noWorkspace")}</p>
+							</div>
+						) : fileWorkspaceComponent ? (
+							<SlotComponentMount
+								item={fileWorkspaceComponent}
+								rpc={rpc}
+								sessionId={snap?.sessionId}
+								cwd={filePaneCwd}
+								panelTab={bodyTab ?? undefined}
+								fileWorkspace={fileWorkspace}
+							/>
+						) : (
+							<div className="gui-pane-tab-empty">
+								<span className="gui-pane-tab-empty-icon">
+									<Icon name="folder" />
+								</span>
+								<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
+							</div>
+						)}
 					</div>
-				) : fileWorkspaceComponent ? (
-					<SlotComponentMount
-						item={fileWorkspaceComponent}
-						rpc={rpc}
-						sessionId={snap?.sessionId}
-						cwd={cwd}
-						panelTab={bodyTab ?? undefined}
-						fileWorkspace={fileWorkspace}
-					/>
-				) : (
-					<div className="gui-pane-tab-empty">
-						<span className="gui-pane-tab-empty-icon">
-							<Icon name="folder" />
-						</span>
-						<p className="gui-pane-tab-empty-title">{t("tools.bundlePluginDisabled")}</p>
-					</div>
-				)}
-			</div>
+				);
+			})()
 		) : bodyView === "jobs" ? (
 			/* Background jobs (composer chip target): JobPane owns its own
 			 * polling and output tail; this wrapper only supplies the scroll

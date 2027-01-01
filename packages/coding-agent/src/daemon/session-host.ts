@@ -10369,6 +10369,57 @@ export class DaemonSessionHost {
 		}
 	}
 
+	#resolveHistorySessionCwd(sessionId: string, candidates: { header?: unknown; state?: unknown }): string {
+		const headerObj =
+			candidates.header && typeof candidates.header === "object"
+				? (candidates.header as { cwd?: unknown; owner?: unknown })
+				: undefined;
+		const stateObj =
+			candidates.state && typeof candidates.state === "object" ? (candidates.state as { cwd?: unknown }) : undefined;
+		if (typeof headerObj?.cwd === "string" && headerObj.cwd.trim()) return headerObj.cwd;
+		if (typeof stateObj?.cwd === "string" && stateObj.cwd.trim()) return stateObj.cwd;
+		const row = this.#store.loadSessionCwdAndOwner(sessionId);
+		if (row?.cwd.trim()) return row.cwd;
+		const headerOwner =
+			headerObj?.owner && typeof headerObj.owner === "object"
+				? (headerObj.owner as Partial<SessionOwner>)
+				: undefined;
+		let ownerKind =
+			headerOwner?.kind === "bot" || headerOwner?.kind === "group" || headerOwner?.kind === "project"
+				? headerOwner.kind
+				: row?.owner?.kind;
+		let ownerId = typeof headerOwner?.id === "string" && headerOwner.id ? headerOwner.id : row?.owner?.id;
+		const agentDir = this.agentDir();
+		if (ownerKind !== "bot" && ownerKind !== "group") {
+			const ctx = this.#ownershipContext();
+			const matchedBot = ctx.bots.find(b => b.currentSessionId === sessionId || b.parts?.includes(sessionId));
+			if (matchedBot) {
+				return matchedBot.workspace?.trim() || matchedBot.defaultWorkspace;
+			}
+			const matchedGroup = ctx.groups.find(g => g.currentSessionId === sessionId || g.parts?.includes(sessionId));
+			if (matchedGroup) {
+				return matchedGroup.workspace?.trim() || matchedGroup.defaultWorkspace;
+			}
+			return "";
+		}
+		if (!ownerId) return "";
+		try {
+			if (ownerKind === "bot") {
+				const bot = readBot(ownerId, agentDir);
+				if (bot) {
+					const resolved = resolveBotWorkspace(bot, agentDir);
+					if ("path" in resolved) return resolved.path;
+					return bot.workspace?.trim() || botWorkspaceDir(bot.id, agentDir);
+				}
+				return botWorkspaceDir(ownerId, agentDir);
+			}
+			const group = readGroup(ownerId, agentDir);
+			return group?.workspace?.trim() || groupWorkspaceDir(ownerId, agentDir);
+		} catch {
+			return ownerKind === "bot" ? botWorkspaceDir(ownerId, agentDir) : groupWorkspaceDir(ownerId, agentDir);
+		}
+	}
+
 	async snapshot(
 		sessionId: string,
 		options?: { tailEntries?: number },
@@ -10567,9 +10618,11 @@ export class DaemonSessionHost {
 		if (tailLimit) {
 			const tailed = this.#store.loadTail(sessionId, tailLimit);
 			if (tailed && tailed.totalEntries > 0) {
-				const header = tailed.snapshot.header as { cwd?: unknown } | undefined;
-				const headerCwd = header && typeof header === "object" ? String(header.cwd ?? "") : "";
-				const view = MaterializedView.fromSnapshot(sessionId, headerCwd, tailed.snapshot);
+				const tailCwd = this.#resolveHistorySessionCwd(sessionId, {
+					header: tailed.snapshot.header,
+					state: tailed.snapshot.state,
+				});
+				const view = MaterializedView.fromSnapshot(sessionId, tailCwd, tailed.snapshot);
 				if (view) {
 					const newestPersistedTs =
 						tailed.snapshot.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
@@ -10603,11 +10656,11 @@ export class DaemonSessionHost {
 		const persisted = this.#store.load(sessionId);
 		let preferSdkTranscript = false;
 		if (persisted) {
-			const headerCwd =
-				persisted.header && typeof persisted.header === "object"
-					? String((persisted.header as { cwd?: string }).cwd ?? "")
-					: "";
-			const view = MaterializedView.fromSnapshot(sessionId, headerCwd, persisted);
+			const persistedCwd = this.#resolveHistorySessionCwd(sessionId, {
+				header: persisted.header,
+				state: persisted.state,
+			});
+			const view = MaterializedView.fromSnapshot(sessionId, persistedCwd, persisted);
 			if (view) {
 				const newestPersistedTs =
 					persisted.entries.findLast(entry => typeof entry.timestamp === "string")?.timestamp ?? null;
@@ -10637,10 +10690,20 @@ export class DaemonSessionHost {
 				useReplay = false;
 			}
 			if (useReplay) {
+				const replayCwd =
+					this.#resolveHistorySessionCwd(sessionId, {
+						header: (checkpoint?.snapshot as { header?: unknown } | undefined)?.header ?? persisted?.header,
+						state: (checkpoint?.snapshot as { state?: unknown } | undefined)?.state ?? persisted?.state,
+					}) ||
+					(await (async () => {
+						const { resolveResumableSession } = await import("../session/session-listing");
+						const match = await resolveResumableSession(sessionId, this.#options.cwd ?? "");
+						return match?.session.cwd ?? "";
+					})());
 				const view = checkpoint
-					? (MaterializedView.fromSnapshot(sessionId, "", checkpoint.snapshot) ??
-						MaterializedView.replay(sessionId, "", events))
-					: MaterializedView.replay(sessionId, "", events);
+					? (MaterializedView.fromSnapshot(sessionId, replayCwd, checkpoint.snapshot) ??
+						MaterializedView.replay(sessionId, replayCwd, events))
+					: MaterializedView.replay(sessionId, replayCwd, events);
 				const snap = idleHistory(view);
 				return tailLimit ? applyTailWindow(snap, tailLimit) : snap;
 			}
@@ -10711,6 +10774,21 @@ export class DaemonSessionHost {
 					else delete stateRec.thinkingLevel;
 				}
 			}
+		}
+		const resolvedFallbackCwd =
+			this.#resolveHistorySessionCwd(sessionId, {
+				header: fallback.header,
+				state: fallback.state,
+			}) ||
+			match.session.cwd ||
+			"";
+		if (resolvedFallbackCwd) {
+			const headerObj =
+				fallback.header && typeof fallback.header === "object" ? (fallback.header as { cwd?: string }) : null;
+			const stateObj =
+				fallback.state && typeof fallback.state === "object" ? (fallback.state as { cwd?: string }) : null;
+			if (headerObj && !headerObj.cwd) headerObj.cwd = resolvedFallbackCwd;
+			if (stateObj && !stateObj.cwd) stateObj.cwd = resolvedFallbackCwd;
 		}
 		const withHelpers = fallback as unknown as { helpers?: HelperCardPayload[] };
 		withHelpers.helpers = helpersForParent(sessionId, this.agentDir()).map(helperCardPayload);

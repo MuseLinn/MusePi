@@ -1916,6 +1916,19 @@ button.tr-display-context-source:hover {
 	font-size: var(--tr-code-size, calc(var(--tr-font-size, 14px) - 0.5px));
 }
 
+.tr-md code.tr-code-url {
+	color: var(--accent);
+	cursor: pointer;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+	text-underline-offset: 2px;
+}
+
+.tr-md code.tr-code-url:hover,
+.tr-md code.tr-code-url:focus-visible {
+	text-decoration-color: currentColor;
+}
+
 /* Fenced code blocks carry a sticky header (language tag + optional long-block
  * fold + line numbers, wrap, copy). `overflow: clip` keeps rounded corners
  * clipped without breaking `position: sticky` inside the outer scroll container. */

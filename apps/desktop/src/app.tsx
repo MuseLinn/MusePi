@@ -203,6 +203,7 @@ import {
 	pinMaximizedForClip,
 	releaseMaximizedClipPin,
 } from "@musepi/client-core/src/lib/panel-maximize";
+import type { PanelShellProps } from "@musepi/client-core/src/lib/panel-shell";
 import { PromptProvider, useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { buildCandidateUrls, buildWsUrl, newHostId, type RemoteHost } from "@musepi/client-core/src/lib/remote-hosts";
 import { scheduledRunNote } from "@musepi/client-core/src/lib/scheduled-note";
@@ -1716,6 +1717,65 @@ function WorkbenchRightDock({
 		onExpandRightPanel,
 	]);
 
+	const [openFileReq, setOpenFileReq] = useState<PanelShellProps["openRequest"]>(null);
+	const [openBrowserReq, setOpenBrowserReq] = useState<PanelShellProps["browserOpenRequest"]>(null);
+	const openFileNonceRef = useRef(0);
+	const openBrowserNonceRef = useRef(0);
+	useEffect(() => {
+		setOpenFileReq(null);
+		setOpenBrowserReq(null);
+	}, [focusedSessionId]);
+	useEffect(() => {
+		const onOpenFile = (ev: Event): void => {
+			const detail = (
+				ev as CustomEvent<{
+					path?: string;
+					pdf?: PanelShellProps["openRequest"] extends infer R ? (R extends { pdf?: infer P } ? P : never) : never;
+					imageAnnotationId?: string;
+					quote?: string;
+					line?: number;
+					column?: number;
+					pin?: boolean;
+				}>
+			).detail;
+			const path = detail?.path;
+			if (typeof path !== "string" || !path) return;
+			const line =
+				typeof detail.line === "number" && Number.isInteger(detail.line) && detail.line > 0
+					? detail.line
+					: undefined;
+			const column =
+				typeof detail.column === "number" && Number.isInteger(detail.column) && detail.column > 0
+					? detail.column
+					: undefined;
+			openFileNonceRef.current += 1;
+			setOpenFileReq({
+				path,
+				nonce: openFileNonceRef.current,
+				...(detail.pdf ? { pdf: detail.pdf } : {}),
+				...(detail.imageAnnotationId ? { imageAnnotationId: detail.imageAnnotationId } : {}),
+				...(detail.quote ? { quote: detail.quote } : {}),
+				...(line ? { line, ...(column ? { column } : {}) } : {}),
+				...(detail.pin === true ? { pin: true } : {}),
+			});
+			if (!rightPanelOpen) onExpandRightPanel();
+		};
+		const onOpenUrl = (ev: Event): void => {
+			const detail = (ev as CustomEvent<{ url?: string }>).detail;
+			const url = detail?.url;
+			if (typeof url !== "string" || !url) return;
+			openBrowserNonceRef.current += 1;
+			setOpenBrowserReq({ url, nonce: openBrowserNonceRef.current });
+			if (!rightPanelOpen) onExpandRightPanel();
+		};
+		window.addEventListener("musepi-open-file", onOpenFile);
+		window.addEventListener("musepi-open-url", onOpenUrl);
+		return () => {
+			window.removeEventListener("musepi-open-file", onOpenFile);
+			window.removeEventListener("musepi-open-url", onOpenUrl);
+		};
+	}, [rightPanelOpen, onExpandRightPanel]);
+
 	const [mounted, setMounted] = useState(rightPanelOpen);
 	if (rightPanelOpen && !mounted) setMounted(true);
 
@@ -1738,6 +1798,8 @@ function WorkbenchRightDock({
 						cwd,
 						sessionTitle,
 						open: rightPanelOpen,
+						openRequest: openFileReq,
+						browserOpenRequest: openBrowserReq,
 						onViewChange: setActiveView,
 						panelTabs,
 						onExpandPanel: onExpandRightPanel,
@@ -7478,10 +7540,13 @@ function AppInner(): ReactNode {
 				setSessionLoadingStage("idle");
 			};
 			const buildStoreFromSnapshot = (initial: SessionInitialSnapshot): GuiSessionStore => {
+				const headerCwd = (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd;
+				const stateCwd = (initial as { state?: { cwd?: unknown } } | null)?.state?.cwd;
 				const cwd =
-					typeof (initial as { header?: { cwd?: unknown } } | null)?.header?.cwd === "string"
-						? (initial as { header: { cwd: string } }).header.cwd
-						: "";
+					(typeof headerCwd === "string" && headerCwd) ||
+					(typeof stateCwd === "string" && stateCwd) ||
+					sessionMetaRef.current.get(sessionId)?.cwd ||
+					"";
 				return new GuiSessionStore(
 					sessionId,
 					{
@@ -7540,6 +7605,7 @@ function AppInner(): ReactNode {
 							try {
 								const res = await client.request<{
 									snapshot: {
+										header?: { cwd?: string };
 										entries: unknown[];
 										state?: unknown;
 										cursor: number;
@@ -7549,6 +7615,7 @@ function AppInner(): ReactNode {
 								}>("session.resume", { sessionId });
 								storeRef.current?.reloadFromSnapshot(
 									{
+										header: res.snapshot.header,
 										entries: res.snapshot.entries as never,
 										state: res.snapshot.state as never,
 										cursor: res.snapshot.cursor,
@@ -7665,6 +7732,7 @@ function AppInner(): ReactNode {
 						if (storeRef.current === cachedStore && selectedIdRef.current === sessionId) {
 							cachedStore.reloadFromSnapshot(
 								{
+									header: (fresh as { header?: { cwd?: string } } | null)?.header,
 									entries: (fresh?.entries ?? []) as never,
 									state: fresh?.state as never,
 									cursor: fresh?.cursor ?? 0,
@@ -9138,6 +9206,7 @@ function AppInner(): ReactNode {
 							try {
 								const res = await client.request<{
 									snapshot: {
+										header?: { cwd?: string };
 										entries: unknown[];
 										state?: unknown;
 										cursor: number;
@@ -9147,6 +9216,7 @@ function AppInner(): ReactNode {
 								}>("session.resume", { sessionId: id });
 								storeRef.current?.reloadFromSnapshot(
 									{
+										header: res.snapshot.header,
 										entries: res.snapshot.entries as never,
 										state: res.snapshot.state as never,
 										cursor: res.snapshot.cursor,
@@ -12510,7 +12580,7 @@ function AppInner(): ReactNode {
 	const railAccount = (
 		<UserAccountButton
 			rpc={rpc ?? null}
-			cwd={sessionMeta.get(selectedId ?? "")?.cwd ?? project ?? ""}
+			cwd={sessionMeta.get(selectedId ?? "")?.cwd || project || ""}
 			connected={status === "open"}
 			onOpenSettings={openSettings}
 			onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -13375,10 +13445,10 @@ function AppInner(): ReactNode {
 																	const focusedDockCwd =
 																		(focusedDockSessionId
 																			? sessionMeta.get(focusedDockSessionId)?.cwd
-																			: undefined) ??
-																		focusedDockRemoteCwd ??
-																		store?.cwd ??
-																		project ??
+																			: undefined) ||
+																		focusedDockRemoteCwd ||
+																		store?.cwd ||
+																		project ||
 																		"";
 																	const focusedDockRpc =
 																		resolveSessionOwnerRpc({

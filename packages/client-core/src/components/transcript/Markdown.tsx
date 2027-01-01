@@ -21,7 +21,7 @@ interface MorphIconElement extends HTMLElement {
 	morphTo(icon: IconInput, spring?: string): void;
 }
 
-import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { getLocaleSnapshot, t, type TranslationKey } from "../../i18n/index.js";
@@ -54,6 +54,7 @@ import {
 import { useDeepScrollShadow } from "@musepi/client-ui-primitives/src/client/scroll-shadow";
 import { dispatchPetInteraction } from "../../lib/companion-events";
 import { buildDeepLink, deepLinkRegistry, dispatchDeepLink } from "../../lib/deep-link/registry";
+import { openExternalUrl } from "../../lib/electron";
 import { electronBridge } from "../../lib/electron-bridge";
 import { StreamInkFeatherController } from "../../lib/stream-ink-highlights";
 import { isMobileSurface } from "../../lib/surface";
@@ -862,6 +863,26 @@ const md = new Marked({
 			if (safe === null) return inner;
 			const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
 			return `<a href="${escapeHtml(safe)}"${titleAttr} target="_blank" rel="noopener">${inner}</a>`;
+		},
+		// Standalone http(s) URLs in inline backticks become clickable without
+		// emitting nested `<a>` markup (a codespan may sit inside a Markdown link).
+		codespan({ text }) {
+			const trimmed = text.trim();
+			if (/^https?:\/\/\S+$/i.test(trimmed)) {
+				const safe = safeHref(trimmed);
+				if (safe !== null) {
+					try {
+						const parsed = new URL(safe);
+						if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+							const escapedUrl = escapeHtml(safe);
+							return `<code class="tr-code-url" data-open-url="${escapedUrl}" role="link" tabindex="0" title="${escapedUrl}">${escapeHtml(text)}</code>`;
+						}
+					} catch {
+						// Malformed URL — keep plain inline code.
+					}
+				}
+			}
+			return `<code>${escapeHtml(text)}</code>`;
 		},
 		// Fenced code blocks: wrap each line in a .tr-code-line span so the
 		// appearance setting can number lines via CSS counters (numbers off by
@@ -2184,6 +2205,21 @@ export const Markdown = memo(function Markdown({
 					return;
 				}
 			}
+			if (!linkEl) {
+				const codeUrlEl = target.closest<HTMLElement>("[data-open-url]");
+				if (codeUrlEl) {
+					const href = codeUrlEl.getAttribute("data-open-url") ?? "";
+					if (/^https?:\/\//i.test(href)) {
+						e.preventDefault();
+						if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+							void openExternalUrl(href);
+						} else {
+							window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: href } }));
+						}
+						return;
+					}
+				}
+			}
 			const botEl = target.closest<HTMLElement>("[data-open-bot]");
 			if (botEl) {
 				e.preventDefault();
@@ -2239,6 +2275,22 @@ export const Markdown = memo(function Markdown({
 		},
 		[onImagePreview],
 	);
+
+	const onKeyDown = useCallback((e: ReactKeyboardEvent<HTMLDivElement>): void => {
+		if (e.key !== "Enter" && e.key !== " ") return;
+		const target = e.target as HTMLElement | null;
+		if (!target || target.closest("a[href]")) return;
+		const codeUrlEl = target.closest<HTMLElement>("[data-open-url]");
+		if (!codeUrlEl) return;
+		const href = codeUrlEl.getAttribute("data-open-url") ?? "";
+		if (!/^https?:\/\//i.test(href)) return;
+		e.preventDefault();
+		if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+			void openExternalUrl(href);
+		} else {
+			window.dispatchEvent(new CustomEvent("musepi-open-url", { detail: { url: href } }));
+		}
+	}, []);
 
 	useLayoutEffect(() => {
 		const root = rootRef.current;
@@ -2524,6 +2576,7 @@ export const Markdown = memo(function Markdown({
 					onImagePreview ? " tr-md--image-preview" : ""
 				}`}
 				onClick={onCopy}
+				onKeyDown={onKeyDown}
 				onMouseOver={onImagePreview ? onMdMouseOver : undefined}
 				onMouseLeave={onImagePreview ? scheduleHideImg : undefined}
 				onInput={onBlockInput}

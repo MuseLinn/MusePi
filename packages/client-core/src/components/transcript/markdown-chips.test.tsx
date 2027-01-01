@@ -118,4 +118,45 @@ describe("assistant markdown chipify (#W375)", () => {
 		expect(outer?.dataset.fileIcon).toBe("md");
 		expect(outer?.querySelectorAll(".tr-inline-ref").length).toBe(0);
 	});
+
+	it("makes standalone inline-code http(s) URLs clickable without affecting ordinary code or outer links", async () => {
+		const div = renderMarkdown(
+			"打开 `http://127.0.0.1:4173/` 或 `https://example.com/?a=1&b=2`，运行 `node app/scripts/serve.mjs` 或 `fill_zones.py`，以及 [`http://127.0.0.1:4173/`](https://other.test)。",
+		);
+		const urlCodes = [...div.querySelectorAll<HTMLElement>("code.tr-code-url")];
+		expect(urlCodes.map(el => el.dataset.openUrl)).toEqual([
+			"http://127.0.0.1:4173/",
+			"https://example.com/?a=1&b=2",
+			"http://127.0.0.1:4173/",
+		]);
+		const allCodes = [...div.querySelectorAll("code")].map(el => el.textContent);
+		expect(allCodes).toContain("node app/scripts/serve.mjs");
+		expect(allCodes).toContain("fill_zones.py");
+		// No nested anchor tags when a URL codespan appears inside a Markdown link.
+		expect(div.querySelector("a a")).toBeNull();
+		const nestedCode = div.querySelector<HTMLElement>("a[href='https://other.test'] code.tr-code-url");
+		expect(nestedCode).toBeTruthy();
+
+		const opened: string[] = [];
+		const onUrl = (ev: Event): void => {
+			opened.push((ev as CustomEvent<{ url: string }>).detail.url);
+		};
+		window.addEventListener("musepi-open-url", onUrl);
+		try {
+			await act(async () => urlCodes[0]?.click());
+			await act(async () => urlCodes[1]?.click());
+			await act(async () => nestedCode?.click());
+			await act(async () => {
+				urlCodes[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+			});
+		} finally {
+			window.removeEventListener("musepi-open-url", onUrl);
+		}
+		expect(opened).toEqual([
+			"http://127.0.0.1:4173/",
+			"https://example.com/?a=1&b=2",
+			"https://other.test",
+			"http://127.0.0.1:4173/",
+		]);
+	});
 });

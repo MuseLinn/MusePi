@@ -849,6 +849,25 @@ export class ViewStore {
 		}
 	}
 
+	/** Lightweight PK lookup for a session's stored cwd and ownership stamp. */
+	loadSessionCwdAndOwner(sessionId: string): { cwd: string; owner: SessionOwner | null } | undefined {
+		const row = this.#db.query("SELECT cwd, owner FROM sessions WHERE session_id = ?").get(sessionId) as {
+			cwd: string | null;
+			owner: string | null;
+		} | null;
+		if (!row) return undefined;
+		let owner: SessionOwner | null = null;
+		if (row.owner) {
+			try {
+				const parsed = JSON.parse(row.owner) as SessionOwner;
+				if (parsed && typeof parsed === "object" && typeof parsed.id === "string") owner = parsed;
+			} catch {
+				// Corrupt owner column value — treat as absent.
+			}
+		}
+		return { cwd: typeof row.cwd === "string" ? row.cwd : "", owner };
+	}
+
 	load(sessionId: string): SessionSnapshot | undefined {
 		const row = this.#db.query("SELECT snapshot FROM materialized_sessions WHERE session_id = ?").get(sessionId) as {
 			snapshot: string;

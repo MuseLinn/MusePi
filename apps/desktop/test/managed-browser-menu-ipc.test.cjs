@@ -298,4 +298,32 @@ describe("managed browser menu preload", () => {
 			{ channel: "managed-browser:save-screenshot", args: [{ tabId: "shot-page" }] },
 		]);
 	});
+
+	it("navigates an explicit tabId without hijacking another active tab", async () => {
+		const controller = new ManagedBrowserController();
+		controller.registerIpc();
+		const navigated = [];
+		controller.tabs.set("tab-a", {
+			navigate: async url => {
+				navigated.push(["tab-a", url]);
+				return { ok: true, url };
+			},
+		});
+		controller.tabs.set("tab-b", {
+			navigate: async url => {
+				navigated.push(["tab-b", url]);
+				return { ok: true, url };
+			},
+		});
+		controller.activeTabId = "tab-b";
+		controller.emitState = () => {};
+
+		const navigateHandler = handlers.get("managed-browser:navigate");
+		expect(await navigateHandler({}, { tabId: "tab-a", url: "http://127.0.0.1:4173/" })).toEqual({
+			ok: true,
+			url: "http://127.0.0.1:4173/",
+		});
+		expect(navigated).toEqual([["tab-a", "http://127.0.0.1:4173/"]]);
+		expect(controller.activeTabId).toBe("tab-b");
+	});
 });

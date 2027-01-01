@@ -272,3 +272,34 @@ describe("GuiSessionStore compaction marks by lane", () => {
 		expect(getToasts()).toHaveLength(1);
 	});
 });
+
+describe("GuiSessionStore reloadFromSnapshot cwd repair", () => {
+	it("repairs empty cwd from header or state on reload", () => {
+		const store = new GuiSessionStore("s-cwd-header", { entries: [], cursor: 0 }, "");
+		expect(store.cwd).toBe("");
+		store.reloadFromSnapshot(
+			{
+				header: { cwd: "C:/bot/from-header" },
+				entries: [],
+				state: { cwd: "", isStreaming: false, queuedMessageCount: 0, participants: [] },
+				cursor: 1,
+			},
+			{ allowStaleCursor: true },
+		);
+		expect(store.cwd).toBe("C:/bot/from-header");
+		expect(store.getSnapshot().state?.cwd).toBe("C:/bot/from-header");
+
+		const fromState = new GuiSessionStore("s-cwd-state", { entries: [], cursor: 0 }, "");
+		fromState.reloadFromSnapshot(
+			{
+				header: { cwd: "" },
+				entries: [],
+				state: { cwd: "D:/bot/from-state", isStreaming: false, queuedMessageCount: 0, participants: [] },
+				cursor: 1,
+			},
+			{ allowStaleCursor: true },
+		);
+		expect(fromState.cwd).toBe("D:/bot/from-state");
+		expect(fromState.getSnapshot().state?.cwd).toBe("D:/bot/from-state");
+	});
+});

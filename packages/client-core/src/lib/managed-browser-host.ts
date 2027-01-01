@@ -532,13 +532,18 @@ function reportGuestReady(tabId: string): void {
 		return;
 	}
 	reportedGuests.add(tabId);
-	void electronApi()
-		?.managedBrowserGuestReady?.({ tabId, webContentsId })
-		.catch(() => {});
-	const started = pendingCreates.get(tabId);
-	if (started) {
-		pendingCreates.delete(tabId);
-		started.resolve(tabId);
+	const settleCreate = (): void => {
+		const started = pendingCreates.get(tabId);
+		if (started) {
+			pendingCreates.delete(tabId);
+			started.resolve(tabId);
+		}
+	};
+	const ready = electronApi()?.managedBrowserGuestReady?.({ tabId, webContentsId });
+	if (ready && typeof ready.then === "function") {
+		void ready.then(settleCreate, settleCreate);
+	} else {
+		settleCreate();
 	}
 	// Reflect the live URL/title now that the guest can be queried.
 	pumpTabFromElement(tabId);
@@ -752,14 +757,29 @@ export function setPaneRect(rect: HostRect | null): void {
 export async function navigate(url: string): Promise<boolean> {
 	const tab = activeTab();
 	if (!tab) return false;
-	const res = await electronApi()?.managedBrowserNavigate?.({ url });
+	const api = electronApi();
+	if (!api?.managedBrowserNavigate) return false;
+	const targetTabId = tab.id;
+	const pending = pendingCreates.get(targetTabId);
+	if (pending) {
+		try {
+			await pending.promise;
+		} catch {
+			return false;
+		}
+		if (!state.tabs.some(candidate => candidate.id === targetTabId)) return false;
+	}
+	if (state.activeId === targetTabId) {
+		await api.managedBrowserActiveTab?.(targetTabId).catch(() => {});
+	}
+	const res = await api.managedBrowserNavigate({ url, tabId: targetTabId });
 	if (res && res.ok === false) {
 		set({ error: res.error ?? null });
 		return false;
 	}
 	set({ error: null });
-	pumpTabFromElement(tab.id);
-	touchTab(tab.id);
+	pumpTabFromElement(targetTabId);
+	touchTab(targetTabId);
 	return true;
 }
 

@@ -288,7 +288,7 @@ export class GuiSessionStore {
 	#sessionId: string;
 	/** Stable mount key preserved when promoting a provisional store to a real session id. */
 	readonly mountKey: string;
-	readonly #cwd: string;
+	#cwd: string;
 	#hooks: SessionGapHooks;
 	#pendingBranchOp: Promise<unknown> | null = null;
 	#view: MaterializedView;
@@ -768,6 +768,7 @@ export class GuiSessionStore {
 	 */
 	reloadFromSnapshot(
 		snapshot: {
+			header?: { cwd?: string };
 			entries: SessionEntry[];
 			state?: SessionState;
 			cursor: number;
@@ -791,6 +792,11 @@ export class GuiSessionStore {
 		this.#historyEpoch += 1;
 		this.#historyRequest = null;
 		this.#historyLoading = false;
+		if (!this.#cwd) {
+			const headerCwd = typeof snapshot.header?.cwd === "string" ? snapshot.header.cwd : "";
+			const stateCwd = typeof snapshot.state?.cwd === "string" ? snapshot.state.cwd : "";
+			this.#cwd = headerCwd || stateCwd || "";
+		}
 		this.#view =
 			MaterializedView.fromSnapshot(this.#sessionId, this.#cwd, snapshot) ??
 			MaterializedView.replay(this.#sessionId, this.#cwd, []);

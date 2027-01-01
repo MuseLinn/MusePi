@@ -7,6 +7,7 @@ import {
 	createTab,
 	getHostState,
 	type HostWebview,
+	navigate,
 	renameTab,
 	setBrowserSession,
 	setTabMuted,
@@ -130,5 +131,65 @@ describe("managed browser tab state", () => {
 	test("createTab honors an explicit unmuted option", () => {
 		void createTab("https://a.example", { tabId: "explicit-unmuted", muted: false }).catch(() => {});
 		expect(getHostState().tabs.find(tab => tab.id === "explicit-unmuted")?.muted).toBe(false);
+	});
+
+	test("navigate waits for guest-ready and reports active tab before calling main", async () => {
+		const order: string[] = [];
+		let releaseGuestReady!: () => void;
+		const guestReadyPromise = new Promise<void>(resolve => {
+			releaseGuestReady = resolve;
+		});
+		const managedBrowserGuestReady = vi.fn(async () => {
+			order.push("guest-ready:start");
+			await guestReadyPromise;
+			order.push("guest-ready:done");
+		});
+		const managedBrowserActiveTab = vi.fn(async (tabId: string) => {
+			order.push(`active:${tabId}`);
+		});
+		const managedBrowserNavigate = vi.fn(async (input: { url: string; tabId?: string }) => {
+			order.push(`navigate:${input.tabId}:${input.url}`);
+			return { ok: true, url: input.url };
+		});
+		Object.defineProperty(window, "electronAPI", {
+			configurable: true,
+			writable: true,
+			value: {
+				managedBrowserGuestReady,
+				managedBrowserActiveTab,
+				managedBrowserNavigate,
+			},
+		});
+
+		setBrowserSession("bot-nav-session");
+		void createTab("about:blank", { tabId: "bot-nav-tab" }).catch(() => {});
+		const navPromise = navigate("http://127.0.0.1:4173/");
+
+		const element = {
+			addEventListener() {},
+			removeEventListener() {},
+			getWebContentsId: () => 42,
+			getURL: () => "http://127.0.0.1:4173/",
+			getTitle: () => "Game",
+			canGoBack: () => false,
+			canGoForward: () => false,
+			isLoading: () => false,
+			setAudioMuted() {},
+		} as unknown as HostWebview;
+		attachElement("bot-nav-tab", element);
+
+		// Navigate must wait until guest-ready resolves in main.
+		await Bun.sleep(0);
+		expect(managedBrowserGuestReady).toHaveBeenCalledWith({ tabId: "bot-nav-tab", webContentsId: 42 });
+		expect(managedBrowserNavigate).not.toHaveBeenCalled();
+
+		releaseGuestReady();
+		expect(await navPromise).toBe(true);
+		expect(order).toEqual([
+			"guest-ready:start",
+			"guest-ready:done",
+			"active:bot-nav-tab",
+			"navigate:bot-nav-tab:http://127.0.0.1:4173/",
+		]);
 	});
 });
