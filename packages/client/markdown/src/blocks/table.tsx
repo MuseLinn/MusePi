@@ -295,6 +295,8 @@ function TableBlock({
 
 	const rowCount = table.rows.length + 1;
 	const columnCount = table.header.length;
+	const sanitizedHeader = useMemo(() => table.header.map(h => sanitizeMarkdownHtml(h.html)), [table]);
+	const sanitizedRows = useMemo(() => table.rows.map(row => row.map(c => sanitizeMarkdownHtml(c.html))), [table]);
 	const canSwitchView = table.rows.length > 0 && table.header.length >= 2;
 	const effectiveViewMode: TableViewMode = canSwitchView ? viewMode : "grid";
 
@@ -566,9 +568,10 @@ function TableBlock({
 		if (event.key === "Escape" && selection) setSelection(null);
 	};
 
-	const cell = (payload: MarkdownTableCellPayload, row: number, column: number, header: boolean): ReactNode => {
+	const cell = (_payload: MarkdownTableCellPayload, row: number, column: number, header: boolean): ReactNode => {
 		const isSelected = selected?.has(pointKey({ row, column })) === true;
 		const Tag = header ? "th" : "td";
+		const html = header ? (sanitizedHeader[column] ?? "") : (sanitizedRows[row - 1]?.[column] ?? "");
 		return (
 			<Tag
 				key={`${row}:${column}`}
@@ -584,10 +587,7 @@ function TableBlock({
 				 * around it survive a stream tick. The markup goes on the cell
 				 * directly — an extra wrapper turns into its own layout box, which
 				 * collapses the column to the wrapper's width. */}
-				<span
-					style={{ display: "contents" }}
-					dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(payload.html) }}
-				/>
+				<span style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: html }} />
 			</Tag>
 		);
 	};
@@ -712,15 +712,15 @@ function TableBlock({
 				<div className="tr-table-cards" role="list">
 					{table.rows.map((row, rowIndex) => (
 						<article key={rowIndex} className="tr-table-card" role="listitem">
-							{table.header.map((headerCell, column) => (
+							{table.header.map((_headerCell, column) => (
 								<div key={column} className="tr-table-card-row">
 									<span
 										className="tr-table-card-key"
-										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(headerCell.html) }}
+										dangerouslySetInnerHTML={{ __html: sanitizedHeader[column] ?? "" }}
 									/>
 									<span
 										className="tr-table-card-val"
-										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(row[column]?.html ?? "") }}
+										dangerouslySetInnerHTML={{ __html: sanitizedRows[rowIndex]?.[column] ?? "" }}
 									/>
 								</div>
 							))}
@@ -855,6 +855,9 @@ function ExpandDialog({
 		return () => dialog.removeEventListener("cancel", onCancel);
 	}, [requestClose]);
 
+	const sanitizedHeader = useMemo(() => payload.header.map(c => sanitizeMarkdownHtml(c.html)), [payload]);
+	const sanitizedRows = useMemo(() => payload.rows.map(row => row.map(c => sanitizeMarkdownHtml(c.html))), [payload]);
+
 	return (
 		<dialog
 			ref={dialogRef}
@@ -882,11 +885,11 @@ function ExpandDialog({
 				<table>
 					<thead>
 						<tr>
-							{payload.header.map((cell, column) => (
+							{payload.header.map((_cell, column) => (
 								<th
 									key={column}
 									align={payload.align[column] ?? undefined}
-									dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(cell.html) }}
+									dangerouslySetInnerHTML={{ __html: sanitizedHeader[column] ?? "" }}
 								/>
 							))}
 						</tr>
@@ -894,11 +897,11 @@ function ExpandDialog({
 					<tbody>
 						{payload.rows.map((row, index) => (
 							<tr key={index}>
-								{row.map((cell, column) => (
+								{row.map((_cell, column) => (
 									<td
 										key={column}
 										align={payload.align[column] ?? undefined}
-										dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(cell.html) }}
+										dangerouslySetInnerHTML={{ __html: sanitizedRows[index]?.[column] ?? "" }}
 									/>
 								))}
 							</tr>

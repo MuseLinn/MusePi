@@ -22,7 +22,7 @@ interface MorphIconElement extends HTMLElement {
 }
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { getLocaleSnapshot, t, type TranslationKey } from "../../i18n/index.js";
 import { openFileInPanel } from "../../lib/open-file-panel.js";
@@ -1016,6 +1016,47 @@ function fencesBalanced(s: string): boolean {
  * the lookup is not in the block: a block receives props, and the map is the
  * pipeline's, not the component's.
  */
+type ChatTypingEffect = "typewriter" | "burst" | "shimmer" | "glitch" | "flip" | "ink";
+
+function readChatTypingEffect(): ChatTypingEffect {
+	if (typeof document === "undefined") return "typewriter";
+	try {
+		const v = localStorage.getItem("musepi-gui-chat-effect");
+		return v === "burst" || v === "shimmer" || v === "glitch" || v === "flip" || v === "ink" ? v : "typewriter";
+	} catch {
+		return "typewriter";
+	}
+}
+
+let cachedTypingEffect: ChatTypingEffect | null = null;
+const typingEffectListeners = new Set<() => void>();
+let typingEffectBound = false;
+
+function notifyTypingEffectListeners(key: string | null | undefined): void {
+	if (key && key !== "musepi-gui-chat-effect") return;
+	cachedTypingEffect = readChatTypingEffect();
+	for (const listener of typingEffectListeners) listener();
+}
+
+function subscribeChatTypingEffect(listener: () => void): () => void {
+	if (!typingEffectBound && typeof window !== "undefined") {
+		typingEffectBound = true;
+		window.addEventListener("storage", event => notifyTypingEffectListeners(event.key));
+		window.addEventListener("musepi-chat-pref-changed", event =>
+			notifyTypingEffectListeners((event as CustomEvent<{ key?: string }>).detail?.key),
+		);
+	}
+	typingEffectListeners.add(listener);
+	return () => {
+		typingEffectListeners.delete(listener);
+	};
+}
+
+function getChatTypingEffectSnapshot(): ChatTypingEffect {
+	if (cachedTypingEffect === null) cachedTypingEffect = readChatTypingEffect();
+	return cachedTypingEffect;
+}
+
 function TableFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const payload = tableBlocks.get(hash);
 	const def = markdownBlockDef("table");
@@ -1043,7 +1084,7 @@ function TableFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLa
 function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const latex = displayMathSource(hash);
 	const Block = markdownBlockDef("math")?.Component;
-	const [, setKatexTick] = useState(0);
+	const [katexTick, setKatexTick] = useState(0);
 	useEffect(() => {
 		if (isKatexReady()) return;
 		let cancelled = false;
@@ -1054,6 +1095,11 @@ function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLab
 			cancelled = true;
 		};
 	}, []);
+	const rendered = useMemo(
+		() => (latex !== undefined ? renderDisplayHtml(latex) : ""),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[latex, katexTick],
+	);
 	if (latex === undefined || !Block) return null;
 	return (
 		<Block
@@ -1062,7 +1108,7 @@ function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLab
 			hash={hash}
 			streaming={false}
 			labels={labels}
-			rendered={renderDisplayHtml(latex)}
+			rendered={rendered}
 			latex={latex}
 		/>
 	);
@@ -1074,9 +1120,16 @@ function MathFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLab
 function DiagramFragment({ hash, labels }: { hash: string; labels: MarkdownBlockLabels }): ReactNode {
 	const stored = diagramBlockSource(hash);
 	const Block = markdownBlockDef("diagram")?.Component;
-	if (!stored || !Block) return null;
-	const ascii = stored.mode === "ascii" ? renderDiagramAscii(stored.source) : null;
-	const sync = stored.mode === "ascii" ? { svg: null, usable: false } : renderDiagramSync(stored.source);
+	const diagramResult = useMemo(() => {
+		if (!stored) return null;
+		const ascii = stored.mode === "ascii" ? renderDiagramAscii(stored.source) : null;
+		const sync = stored.mode === "ascii" ? { svg: null, usable: false } : renderDiagramSync(stored.source);
+		return {
+			svg: ascii ?? sync.svg,
+			usable: ascii !== null || sync.usable,
+		};
+	}, [stored?.mode, stored?.source]);
+	if (!stored || !Block || !diagramResult) return null;
 	return (
 		<Block
 			source={stored.source}
@@ -1085,8 +1138,8 @@ function DiagramFragment({ hash, labels }: { hash: string; labels: MarkdownBlock
 			streaming={false}
 			labels={labels}
 			diagram={stored.source}
-			svg={ascii ?? sync.svg}
-			usable={ascii !== null || sync.usable}
+			svg={diagramResult.svg}
+			usable={diagramResult.usable}
 			renderAsync={renderMermaidAsyncHtml}
 			fallback={mermaidFallbackHtml}
 			fly={flyFrame}
@@ -2025,19 +2078,11 @@ export const Markdown = memo(function Markdown({
 	// root. Read from localStorage at render; only the block that is
 	// streaming right now applies the effect (see the root className
 	// below), finished blocks always render plain text.
-	const effect =
-		typeof document === "undefined"
-			? "typewriter"
-			: (() => {
-					try {
-						const v = localStorage.getItem("musepi-gui-chat-effect");
-						return v === "burst" || v === "shimmer" || v === "glitch" || v === "flip" || v === "ink"
-							? v
-							: "typewriter";
-					} catch {
-						return "typewriter";
-					}
-				})();
+	const effect = useSyncExternalStore(
+		subscribeChatTypingEffect,
+		getChatTypingEffectSnapshot,
+		() => "typewriter" as ChatTypingEffect,
+	);
 	// mermaidMode is read at render so the setting change re-parses
 	// (fences render svg vs ascii) even when the text is unchanged.
 	const mode = mermaidMode();

@@ -97,6 +97,11 @@ export function PrefToggle({
 					setOnState(next);
 					try {
 						localStorage.setItem(storageKey, next ? "1" : "0");
+						window.dispatchEvent(
+							new CustomEvent("musepi-chat-pref-changed", {
+								detail: { key: storageKey, value: next ? "1" : "0" },
+							}),
+						);
 					} catch {
 						// ignore
 					}
@@ -144,6 +149,9 @@ export function PrefSegmented<T extends string>({
 					setValue(v);
 					try {
 						localStorage.setItem(storageKey, v);
+						window.dispatchEvent(
+							new CustomEvent("musepi-chat-pref-changed", { detail: { key: storageKey, value: v } }),
+						);
 					} catch {
 						// ignore
 					}
@@ -419,6 +427,11 @@ export function ChatSection(): ReactNode {
 							setMermaidModeState(v);
 							try {
 								localStorage.setItem("musepi-gui-chat-mermaid", v);
+								window.dispatchEvent(
+									new CustomEvent("musepi-chat-pref-changed", {
+										detail: { key: "musepi-gui-chat-mermaid", value: v },
+									}),
+								);
 							} catch {
 								// ignore
 							}
@@ -505,6 +518,11 @@ export function ChatSection(): ReactNode {
 								setTypingEffect(v);
 								try {
 									localStorage.setItem("musepi-gui-chat-effect", v);
+									window.dispatchEvent(
+										new CustomEvent("musepi-chat-pref-changed", {
+											detail: { key: "musepi-gui-chat-effect", value: v },
+										}),
+									);
 								} catch {
 									// ignore
 								}

@@ -17,6 +17,7 @@ import type { CSSProperties, ReactNode } from "react";
 import {
 	createContext,
 	memo,
+	useCallback,
 	useContext,
 	useEffect,
 	useLayoutEffect,
@@ -1091,6 +1092,32 @@ function SessionListComponent({
 	useEffect(() => {
 		reconcileSidebarPendingLabels(flat.map(f => ({ id: f.node.entry.id, label: f.node.entry.label ?? "" })));
 	}, [flat]);
+	const remoteByIdRef = useRef(remoteById);
+	remoteByIdRef.current = remoteById;
+	const onSelectRef = useRef(onSelect);
+	onSelectRef.current = onSelect;
+	const onOpenRemoteSessionRef = useRef(onOpenRemoteSession);
+	onOpenRemoteSessionRef.current = onOpenRemoteSession;
+	const onContextMenuRef = useRef(onContextMenu);
+	onContextMenuRef.current = onContextMenu;
+	const onRemoteContextMenuRef = useRef(onRemoteContextMenu);
+	onRemoteContextMenuRef.current = onRemoteContextMenu;
+	const handleRowSelect = useCallback((id: string): void => {
+		const remoteItem = remoteByIdRef.current.get(id);
+		if (remoteItem && onOpenRemoteSessionRef.current) {
+			onOpenRemoteSessionRef.current(remoteItem.hostId, remoteItem.session.id);
+		} else {
+			onSelectRef.current(id);
+		}
+	}, []);
+	const handleRowContextMenu = useCallback((id: string, x: number, y: number): void => {
+		const remoteItem = remoteByIdRef.current.get(id);
+		if (remoteItem && onRemoteContextMenuRef.current) {
+			onRemoteContextMenuRef.current(remoteItem, x, y);
+		} else {
+			onContextMenuRef.current?.(id, x, y);
+		}
+	}, []);
 	if (flat.length === 0) return null;
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
 	return (
@@ -1158,18 +1185,8 @@ function SessionListComponent({
 						anim={animFor(node.entry.id)}
 						needsYou={needsYou}
 						onToggleCollapse={toggleSubtreeCollapse}
-						onSelect={id => {
-							if (remoteItem && onOpenRemoteSession) {
-								onOpenRemoteSession(remoteItem.hostId, remoteItem.session.id);
-							} else {
-								onSelect(id);
-							}
-						}}
-						onContextMenu={
-							remoteItem && onRemoteContextMenu
-								? (_id, x, y) => onRemoteContextMenu(remoteItem, x, y)
-								: onContextMenu
-						}
+						onSelect={handleRowSelect}
+						onContextMenu={onContextMenu || onRemoteContextMenu ? handleRowContextMenu : undefined}
 						onRename={remoteItem ? undefined : onRenameSession}
 					/>
 				);

@@ -83,6 +83,27 @@ export const MERMAID_SVG_SANITIZE_CONFIG: Config = {
 
 let cachedWindow: unknown;
 let cachedPurifier: PurifierLike | null | undefined;
+const SANITIZE_CACHE_MAX = 512;
+const SANITIZE_CACHE_MAX_LEN = 32_768;
+const markdownSanitizeCache = new Map<string, string>();
+const mermaidSanitizeCache = new Map<string, string>();
+
+function cacheGet(cache: Map<string, string>, key: string): string | undefined {
+	const hit = cache.get(key);
+	if (hit === undefined) return undefined;
+	cache.delete(key);
+	cache.set(key, hit);
+	return hit;
+}
+
+function cacheSet(cache: Map<string, string>, key: string, value: string): void {
+	if (cache.has(key)) cache.delete(key);
+	else if (cache.size >= SANITIZE_CACHE_MAX) {
+		const oldest = cache.keys().next().value;
+		if (oldest !== undefined) cache.delete(oldest);
+	}
+	cache.set(key, value);
+}
 
 /**
  * Verify that the resolved DOMPurify instance actually strips active XSS
@@ -117,6 +138,8 @@ function resolvePurifier(): PurifierLike | null {
 	}
 	cachedWindow = win;
 	cachedPurifier = candidate;
+	markdownSanitizeCache.clear();
+	mermaidSanitizeCache.clear();
 	return candidate;
 }
 
@@ -148,14 +171,30 @@ function fallbackStripUnsafeHtml(dirty: string, allowStyle: boolean): string {
 export function sanitizeMarkdownHtml(dirty: string): string {
 	if (!dirty) return "";
 	const purifier = resolvePurifier();
-	if (!purifier) return fallbackStripUnsafeHtml(dirty, false);
-	return String(purifier.sanitize(dirty, MARKDOWN_HTML_SANITIZE_CONFIG));
+	const cacheable = dirty.length <= SANITIZE_CACHE_MAX_LEN;
+	if (cacheable) {
+		const hit = cacheGet(markdownSanitizeCache, dirty);
+		if (hit !== undefined) return hit;
+	}
+	const clean = !purifier
+		? fallbackStripUnsafeHtml(dirty, false)
+		: String(purifier.sanitize(dirty, MARKDOWN_HTML_SANITIZE_CONFIG));
+	if (cacheable) cacheSet(markdownSanitizeCache, dirty, clean);
+	return clean;
 }
 
 /** Sanitize rendered Mermaid SVG (with `foreignObject` HTML/MathML support). */
 export function sanitizeMermaidSvg(dirty: string): string {
 	if (!dirty) return "";
 	const purifier = resolvePurifier();
-	if (!purifier) return fallbackStripUnsafeHtml(dirty, true);
-	return String(purifier.sanitize(dirty, MERMAID_SVG_SANITIZE_CONFIG));
+	const cacheable = dirty.length <= SANITIZE_CACHE_MAX_LEN;
+	if (cacheable) {
+		const hit = cacheGet(mermaidSanitizeCache, dirty);
+		if (hit !== undefined) return hit;
+	}
+	const clean = !purifier
+		? fallbackStripUnsafeHtml(dirty, true)
+		: String(purifier.sanitize(dirty, MERMAID_SVG_SANITIZE_CONFIG));
+	if (cacheable) cacheSet(mermaidSanitizeCache, dirty, clean);
+	return clean;
 }

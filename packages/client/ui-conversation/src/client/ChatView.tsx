@@ -4154,23 +4154,34 @@ export function ChatView({
 		if (!effectiveLeaf) return [];
 		return branchChildren.get(effectiveLeaf) ?? [];
 	}, [branchChildren, effectiveLeaf]);
-	const labelOf = (entry: { id: string } | undefined, fallback: string): string => {
-		if (!entry) return fallback;
-		const raw = (snap?.entries ?? []).find(
-			e => typeof e === "object" && e !== null && (e as { id?: unknown }).id === entry.id,
-		);
-		if (!raw || typeof raw !== "object") return fallback;
-		const m = (raw as { message?: { content?: unknown } }).message;
-		const blocks = Array.isArray(m?.content) ? (m.content as Array<{ type?: string; text?: string }>) : [];
-		const text =
-			typeof m?.content === "string"
-				? m.content
-				: blocks
-						.filter(b => b?.type === "text")
-						.map(b => b.text ?? "")
-						.join(" ");
-		return text.replace(/\s+/g, " ").trim().slice(0, 60) || fallback;
-	};
+	const entryById = useMemo(() => {
+		const byId = new Map<string, unknown>();
+		for (const raw of snap?.entries ?? []) {
+			if (typeof raw === "object" && raw !== null) {
+				const id = (raw as { id?: unknown }).id;
+				if (typeof id === "string") byId.set(id, raw);
+			}
+		}
+		return byId;
+	}, [snap?.entries]);
+	const labelOf = useCallback(
+		(entry: { id: string } | undefined, fallback: string): string => {
+			if (!entry) return fallback;
+			const raw = entryById.get(entry.id);
+			if (!raw || typeof raw !== "object") return fallback;
+			const m = (raw as { message?: { content?: unknown } }).message;
+			const blocks = Array.isArray(m?.content) ? (m.content as Array<{ type?: string; text?: string }>) : [];
+			const text =
+				typeof m?.content === "string"
+					? m.content
+					: blocks
+							.filter(b => b?.type === "text")
+							.map(b => b.text ?? "")
+							.join(" ");
+			return text.replace(/\s+/g, " ").trim().slice(0, 60) || fallback;
+		},
+		[entryById],
+	);
 	const breadcrumb: BreadcrumbSegment[] = useMemo(
 		() =>
 			leafPath.map((p, i) => ({
@@ -4178,8 +4189,7 @@ export function ChatView({
 				kind: (p.kind as "user") === "user" ? "user" : p.kind === "toolResult" ? "toolResult" : "assistant",
 				label: labelOf(p, i === 0 ? t("transcript.root") : "…"),
 			})),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[leafPath],
+		[leafPath, labelOf],
 	);
 	// Deepest node of the branch starting at `id` (newest-child chain). The
 	// branch switcher navigates to this TIP, not to the picked node: picking a
@@ -6332,6 +6342,140 @@ export function ChatView({
 			}
 		: null;
 
+	const [userPlainPref, setUserPlainPref] = useState<boolean>(() => {
+		try {
+			return localStorage.getItem("musepi-gui-chat-usermsg") === "plain";
+		} catch {
+			return false;
+		}
+	});
+	const [collapseLongUserPref, setCollapseLongUserPref] = useState<boolean>(() => {
+		try {
+			return localStorage.getItem("musepi-gui-chat-collapseuser") !== "0";
+		} catch {
+			return true;
+		}
+	});
+	useEffect(() => {
+		if (typeof window === "undefined") return;
+		const sync = (key: string | null | undefined): void => {
+			if (!key || key === "musepi-gui-chat-usermsg") {
+				try {
+					setUserPlainPref(localStorage.getItem("musepi-gui-chat-usermsg") === "plain");
+				} catch {
+					// ignore
+				}
+			}
+			if (!key || key === "musepi-gui-chat-collapseuser") {
+				try {
+					setCollapseLongUserPref(localStorage.getItem("musepi-gui-chat-collapseuser") !== "0");
+				} catch {
+					// ignore
+				}
+			}
+		};
+		const onStorage = (event: StorageEvent): void => sync(event.key);
+		const onPref = (event: Event): void => sync((event as CustomEvent<{ key?: string }>).detail?.key);
+		window.addEventListener("storage", onStorage);
+		window.addEventListener("musepi-chat-pref-changed", onPref);
+		return () => {
+			window.removeEventListener("storage", onStorage);
+			window.removeEventListener("musepi-chat-pref-changed", onPref);
+		};
+	}, []);
+
+	// Keep Transcript memoized across 10 Hz streaming flushes by handing it
+	// reference-stable callbacks that read latest closures through refs.
+	const transcriptHandlersRef = useRef({
+		roomIsDirect,
+		quoteFromDm,
+		appendQuote,
+		requestJump,
+		rewindFromUserMessage,
+		withdrawSettled,
+		jumpBackToMessage,
+		forkFromMessage,
+		regenerateFromAssistant,
+		rpc,
+		activeTtsVoice,
+		ttsRate: typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
+		dispatchNotification,
+	});
+	transcriptHandlersRef.current = {
+		roomIsDirect,
+		quoteFromDm,
+		appendQuote,
+		requestJump,
+		rewindFromUserMessage,
+		withdrawSettled,
+		jumpBackToMessage,
+		forkFromMessage,
+		regenerateFromAssistant,
+		rpc,
+		activeTtsVoice,
+		ttsRate: typeof displaySettings["tts.rate"] === "number" ? (displaySettings["tts.rate"] as number) : undefined,
+		dispatchNotification,
+	};
+	const handleTranscriptEditImage = useCallback((src: string): void => {
+		window.dispatchEvent(new CustomEvent("musepi-gui-sketch-open", { detail: { dataUrl: src } }));
+	}, []);
+	const handleTranscriptQuote = useCallback((text: string, messageId?: string): void => {
+		const h = transcriptHandlersRef.current;
+		if (h.roomIsDirect) h.quoteFromDm(text, messageId);
+		else h.appendQuote(text, messageId);
+	}, []);
+	const handleTranscriptJumpToMessage = useCallback((entryId: string): void => {
+		transcriptHandlersRef.current.requestJump({ entryId });
+	}, []);
+	const handleTranscriptRevert = useCallback((id: string, text: string): void => {
+		void transcriptHandlersRef.current.rewindFromUserMessage(id, text);
+	}, []);
+	const handleTranscriptEdit = useCallback((id: string, text: string): void => {
+		const h = transcriptHandlersRef.current;
+		void h.withdrawSettled(text, () => h.jumpBackToMessage(id, text, { replace: true }));
+	}, []);
+	const handleTranscriptFork = useCallback((id: string, text: string, includeTarget?: boolean): void => {
+		void transcriptHandlersRef.current.forkFromMessage(id, text, includeTarget);
+	}, []);
+	const handleTranscriptRetry = useCallback((id: string, _text: string): void => {
+		void transcriptHandlersRef.current.regenerateFromAssistant(id);
+	}, []);
+	const handleTranscriptSpeak = useCallback((text: string, id?: string): void => {
+		const h = transcriptHandlersRef.current;
+		// TTS read-aloud via the daemon's local Kokoro worker;
+		// 行级播放状态(朗读中 → 该行按钮高亮,点击停止)。
+		if (stopSpeakRef.current) {
+			stopSpeakRef.current();
+			setSpeakingId(null);
+			return;
+		}
+		// Manual read-aloud takes over the shared audio graph.
+		autoSpeakerRef.current?.stop();
+		autoSpeakerRef.current = null;
+		autoSpeakerKeyRef.current = null;
+		const entryId = id ?? null;
+		stopSpeakRef.current = speak(text, h.rpc, { voice: h.activeTtsVoice, rate: h.ttsRate }, activity => {
+			if (activity.phase === "speaking") setSpeakingId(entryId);
+			else if (activity.phase === "done" || activity.phase === "stopped") {
+				stopSpeakRef.current = null;
+				setSpeakingId(prev => (prev === entryId ? null : prev));
+			} else if (activity.phase === "error") {
+				stopSpeakRef.current = null;
+				setSpeakingId(prev => (prev === entryId ? null : prev));
+				h.dispatchNotification("error", { lastMessage: activity.message });
+			}
+		});
+		setSpeakingId(entryId);
+	}, []);
+	const handleTranscriptStopSpeak = useCallback((): void => {
+		stopSpeakRef.current?.();
+		stopSpeakRef.current = null;
+		setSpeakingId(null);
+	}, []);
+	const handleTranscriptSaveImage = useCallback((text: string): void => {
+		setSaveImageText(text);
+	}, []);
+
 	return (
 		<main
 			id={`session-panel-${activeSessionId ?? "welcome"}`}
@@ -7028,37 +7172,12 @@ export function ChatView({
 																				 * opens the composer's sketch board with the image
 																				 * as its base layer (event channel — the board
 																				 * state lives inside the Composer). */
-																				onEditImage={src => {
-																					window.dispatchEvent(
-																						new CustomEvent("musepi-gui-sketch-open", {
-																							detail: { dataUrl: src },
-																						}),
-																					);
-																				}}
+																				onEditImage={handleTranscriptEditImage}
 																				onOpenImageInPanel={openImageInSidePanel}
 																				/* Chat settings: user message
 																				 * markdown/plain + long-message collapse. */
-																				userPlain={(() => {
-																					try {
-																						return (
-																							localStorage.getItem("musepi-gui-chat-usermsg") ===
-																							"plain"
-																						);
-																					} catch {
-																						return false;
-																					}
-																				})()}
-																				collapseLongUserMessages={(() => {
-																					try {
-																						return (
-																							localStorage.getItem(
-																								"musepi-gui-chat-collapseuser",
-																							) !== "0"
-																						);
-																					} catch {
-																						return true;
-																					}
-																				})()}
+																				userPlain={userPlainPref}
+																				collapseLongUserMessages={collapseLongUserPref}
 																				defaultRoundFoldExpanded={defaultRoundFoldExpanded}
 																				toolCallSummary={toolCallSummary}
 																				stickyUserPrompt={stickyUserPrompt}
@@ -7122,104 +7241,28 @@ export function ChatView({
 																						: "swarm"
 																				}
 																				colorBlind={displaySettings.colorBlindMode === true}
-																				onQuote={
-																					roomIsDirect
-																						? quoteFromDm
-																						: (text, messageId) => appendQuote(text, messageId)
-																				}
-																				onJumpToMessage={entryId => requestJump({ entryId })}
+																				onQuote={handleTranscriptQuote}
+																				onJumpToMessage={handleTranscriptJumpToMessage}
 																				/* 撤回: move the leaf; the prompt is backfilled only
 																				 * into an EMPTY composer (TUI /tree parity — typed
 																				 * drafts are never clobbered by a tree move). */
-																				onRevert={
-																					readOnly
-																						? undefined
-																						: (id, text) => void rewindFromUserMessage(id, text)
-																				}
+																				onRevert={readOnly ? undefined : handleTranscriptRevert}
 																				/* 编辑并重发 (TUI navigateTree 选用户消息 parity):
 																				 * branchAt 到该消息(leaf 落父节点,旧尾部成为
 																				 * sibling branch)+ 原文回填 composer——发送即在
 																				 * 该位置重答。后果与撤回相同(唯一的区别是草稿
 																				 * 里已经填好原文),所以问同一句。 */
-																				onEdit={
-																					readOnly
-																						? undefined
-																						: (id, text) =>
-																								void withdrawSettled(text, () =>
-																									jumpBackToMessage(id, text, {
-																										replace: true,
-																									}),
-																								)
-																				}
-																				onFork={
-																					readOnly
-																						? undefined
-																						: (id, text, includeTarget) =>
-																								void forkFromMessage(id, text, includeTarget)
-																				}
+																				onEdit={readOnly ? undefined : handleTranscriptEdit}
+																				onFork={readOnly ? undefined : handleTranscriptFork}
 																				onLoadOlder={onLoadOlderStable}
 																				loadingOlder={loadingOlder}
 																				historyBlocked={store.historyBlocked}
 																				anchorCtlRef={anchorCtlRef}
-																				onRetry={
-																					readOnly
-																						? undefined
-																						: (id, _text) => void regenerateFromAssistant(id)
-																				}
-																				onSpeak={(text, id) => {
-																					// TTS read-aloud via the daemon's local Kokoro worker;
-																					// 行级播放状态(朗读中 → 该行按钮高亮,点击停止)。
-																					if (stopSpeakRef.current) {
-																						stopSpeakRef.current();
-																						setSpeakingId(null);
-																						return;
-																					}
-																					// Manual read-aloud takes over the shared audio graph.
-																					autoSpeakerRef.current?.stop();
-																					autoSpeakerRef.current = null;
-																					autoSpeakerKeyRef.current = null;
-																					const entryId = id ?? null;
-																					stopSpeakRef.current = speak(
-																						text,
-																						rpc,
-																						{
-																							voice: activeTtsVoice,
-																							rate:
-																								typeof displaySettings["tts.rate"] === "number"
-																									? (displaySettings["tts.rate"] as number)
-																									: undefined,
-																						},
-																						activity => {
-																							if (activity.phase === "speaking")
-																								setSpeakingId(entryId);
-																							else if (
-																								activity.phase === "done" ||
-																								activity.phase === "stopped"
-																							) {
-																								stopSpeakRef.current = null;
-																								setSpeakingId(prev =>
-																									prev === entryId ? null : prev,
-																								);
-																							} else if (activity.phase === "error") {
-																								stopSpeakRef.current = null;
-																								setSpeakingId(prev =>
-																									prev === entryId ? null : prev,
-																								);
-																								dispatchNotification("error", {
-																									lastMessage: activity.message,
-																								});
-																							}
-																						},
-																					);
-																					setSpeakingId(entryId);
-																				}}
+																				onRetry={readOnly ? undefined : handleTranscriptRetry}
+																				onSpeak={handleTranscriptSpeak}
 																				speakingId={speakingId}
-																				onStopSpeak={() => {
-																					stopSpeakRef.current?.();
-																					stopSpeakRef.current = null;
-																					setSpeakingId(null);
-																				}}
-																				onSaveImage={text => setSaveImageText(text)}
+																				onStopSpeak={handleTranscriptStopSpeak}
+																				onSaveImage={handleTranscriptSaveImage}
 																				/* One identity per conversation, not one per
 																				 * row: the agent's orb lives in the centered
 																				 * island above the transcript and the user's

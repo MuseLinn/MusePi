@@ -115,7 +115,6 @@ import {
 	rememberSessionScrollAnchor,
 	type SessionScrollAnchor,
 } from "./session-scroll-memory";
-import { pickStickyUserEntry, type StickyUserCandidate } from "./sticky-user-message";
 import { formatSwipeQuoteSnippet, SwipeReplyRow } from "./SwipeReplyRow";
 import { TailPresence } from "./TailPresence";
 import { type ToolActivityPolicy, toolActivityPolicy, type ToolLane } from "./tool-activity-policy";
@@ -2597,7 +2596,7 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		collapseLongUserMessages = false,
 		defaultRoundFoldExpanded = false,
 		toolCallSummary = true,
-		stickyUserPrompt = false,
+		stickyUserPrompt: _stickyUserPrompt = false,
 		disableReplyGuide = false,
 		smoothStreaming = true,
 		taskCardStyle = "swarm",
@@ -2869,7 +2868,45 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	// diffs already show live on the tool cards; the aggregate is an
 	// end-of-turn summary (opencode's turn-diff row emits only once the turn
 	// ends, running turns excluded) and appears when the turn settles.
-	const turnSurfacesByFinal = useMemo(() => {
+	const turnSurfacesCacheRef = useRef<{
+		key: string;
+		working: boolean;
+		results: typeof results;
+		value: {
+			artifacts: Map<string, FileCardItem[]>;
+			files: Map<string, TurnFileChange[]>;
+			sources: Map<string, TurnSources>;
+			presented: Map<string, PresentedFile[]>;
+		};
+	} | null>(null);
+	const turnSurfacesByFinal = (() => {
+		let cacheKey: string;
+		if (working) {
+			let lastUserIdx = -1;
+			let settledPresentedCount = 0;
+			for (let i = entries.length - 1; i >= 0; i -= 1) {
+				const e = entries[i];
+				if (e?.type === "message" && e.message.role === "user") {
+					lastUserIdx = i;
+					break;
+				}
+			}
+			for (let i = 0; i < lastUserIdx; i += 1) {
+				const e = entries[i];
+				if (e?.type === "custom" && presentedEntryFiles(e).length > 0) {
+					settledPresentedCount += 1;
+				}
+			}
+			const lastUserId = lastUserIdx >= 0 ? (entries[lastUserIdx]?.id ?? "") : "";
+			cacheKey = `w|${topologyKey ?? ""}|${lastUserIdx}|${lastUserId}|${settledPresentedCount}`;
+		} else {
+			const tailId = entries[entries.length - 1]?.id ?? "";
+			cacheKey = `i|${topologyKey ?? ""}|${entries.length}|${tailId}`;
+		}
+		const prev = turnSurfacesCacheRef.current;
+		if (prev && prev.key === cacheKey && prev.working === working && (working || prev.results === results)) {
+			return prev.value;
+		}
 		const artifacts = new Map<string, FileCardItem[]>();
 		const files = new Map<string, TurnFileChange[]>();
 		const sources = new Map<string, TurnSources>();
@@ -2902,8 +2939,8 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		};
 		for (const entry of entries) {
 			if (entry.type === "custom") {
-				const files = presentedEntryFiles(entry);
-				if (files.length > 0) delivered.push(...files);
+				const entryFiles = presentedEntryFiles(entry);
+				if (entryFiles.length > 0) delivered.push(...entryFiles);
 				continue;
 			}
 			if (entry.type !== "message") continue;
@@ -2916,8 +2953,10 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 			}
 		}
 		flush(!working);
-		return { artifacts, files, sources, presented };
-	}, [topologyKey, entries, entries.length, results, working]);
+		const value = { artifacts, files, sources, presented };
+		turnSurfacesCacheRef.current = { key: cacheKey, working, results, value };
+		return value;
+	})();
 	const turnArtifactsByFinal = turnSurfacesByFinal.artifacts;
 	const artifactRevisions = useMemo(() => computeArtifactRevisions(entries), [topologyKey, entries, entries.length]);
 	// Track widget calls observed while a turn is actively running so opening
@@ -4322,39 +4361,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 	]);
 	const topSpacerHeight = 0;
 	const bottomSpacerHeight = 0;
-	// Sticky current-turn prompt: the round's user message pinned to the
-	// transcript top once its own row scrolls out while the round still fills
-	// the viewport. Judged from the mounted rows against the scroller's live
-	// geometry.
-	const stickyUser = useMemo(() => {
-		if (!stickyUserPrompt) return null;
-		const scroller = scrollerEl;
-		if (scroller === null) return null;
-		// With a window there is no per-row geometry table to read: the mounted rows
-		// ARE the DOM, so the visible span is measured from their offsets. A row
-		// outside the window is not visible by definition, which is exactly what this
-		// memo asks.
-		const top = scroller.scrollTop;
-		const bottom = top + scroller.clientHeight;
-		let firstEntry: number | undefined;
-		let lastEntry: number | undefined;
-		for (const el of scroller.querySelectorAll<HTMLElement>("[data-row-index]")) {
-			const index = Number(el.dataset.rowIndex);
-			if (!Number.isFinite(index)) continue;
-			if (el.offsetTop + el.offsetHeight < top || el.offsetTop > bottom) continue;
-			const row = renderRows[index];
-			if (row?.kind !== "entry") continue;
-			if (firstEntry === undefined || row.entryIdx < firstEntry) firstEntry = row.entryIdx;
-			if (lastEntry === undefined || row.entryIdx > lastEntry) lastEntry = row.entryIdx;
-		}
-		if (firstEntry === undefined || lastEntry === undefined) return null;
-		const candidate = pickStickyUserEntry(entries, { first: firstEntry, last: lastEntry });
-		// Folded pre-compaction history mounts no rows at all, so a prompt
-		// behind the divider is not "above the viewport" in any reachable
-		// sense — pinning it would offer a jump into hidden content.
-		if (candidate !== null && folding && candidate.index < firstCompactionIdx) return null;
-		return candidate;
-	}, [entries, firstCompactionIdx, folding, renderRows, stickyUserPrompt, scrollerEl, windowRows]);
 
 	// Top sentinel (M1.11): entering the pane pages the next older chunk from
 	// session.history (daemon tail is 200; pages are 500 entries).
@@ -4425,25 +4431,6 @@ export const Transcript = memo(function Transcript(props: TranscriptProps): Reac
 		const pos = rowPosForEntry(idx);
 		if (pos !== undefined) scrollToRowRef.current?.(pos, "center");
 	}, [jumpRequest, entries, folding, firstCompactionIdx, rowPosForEntry]);
-
-	// Sticky-prompt click: same jump machinery as an external jump request, but
-	// landing the prompt at the top (align start + the flash's top inset) reads
-	// as "returning to the prompt", not "centering a row". Following is released
-	// first — otherwise a streaming round re-pins the bottom on the next commit
-	// and the jump is yanked away.
-	const jumpToStickyUser = useCallback(
-		(candidate: StickyUserCandidate): void => {
-			pendingSessionRestoreRef.current = null;
-			const idx = entries.indexOf(candidate.entry);
-			if (idx < 0) return;
-			setFollowing(false);
-			scrollIntentRef.current = undefined;
-			pendingJumpRef.current = { entryId: candidate.entry.id, nonce: 0 };
-			const pos = rowPosForEntry(idx);
-			if (pos !== undefined) scrollToRowRef.current?.(pos, "start");
-		},
-		[entries, setFollowing, rowPosForEntry],
-	);
 
 	// Key-based prepend anchoring (see anchorCtlRef prop): capture = first
 	// mounted row intersecting the viewport top + its offset below the top;

@@ -62,6 +62,10 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 		[],
 	);
 	const codeLines = useMemo(() => lines(code), [code]);
+	const sanitizedHighlighted = useMemo(
+		() => (highlighted != null ? sanitizeMarkdownHtml(highlighted) : null),
+		[highlighted],
+	);
 	const lineCount = codeLines.length;
 	const isLong = lineCount >= LONG_CODE_FOLD_LINES;
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -179,10 +183,10 @@ function CodeBlock({ code, lang, label, highlighted, labels }: MarkdownBlockProp
 				<pre>
 					{/* Highlighted markup wins; until it arrives the block draws its own
 					 * lines, so the box never shrinks between the two. */}
-					{highlighted != null ? (
+					{sanitizedHighlighted != null ? (
 						<code
 							className={lang ? `language-${lang}` : undefined}
-							dangerouslySetInnerHTML={{ __html: sanitizeMarkdownHtml(highlighted) }}
+							dangerouslySetInnerHTML={{ __html: sanitizedHighlighted }}
 						/>
 					) : (
 						<code className={lang ? `language-${lang}` : undefined}>

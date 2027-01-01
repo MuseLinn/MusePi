@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { computePointerLight, registerPointerLightSurface } from "./pointer-light-bus";
+import {
+	computePointerLight,
+	hasPointerLightSurface,
+	initPointerLightAutoBind,
+	registerPointerLightSurface,
+} from "./pointer-light-bus";
 
 beforeAll(() => {
 	GlobalRegistrator.register();
@@ -104,6 +109,44 @@ describe("pointer-light-bus", () => {
 			dispose();
 			card.remove();
 			otherScroller.remove();
+		}
+	});
+
+	test("initAutoBind skips full document.querySelectorAll on plain text/span streaming mutations and tracks dynamic dialogs", async () => {
+		const disposeAuto = initPointerLightAutoBind(".gui-dialog");
+		const origQueryAll = document.querySelectorAll.bind(document);
+		let docQueryAllCalls = 0;
+		document.querySelectorAll = ((selectors: string) => {
+			docQueryAllCalls += 1;
+			return origQueryAll(selectors);
+		}) as typeof document.querySelectorAll;
+		let dialog: HTMLDivElement | null = null;
+		const streamHost = document.createElement("div");
+		document.body.appendChild(streamHost);
+		try {
+			const span = document.createElement("span");
+			span.textContent = "a";
+			streamHost.appendChild(span);
+			await Promise.resolve();
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			expect(docQueryAllCalls).toBe(0);
+
+			dialog = document.createElement("div");
+			dialog.className = "gui-dialog";
+			document.body.appendChild(dialog);
+			await Promise.resolve();
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			expect(hasPointerLightSurface(dialog)).toBe(true);
+
+			dialog.remove();
+			await Promise.resolve();
+			await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+			expect(hasPointerLightSurface(dialog)).toBe(false);
+		} finally {
+			document.querySelectorAll = origQueryAll;
+			dialog?.remove();
+			streamHost.remove();
+			disposeAuto();
 		}
 	});
 });

@@ -1,5 +1,4 @@
-import type { RefObject } from "react";
-import { useEffect } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * 滚动容器边缘羽化(scroll edge feather)的共享机制。
@@ -195,34 +194,66 @@ export function attachScrollShadow(
 }
 
 /**
- * `attachScrollShadow` 的 hook 形态。容器可能晚于 effect 挂载(条件渲染:
- * 浮层、菜单),也可能开关时被整体替换——200ms 轮询在元素变化时重新订阅,
- * 缺失期间开销可忽略。
+ * `attachScrollShadow` 的 hook 形态。在提交阶段同步跟踪 `rootRef.current`
+ * 的挂载、替换与卸载；稳态下零常驻定时器。若挂载初期ref尚未赋值且未触发
+ * 重渲染，仅在 `null` 阶段做有限次短探测并在绑定后立即停止。
  */
 export function useScrollShadow(
 	rootRef: RefObject<HTMLElement | null>,
 	onMeasure?: (el: HTMLElement) => void,
 	options?: ScrollEdgeOptions,
 ): void {
+	const lastElRef = useRef<HTMLElement | null>(null);
+	const cleanupRef = useRef<(() => void) | undefined>(undefined);
+	const onMeasureRef = useRef(onMeasure);
+	const optionsRef = useRef(options);
+	const topInset = options?.topInset;
+
+	useLayoutEffect(() => {
+		const el = rootRef.current;
+		const depsChanged = onMeasureRef.current !== onMeasure || optionsRef.current?.topInset !== topInset;
+		onMeasureRef.current = onMeasure;
+		optionsRef.current = options;
+		if (el === lastElRef.current && !depsChanged) return;
+		cleanupRef.current?.();
+		cleanupRef.current = undefined;
+		lastElRef.current = el;
+		if (el) {
+			cleanupRef.current = attachScrollShadow(el, onMeasure, options);
+		}
+	});
+
+	// Fallback only while the ref stays null on initial mount (late imperative
+	// attachment without a React re-render). Stops immediately once attached or
+	// after a short bounded retry budget, leaving 0 steady-state timers.
 	useEffect(() => {
-		let cleanup: (() => void) | undefined;
-		let lastEl: HTMLElement | null = rootRef.current;
-		const setup = (root: HTMLElement): void => {
-			cleanup = attachScrollShadow(root, onMeasure, options);
-		};
-		if (lastEl) setup(lastEl);
+		if (rootRef.current !== null) return;
+		let attempts = 0;
 		const iv = window.setInterval(() => {
+			attempts += 1;
 			const el = rootRef.current;
-			if (el === lastEl) return;
-			cleanup?.();
-			lastEl = el;
-			if (el) setup(el);
+			if (el !== null) {
+				window.clearInterval(iv);
+				if (el !== lastElRef.current) {
+					cleanupRef.current?.();
+					lastElRef.current = el;
+					cleanupRef.current = attachScrollShadow(el, onMeasureRef.current, optionsRef.current);
+				}
+				return;
+			}
+			if (attempts >= 10) window.clearInterval(iv);
 		}, 200);
-		return () => {
-			window.clearInterval(iv);
-			cleanup?.();
-		};
-	}, [rootRef, onMeasure, options]);
+		return () => window.clearInterval(iv);
+	}, [rootRef]);
+
+	useEffect(
+		() => () => {
+			cleanupRef.current?.();
+			cleanupRef.current = undefined;
+			lastElRef.current = null;
+		},
+		[],
+	);
 }
 
 /**

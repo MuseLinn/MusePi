@@ -41,16 +41,28 @@ interface SearchRow {
 	snippet: string;
 }
 
-/** Highlight matched query tokens inline, falling back to subsequence chars for fuzzy hits. */
-function highlightMatch(text: string, query: string): ReactNode {
-	const tokens = query
-		.trim()
+let cachedHighlightQuery = "";
+let cachedHighlightRe: RegExp | null = null;
+
+function highlightRegexFor(query: string): RegExp | null {
+	const key = query.trim();
+	if (key === cachedHighlightQuery) return cachedHighlightRe;
+	const tokens = key
 		.split(/\s+/)
 		.filter(Boolean)
 		.sort((a, b) => b.length - a.length);
-	if (tokens.length === 0) return text;
-	const escaped = tokens.map(tok => tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-	const re = new RegExp(`(${escaped.join("|")})`, "gi");
+	cachedHighlightQuery = key;
+	cachedHighlightRe =
+		tokens.length === 0
+			? null
+			: new RegExp(`(${tokens.map(tok => tok.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+	return cachedHighlightRe;
+}
+
+/** Highlight matched query tokens inline, falling back to subsequence chars for fuzzy hits. */
+function highlightMatch(text: string, query: string): ReactNode {
+	const re = highlightRegexFor(query);
+	if (!re) return text;
 	const parts = text.split(re);
 	if (parts.length > 1) {
 		return parts.map((part, i) =>
@@ -269,8 +281,8 @@ export function CommandPalette({
 					.then(res => {
 						if (cancelled) return;
 						const counts = new Map((res?.sessions ?? []).map(s => [s.sessionId, s.messageCount]));
-						const labelOf = (id: string): string =>
-							sessions.find(s => s.id === id)?.label ?? t("transcript.untitledSession");
+						const labelsById = new Map(sessions.map(s => [s.id, s.label]));
+						const labelOf = (id: string): string => labelsById.get(id) ?? t("transcript.untitledSession");
 						const seen = new Map<string, SearchRow>();
 						for (const m of res?.matches ?? []) {
 							if (!seen.has(m.sessionId)) {

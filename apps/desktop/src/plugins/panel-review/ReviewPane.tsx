@@ -151,8 +151,6 @@ export function ReviewPane({
 	/** Open the file itself in the files surface (preview semantics). */
 	onOpenFile(path: string): void;
 }): ReactNode {
-	const entryTurns = useMemo(() => fromEntryTurns(collectTurnReviews(entries)), [entries]);
-
 	// Daemon snapshots: fetched on mount/session change and refetched when
 	// the daemon announces a recorded turn (`musepi-turn-changes-recorded`,
 	// the journaled turn_changes_recorded wire event relayed by the session
@@ -188,7 +186,13 @@ export function ReviewPane({
 		};
 	}, [rpc, sessionId]);
 
-	const turns = daemonTurns && daemonTurns.length > 0 ? daemonTurns : entryTurns;
+	const hasDaemonTurns = daemonTurns !== null && daemonTurns.length > 0;
+	const entryTurns = useMemo(
+		() => (hasDaemonTurns ? [] : fromEntryTurns(collectTurnReviews(entries))),
+		[hasDaemonTurns, entries],
+	);
+
+	const turns = hasDaemonTurns ? daemonTurns : entryTurns;
 	const [turnIdx, setTurnIdx] = useState<number | null>(null);
 	const idx = turnIdx !== null && turnIdx >= 0 && turnIdx < turns.length ? turnIdx : turns.length - 1;
 	const turn = turns[idx];
@@ -238,14 +242,18 @@ export function ReviewPane({
 	const [snapDiff, setSnapDiff] = useState<DaemonDiff | null>(null);
 	const [snapLoading, setSnapLoading] = useState(false);
 	const snapRequest = useRef(0);
-	const needsSnapDiff = file !== undefined && file.seq !== undefined && sessionId != null;
+	const fileSeq = file?.seq;
+	const fileDisplay = file?.display;
+	const filePath = file?.path;
+	const hasCarriedDiffs = Boolean(file?.diffs && file.diffs.length > 0);
+	const needsSnapDiff = file !== undefined && fileSeq !== undefined && sessionId != null;
 	useEffect(() => {
-		if (!needsSnapDiff || !file || file.seq === undefined || !sessionId) return;
+		if (!needsSnapDiff || fileSeq === undefined || !fileDisplay || !sessionId) return;
 		const request = ++snapRequest.current;
 		setSnapDiff(null);
 		setSnapLoading(true);
 		void rpc
-			.request<DaemonDiff>("session.turnChangeDiff", { sessionId, seq: file.seq, path: file.display })
+			.request<DaemonDiff>("session.turnChangeDiff", { sessionId, seq: fileSeq, path: fileDisplay })
 			.then(res => {
 				if (snapRequest.current !== request) return;
 				setSnapDiff(res ?? null);
@@ -254,21 +262,21 @@ export function ReviewPane({
 			.catch(() => {
 				if (snapRequest.current === request) setSnapLoading(false);
 			});
-	}, [rpc, sessionId, file, needsSnapDiff]);
+	}, [rpc, sessionId, fileSeq, fileDisplay, needsSnapDiff]);
 
 	// Working-tree fallback content for files with neither a snapshot nor a
 	// carried diff (plain writes): fetched on selection, token-guarded.
 	const [gitDiff, setGitDiff] = useState<GitDiffResult | null>(null);
 	const [gitDiffLoading, setGitDiffLoading] = useState(false);
 	const gitDiffRequest = useRef(0);
-	const needsGitDiff = file !== undefined && file.seq === undefined && !(file.diffs && file.diffs.length > 0);
+	const needsGitDiff = file !== undefined && fileSeq === undefined && !hasCarriedDiffs;
 	useEffect(() => {
-		if (!needsGitDiff || !file) return;
+		if (!needsGitDiff || !filePath) return;
 		const request = ++gitDiffRequest.current;
 		setGitDiff(null);
 		setGitDiffLoading(true);
 		void rpc
-			.request<GitDiffResult>("git.diff", { path: file.path, maxLines: 400, cwd, content: true })
+			.request<GitDiffResult>("git.diff", { path: filePath, maxLines: 400, cwd, content: true })
 			.then(res => {
 				if (gitDiffRequest.current !== request) return;
 				setGitDiff(res ?? { staged: "", unstaged: "" });
@@ -277,7 +285,7 @@ export function ReviewPane({
 			.catch(() => {
 				if (gitDiffRequest.current === request) setGitDiffLoading(false);
 			});
-	}, [rpc, cwd, file, needsGitDiff]);
+	}, [rpc, cwd, filePath, needsGitDiff]);
 
 	if (singleEdit !== null) {
 		const openSingleFile = (): void => {

@@ -35,13 +35,40 @@ function loadBeautifulMermaid(): Promise<MermaidLib> {
 
 export type MermaidMode = "svg" | "ascii";
 
-/** Chat-settings pref (Settings → 聊天 → Mermaid 渲染), default SVG. */
-export function mermaidMode(): MermaidMode {
+let cachedMermaidMode: MermaidMode | null = null;
+let mermaidModeListenerBound = false;
+
+function readMermaidMode(): MermaidMode {
 	try {
 		return localStorage.getItem("musepi-gui-chat-mermaid") === "ascii" ? "ascii" : "svg";
 	} catch {
 		return "svg";
 	}
+}
+
+function bindMermaidModeListener(): void {
+	if (mermaidModeListenerBound || typeof window === "undefined") return;
+	mermaidModeListenerBound = true;
+	window.addEventListener("storage", event => {
+		if (event.key === null || event.key === "musepi-gui-chat-mermaid") {
+			cachedMermaidMode = null;
+		}
+	});
+	window.addEventListener("musepi-chat-pref-changed", event => {
+		const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+		if (!key || key === "musepi-gui-chat-mermaid") {
+			cachedMermaidMode = null;
+		}
+	});
+}
+
+/** Chat-settings pref (Settings → 聊天 → Mermaid 渲染), default SVG. */
+export function mermaidMode(): MermaidMode {
+	bindMermaidModeListener();
+	if (cachedMermaidMode === null) {
+		cachedMermaidMode = readMermaidMode();
+	}
+	return cachedMermaidMode;
 }
 
 /**

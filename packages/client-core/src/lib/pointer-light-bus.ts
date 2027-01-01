@@ -156,43 +156,76 @@ class PointerLightBus {
 
 	initAutoBind(selector = DEFAULT_AUTO_POINTER_LIGHT_SELECTOR): () => void {
 		if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => {};
-		const scan = (): void => {
-			this.#autoScanRaf = 0;
-			const matched = new Set<HTMLElement>(document.querySelectorAll<HTMLElement>(selector));
+		const pendingRoots = new Set<HTMLElement>();
+		let pendingRemoval = false;
+		const registerMatches = (root: HTMLElement | Document): boolean => {
 			let changed = false;
-			for (const [el, dispose] of this.#autoDisposers) {
-				if (!el.isConnected || !matched.has(el)) {
-					dispose();
-					this.#autoDisposers.delete(el);
-					changed = true;
-				}
-			}
-			for (const el of matched) {
+			const registerOne = (el: HTMLElement): void => {
 				// Avoid double-painting a context menu hosted inside a .gui-menu-popup shell.
-				if (el.classList.contains("gui-context-menu") && el.closest(".gui-menu-popup")) continue;
-				if (this.#autoDisposers.has(el) || this.hasElement(el)) continue;
+				if (el.classList.contains("gui-context-menu") && el.closest(".gui-menu-popup")) return;
+				if (this.#autoDisposers.has(el) || this.hasElement(el)) return;
 				const dispose = this.register(el, { glowSize: 180, nearDistance: 180, restingOpacity: 0 });
 				this.#autoDisposers.set(el, dispose);
 				changed = true;
+			};
+			if (root instanceof HTMLElement && root.matches(selector)) {
+				registerOne(root);
+			}
+			if (root instanceof Document || root.firstElementChild !== null) {
+				for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+					registerOne(el);
+				}
+			}
+			return changed;
+		};
+		const flushPending = (): void => {
+			this.#autoScanRaf = 0;
+			let changed = false;
+			if (pendingRemoval) {
+				pendingRemoval = false;
+				for (const [el, dispose] of this.#autoDisposers) {
+					if (!el.isConnected) {
+						dispose();
+						this.#autoDisposers.delete(el);
+						changed = true;
+					}
+				}
+			}
+			if (pendingRoots.size > 0) {
+				const roots = Array.from(pendingRoots);
+				pendingRoots.clear();
+				for (const root of roots) {
+					if (!root.isConnected) continue;
+					if (registerMatches(root)) changed = true;
+				}
 			}
 			if (changed) {
 				for (const entry of this.#entries) entry.dirty = true;
 				if (!this.#blurred && !document.hidden && this.#pointerX > -9000) this.#schedule();
 			}
 		};
-		const scheduleScan = (): void => {
+		const scheduleFlush = (): void => {
 			if (this.#autoScanRaf || typeof requestAnimationFrame === "undefined") return;
-			this.#autoScanRaf = requestAnimationFrame(scan);
+			this.#autoScanRaf = requestAnimationFrame(flushPending);
 		};
-		scan();
+		registerMatches(document);
 		this.#autoObserver?.disconnect();
 		this.#autoObserver = new MutationObserver(records => {
+			let dirty = false;
 			for (const rec of records) {
-				if (rec.addedNodes.length > 0 || rec.removedNodes.length > 0) {
-					scheduleScan();
-					break;
+				if (rec.removedNodes.length > 0 && this.#autoDisposers.size > 0) {
+					pendingRemoval = true;
+					dirty = true;
+				}
+				for (const node of rec.addedNodes) {
+					if (!(node instanceof HTMLElement)) continue;
+					// Ignore streaming inline text spans with no element children unless they match.
+					if (node.firstElementChild === null && !node.matches(selector)) continue;
+					pendingRoots.add(node);
+					dirty = true;
 				}
 			}
+			if (dirty) scheduleFlush();
 		});
 		this.#autoObserver.observe(document.body, { childList: true, subtree: true });
 		return () => {
@@ -200,6 +233,8 @@ class PointerLightBus {
 				cancelAnimationFrame(this.#autoScanRaf);
 				this.#autoScanRaf = 0;
 			}
+			pendingRoots.clear();
+			pendingRemoval = false;
 			this.#autoObserver?.disconnect();
 			this.#autoObserver = null;
 			for (const dispose of this.#autoDisposers.values()) dispose();
@@ -517,4 +552,8 @@ export function registerPointerLightSurface(element: HTMLElement, options?: Poin
 
 export function initPointerLightAutoBind(selector?: string): () => void {
 	return singleton.initAutoBind(selector);
+}
+
+export function hasPointerLightSurface(element: HTMLElement): boolean {
+	return singleton.hasElement(element);
 }

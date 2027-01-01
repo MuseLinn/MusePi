@@ -422,7 +422,9 @@ export function initTooltips(): void {
 				sawRemoval = true;
 			}
 		}
-		if (sawRemoval) cleanupDisconnected();
+		if (sawRemoval && (hoveredEl || focusedEl || dismissedEl || touch || shownEl || pendingEl || titleEl)) {
+			cleanupDisconnected();
+		}
 	});
 	titleObserver.observe(document.documentElement, {
 		attributes: true,
@@ -443,8 +445,8 @@ export function initTooltips(): void {
 	document.addEventListener("pointercancel", finishTouch);
 	document.addEventListener("focusin", onFocusIn);
 	document.addEventListener("focusout", onFocusOut);
-	document.addEventListener("scroll", reposition, true);
-	document.addEventListener("wheel", reposition, true);
+	document.addEventListener("scroll", reposition, { capture: true, passive: true });
+	document.addEventListener("wheel", reposition, { capture: true, passive: true });
 	document.addEventListener(
 		"keydown",
 		event => {
