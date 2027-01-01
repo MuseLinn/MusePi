@@ -136,4 +136,35 @@ describe("connection gate", () => {
 		// The attempted row carries its own error instead of claiming 尚未尝试.
 		expect(host.querySelector('.gui-conn-row[data-status="failed"]') === null).toBe(false);
 	});
+
+	test("renders a top window-drag band, official BrandMark, and lightweight recovery mode on unreachable", () => {
+		const wsl = createTarget({ id: "wsl-1", label: "WSL", url: "ws://127.0.0.1:63527", kind: "wsl" });
+		const encodedIpcError =
+			"Error invoking remote method 'daemon-start': Error: daemon exited during startup (bun.exe, code 1): %0Aerror%3A+listen+EADDRINUSE%3A+address+already+in+use+127.0.0.1%3A8300%0A";
+		const host = render({
+			facts: facts({ lastAttemptFailed: true }),
+			targets: [localTarget(), wsl],
+			connectError: encodedIpcError,
+		});
+		// Top frameless drag band + official vector BrandMark (no legacy π badge).
+		expect(host.querySelector('.gui-conn-drag-bar[data-gui-window-drag="band"]') === null).toBe(false);
+		expect(host.querySelector("svg.gui-brand-mark-svg") === null).toBe(false);
+		expect(host.querySelector(".gui-brand-mark")).toBeNull();
+		// Recovery mode omits redundant instance CRUD (edit/delete/add) when targets exist.
+		expect(host.querySelector(".gui-conn-add")).toBeNull();
+		expect(host.querySelector(`button[aria-label="${t("settings.edit")}"]`)).toBeNull();
+		expect(host.querySelector(`button[aria-label="${t("general.remove")}"]`)).toBeNull();
+		// Percent-encoded EADDRINUSE error is summarized cleanly with collapsible decoded detail.
+		expect(text(host)).toContain("127.0.0.1:8300");
+		expect(text(host)).toContain("EADDRINUSE");
+		expect(host.querySelector("details.gui-conn-gate-error-details pre.gui-conn-gate-error-pre") === null).toBe(
+			false,
+		);
+		expect(host.querySelector("pre.gui-conn-gate-error-pre")?.textContent).not.toContain("%3A");
+	});
+
+	test("shows spinner feedback on the connecting row button", () => {
+		const host = render({ facts: facts({ attempting: true }), busyId: "local" });
+		expect(host.querySelector('.gui-conn-connect[data-busy="true"] .gui-conn-spinner') === null).toBe(false);
+	});
 });

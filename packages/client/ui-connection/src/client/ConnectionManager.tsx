@@ -61,8 +61,10 @@ import {
 	type WslRunner,
 } from "@musepi/client-core/src/lib/connection/wsl";
 import { normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
+import { BrandMark } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import { Disclosure, Icon, type IconName } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { formatConnectionError } from "./format-connection-error";
 
 interface Draft {
 	kind: ConnectionTargetKind;
@@ -282,6 +284,9 @@ export function ConnectionManager({
 	 *  instance (typed endpoint, WSL, SSH forward, container) without a
 	 *  second implementation that can drift. */
 	formOnly = false,
+	/** Lightweight cold-boot recovery mode: focus on connecting/retrying
+	 *  existing instances rather than duplicating InstanceManagerDialog CRUD. */
+	recoveryMode = false,
 }: {
 	state: ConnectionState;
 	/** Stored rows, local first (see `target-store.loadTargets`). */
@@ -335,6 +340,7 @@ export function ConnectionManager({
 	children?: ReactNode;
 	embedded?: boolean;
 	formOnly?: boolean;
+	recoveryMode?: boolean;
 }): ReactNode {
 	const [adding, setAdding] = useState(formOnly);
 	/** Row being edited; null means the form is creating a new target. */
@@ -961,10 +967,11 @@ export function ConnectionManager({
 						: rowFacts.connected === false && "lastUsed" in rowFacts && rowFacts.lastUsed
 							? "last-used"
 							: "unknown";
-		// Scrubbed at the display too: a status slot written by an older build
-		// may still hold a message that quotes the token-bearing URL.
-		const error =
-			stripToken((target.id === busyId ? lastError : (statuses[target.id]?.lastError ?? null)) ?? "") || null;
+		// Scrubbed and decoded at display time; hide stale row errors while this
+		// row is actively reconnecting so old port failures do not linger.
+		const rawRowError = target.id === busyId ? null : stripToken(statuses[target.id]?.lastError ?? "").trim() || null;
+		const formattedRowError = rawRowError ? formatConnectionError(rawRowError) : null;
+		const error = formattedRowError?.summary || null;
 		const command = targetCommand(target);
 		const publish = targetPublishHint(target);
 		const isOpen = expanded === target.id;
@@ -1045,7 +1052,7 @@ export function ConnectionManager({
 								<Icon name={isOpen ? "arrow-up-s" : "arrow-down-s"} className="h-3.5 w-3.5" />
 							</button>
 						)}
-						{target.kind !== "local" && (
+						{!recoveryMode && target.kind !== "local" && (
 							<button
 								type="button"
 								className="gui-tool-btn"
@@ -1071,7 +1078,7 @@ export function ConnectionManager({
 								<Icon name="edit" className="h-3.5 w-3.5" />
 							</button>
 						)}
-						{target.kind !== "local" && (
+						{!recoveryMode && target.kind !== "local" && (
 							<button
 								type="button"
 								className="gui-tool-btn"
@@ -1085,10 +1092,14 @@ export function ConnectionManager({
 						<button
 							type="button"
 							className="gui-btn gui-btn-primary gui-conn-connect"
+							data-busy={busyId === target.id ? "true" : undefined}
 							disabled={busyId !== null}
 							onClick={() => onConnect(target)}
 						>
-							{busyId === target.id ? t("settings.connectionStatusConnecting") : t("settings.connect")}
+							{busyId === target.id && <span className="gui-conn-spinner" aria-hidden="true" />}
+							<span>
+								{busyId === target.id ? t("settings.connectionStatusConnecting") : t("settings.connect")}
+							</span>
 						</button>
 					</span>
 				</div>
@@ -1171,11 +1182,17 @@ export function ConnectionManager({
 	};
 
 	return (
-		<div className="gui-conn" data-state={state} data-embedded={embedded ? "true" : "false"}>
+		<div
+			className="gui-conn"
+			data-state={state}
+			data-embedded={embedded ? "true" : "false"}
+			data-recovery={recoveryMode ? "true" : undefined}
+		>
 			{embedded || formOnly ? null : (
 				<header className="gui-conn-head">
-					<div className="gui-brand">
-						<span className="gui-brand-mark">π</span> {MUSEPI_BRAND}
+					<div className="gui-brand gui-conn-brand">
+						<BrandMark size={28} />
+						<span>{MUSEPI_BRAND}</span>
 					</div>
 					<p className="gui-conn-sub">
 						{showFailure
@@ -1188,10 +1205,7 @@ export function ConnectionManager({
 										? t("settings.connectionConnectedHint")
 										: t("settings.connectionDisconnected")}
 					</p>
-					{/* The same sentence the locations dialog leads with. This surface
-					 * sets the instance axis only, and saying so is what stops the row
-					 * list from reading as "all the places MusePi can be". */}
-					<p className="gui-conn-axis">{t("settings.instanceAxisHint")}</p>
+					{!recoveryMode && <p className="gui-conn-axis">{t("settings.instanceAxisHint")}</p>}
 				</header>
 			)}
 
@@ -1857,7 +1871,7 @@ export function ConnectionManager({
 						</button>
 					</div>
 				</section>
-			) : (
+			) : recoveryMode && targets.length > 0 ? null : (
 				<button
 					type="button"
 					className="gui-btn gui-conn-add"

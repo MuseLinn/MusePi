@@ -13,6 +13,25 @@
  * `.gui-conn` / `.gui-conn-overlay` scroll — each declaring BOTH axes.
  */
 
+.gui-shell--conn-gate {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+/* Top window-drag strip for frameless Electron shells when ConnectionGate
+ * renders without the main workbench header. Uses `data-gui-window-drag="band"`
+ * so gui-window-drag.css remains the sole owner of `-webkit-app-region`. */
+.gui-conn-drag-bar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 38px;
+	z-index: 5;
+}
+
 .gui-conn {
 	display: flex;
 	flex-direction: column;
@@ -20,7 +39,7 @@
 	width: 100%;
 	max-width: 560px;
 	margin: auto;
-	padding: 32px 24px 28px;
+	padding: 48px 24px 28px;
 	overflow-x: clip;
 	overflow-y: auto;
 	overscroll-behavior: contain;
@@ -30,6 +49,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
+}
+
+.gui-conn-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
 }
 
 .gui-conn-sub {
@@ -65,6 +90,18 @@
 	border: 1px solid var(--border);
 	border-radius: var(--radius-lg);
 	background: color-mix(in oklab, var(--color-surface) 35%, transparent);
+}
+
+.gui-conn-row {
+	transition: background-color 140ms ease-out;
+}
+
+.gui-conn-row:hover {
+	background: color-mix(in oklab, var(--color-text) 3%, transparent);
+}
+
+.gui-conn-row[data-status="connecting"] {
+	background: color-mix(in oklab, var(--color-accent) 6%, transparent);
 }
 
 .gui-conn-row + .gui-conn-row {
@@ -163,6 +200,28 @@
 	color: var(--color-warning);
 }
 
+.gui-conn-status[data-status="connecting"] .gui-conn-dot {
+	animation: gui-conn-dot-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes gui-conn-dot-pulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.4;
+		transform: scale(0.8);
+	}
+}
+
+@keyframes gui-conn-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
 .gui-conn-status[data-status="failed"] {
 	color: var(--color-danger);
 }
@@ -181,8 +240,47 @@
 }
 
 .gui-conn-connect {
-	padding: 4px 10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 60px;
+	padding: 5px 12px;
 	font-size: var(--ui-font-size-xs);
+	transition:
+		background-color 140ms ease-out,
+		opacity 140ms ease-out,
+		transform 120ms ease-out;
+}
+
+.gui-conn-connect:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.gui-conn-connect[data-busy="true"] {
+	opacity: 0.88;
+}
+
+.gui-conn-spinner {
+	width: 11px;
+	height: 11px;
+	flex: none;
+	border: 1.5px solid color-mix(in oklab, currentColor 32%, transparent);
+	border-top-color: currentColor;
+	border-radius: 50%;
+	animation: gui-conn-spin 0.72s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-conn-status[data-status="connecting"] .gui-conn-dot,
+	.gui-conn-spinner {
+		animation: none;
+	}
+}
+
+html.gui-motion-off .gui-conn-status[data-status="connecting"] .gui-conn-dot,
+html.gui-motion-off .gui-conn-spinner {
+	animation: none;
 }
 
 .gui-conn-detail {
@@ -535,11 +633,75 @@
 
 .gui-conn-foot {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
-	padding-top: 4px;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+	min-width: 0;
+	padding-top: 12px;
 	border-top: 1px solid var(--border);
+}
+
+.gui-conn-gate-recovery {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	width: 100%;
+}
+
+.gui-conn-gate-error-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in oklab, var(--color-danger) 28%, transparent);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-danger) 8%, var(--color-surface));
+}
+
+.gui-conn-gate-error {
+	margin: 0;
+	min-width: 0;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}
+
+.gui-conn-gate-error-details {
+	min-width: 0;
+	width: 100%;
+}
+
+.gui-conn-gate-error-toggle {
+	display: inline-flex;
+	align-items: center;
+	font-size: 11px;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	user-select: none;
+}
+
+.gui-conn-gate-error-toggle:hover {
+	color: var(--color-text);
+}
+
+.gui-conn-gate-error-pre {
+	max-height: 140px;
+	margin: 6px 0 0;
+	padding: 8px 10px;
+	overflow-x: auto;
+	overflow-y: auto;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-surface-sunken) 85%, transparent);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 /* ── Managed process state (tunnel / WSL daemon / container) ──────────────

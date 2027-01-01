@@ -9,6 +9,8 @@ import {
 import { BrandMark } from "@musepi/client-ui-brand/BrandMark";
 import { CompanionArt } from "@musepi/client-ui-composer/src/composer/CompanionArt";
 import { StatusText } from "@musepi/client-ui-status/client";
+
+export { BrandMark };
 import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 

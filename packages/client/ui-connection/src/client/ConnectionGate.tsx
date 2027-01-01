@@ -19,11 +19,33 @@ import { t } from "@musepi/client-core";
 import type { CatalogHost, ManagedTargetStatus } from "@musepi/client-core/src/lib/connection/remote-lifecycle";
 import { type ConnectionFacts, deriveConnectionState } from "@musepi/client-core/src/lib/connection/state";
 import type { TargetStatusMap } from "@musepi/client-core/src/lib/connection/target-store";
-import { type ConnectionTarget, stripToken } from "@musepi/client-core/src/lib/connection/targets";
+import type { ConnectionTarget } from "@musepi/client-core/src/lib/connection/targets";
 import type { WslRunner } from "@musepi/client-core/src/lib/connection/wsl";
 import { BootRecoveryActions } from "@musepi/client-ui-layout/src/client/StartupSplash";
 import type { ReactNode } from "react";
 import { ConnectionManager } from "./ConnectionManager";
+import { formatConnectionError } from "./format-connection-error";
+
+function GateErrorBanner({ raw }: { raw: string }): ReactNode {
+	const formatted = formatConnectionError(raw);
+	if (!formatted.summary) return null;
+	if (!formatted.detail) {
+		return (
+			<p className="gui-error gui-conn-gate-error" role="alert">
+				{formatted.summary}
+			</p>
+		);
+	}
+	return (
+		<div className="gui-conn-gate-error-card" role="alert">
+			<p className="gui-error gui-conn-gate-error">{formatted.summary}</p>
+			<details className="gui-conn-gate-error-details">
+				<summary className="gui-conn-gate-error-toggle">{t("settings.connectionDetails")}</summary>
+				<pre className="gui-conn-gate-error-pre">{formatted.detail}</pre>
+			</details>
+		</div>
+	);
+}
 
 export function ConnectionGate({
 	facts,
@@ -75,10 +97,13 @@ export function ConnectionGate({
 }): ReactNode {
 	const connectionState = deriveConnectionState(facts);
 	const busyTarget = targets.find(target => target.id === busyId) ?? null;
+	const combinedError = connectError && error && connectError === error ? connectError : null;
 	return (
-		<div className="gui-shell" data-connection-state={connectionState}>
+		<div className="gui-shell gui-shell--conn-gate" data-connection-state={connectionState}>
+			<div className="gui-conn-drag-bar" data-gui-window-drag="band" aria-hidden="true" />
 			<ConnectionManager
 				state={connectionState}
+				recoveryMode={connectionState === "unreachable"}
 				targets={targets}
 				statuses={statuses}
 				activeTargetId={activeTargetId}
@@ -98,13 +123,17 @@ export function ConnectionGate({
 				{/* Failure-only actions. They belong to the failed attempt, not to
 				 * the manager: a deliberate disconnect must not look like an error. */}
 				{connectionState === "unreachable" ? (
-					<>
-						{/* A slot written by an older build may still carry the token;
-						 * the failure text is scrubbed on the way out too. */}
-						{connectError && <p className="gui-error">{stripToken(connectError)}</p>}
-						{error && <p className="gui-error">{error}</p>}
+					<div className="gui-conn-gate-recovery">
+						{combinedError ? (
+							<GateErrorBanner raw={combinedError} />
+						) : (
+							<>
+								{connectError && <GateErrorBanner raw={connectError} />}
+								{error && <GateErrorBanner raw={error} />}
+							</>
+						)}
 						<BootRecoveryActions />
-					</>
+					</div>
 				) : (
 					connectionState === "unconfigured" && <p className="gui-note">{t("settings.connectionUnconfigured")}</p>
 				)}
