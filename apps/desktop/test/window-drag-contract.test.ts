@@ -963,12 +963,21 @@ describe("window drag — one owner for the property", () => {
 		expect(chatCss).not.toMatch(/\.gui-header-breadcrumb:active\s*\{[^}]*cursor:\s*grabbing/s);
 
 		const appSource = fs.readFileSync(path.join(SRC, "app.tsx"), "utf8");
-		const topbarTag = jsxTags(appSource, "app.tsx").find(tag => tag.text.includes("gui-workbench-topbar"));
+		const appTags = jsxTags(appSource, "app.tsx");
+		const topbarTag = appTags.find(tag => tag.text.includes("gui-workbench-topbar"));
+		const headSlotTag = appTags.find(tag => tag.text.includes('id="gui-right-panel-head-slot"'));
+		const guiHeaderTag = appTags.find(tag => tag.text.startsWith("<GuiHeader"));
 		// `.gui-workbench-topbar` must NOT own `data-gui-window-drag="band"`:
-		// `#gui-right-panel-head-slot` follows `.gui-header` in DOM order, so an
-		// inherited drag region on the slot paints over the fixed bell button in
-		// Electron's DraggableRegions collector (`bell` became HTCAPTION).
+		// `#gui-right-panel-head-slot` stays out of inherited topbar drag so the
+		// fixed bell button is never painted over by a slot region.
 		expect(topbarTag?.text.includes("data-gui-window-drag")).toBe(false);
+		// `#gui-right-panel-head-slot` precedes `<GuiHeader>` in DOM order so
+		// `.gui-header`'s drag region reclaims any partially scrolled left tab
+		// overhang in Electron's DOM-ordered DraggableRegions collector while
+		// `.gui-workbench-topbar > .gui-header { order: -1; }` keeps visual order.
+		expect(headSlotTag !== undefined).toBe(true);
+		expect(guiHeaderTag !== undefined).toBe(true);
+		expect(guiHeaderTag!.line).toBeGreaterThan(headSlotTag!.line);
 
 		await load(`
 			<div class="gui-shell" data-ui-ready="true" style="width: 1280px; height: 800px; --gui-side-w: 256px; --gui-right-dock-w: 380px; --gui-global-controls-width: 194px; --gui-float-controls-width: 320px;">
@@ -980,6 +989,17 @@ describe("window drag — one owner for the property", () => {
 					</div>
 					<div class="gui-chat-col relative flex min-w-0 flex-1 flex-col">
 						<div class="gui-workbench-topbar" data-right-dock-lifted="true">
+							<div id="gui-right-panel-head-slot" class="gui-right-panel-head-slot">
+								<div class="gui-pane-head" data-gui-window-drag="band">
+									<div class="gui-pane-head-strip">
+										<div class="gui-surface-tabs">
+											<button class="gui-surface-tab" data-tab-offscreen="true" role="tab" type="button">Hidden</button>
+											<button class="gui-surface-tab" role="tab" type="button">Tab</button>
+										</div>
+									</div>
+									<div class="gui-pane-head-tools"><button id="panel-add" type="button">+</button></div>
+								</div>
+							</div>
 							<header class="gui-header gui-header--session gui-header--dock-lifted flex flex-shrink-0 items-center gap-2 px-4" data-right-dock-lifted="true" style="--gui-side-w-visible: 256px">
 								<div class="gui-header-menu" data-gui-window-drag="off" style="left: 16px">
 									<button class="gui-header-menu-btn" type="button">M</button>
@@ -997,23 +1017,29 @@ describe("window drag — one owner for the property", () => {
 									<div class="gui-header-session-controls flex shrink-0 items-center gap-1" data-gui-window-drag="off">
 										<button class="gui-tool-btn h-7 w-7" id="hdr-more" type="button">:</button>
 									</div>
-									<div class="gui-header-global-controls flex shrink-0 items-center gap-1" data-gui-window-drag="off">
-										<button class="gui-tool-btn h-7 w-7" id="hdr-bell" type="button">B</button>
-									</div>
+								</div>
+								<div class="gui-header-global-controls flex shrink-0 items-center gap-1" data-gui-window-drag="off">
+									<button class="gui-tool-btn h-7 w-7" id="hdr-bell" type="button">B</button>
 								</div>
 							</header>
-							<div id="gui-right-panel-head-slot" class="gui-right-panel-head-slot">
-								<div class="gui-pane-head" data-gui-window-drag="band">
-									<div class="gui-pane-head-strip"><button role="tab" type="button">Tab</button></div>
-									<div class="gui-pane-head-tools"><button id="panel-add" type="button">+</button></div>
-								</div>
-							</div>
 						</div>
 					</div>
 				</div>
 			</div>`);
 		expect(await regionOf(".gui-header")).toBe("drag");
 		expect(await regionOf("#gui-right-panel-head-slot")).toBe("none");
+		const visualOrder = await page.evaluate(() => {
+			const header = document.querySelector(".gui-header")?.getBoundingClientRect();
+			const slot = document.querySelector("#gui-right-panel-head-slot")?.getBoundingClientRect();
+			const offscreenTab = document.querySelector('.gui-surface-tab[data-tab-offscreen="true"]');
+			return {
+				headerRight: header ? Math.round(header.right) : 0,
+				slotLeft: slot ? Math.round(slot.left) : 0,
+				offscreenVisibility: offscreenTab ? getComputedStyle(offscreenTab).visibility : null,
+			};
+		});
+		expect(visualOrder.headerRight).toBeLessThanOrEqual(visualOrder.slotLeft);
+		expect(visualOrder.offscreenVisibility).toBe("hidden");
 		expect(await regionOf(".gui-header-breadcrumb")).toBe("drag");
 		expect(await regionOf(".gui-breadcrumb-sep")).toBe("drag");
 		expect(await regionOf(".gui-breadcrumb-project")).toBe("no-drag");
@@ -1028,6 +1054,26 @@ describe("window drag — one owner for the property", () => {
 		]);
 		for (const entry of [blankLeft, blankMid, blankRight])
 			expect({ hit: entry.hit, region: entry.region }).toEqual({ hit: entry.hit, region: "drag" });
+
+		// When the right panel maximizes, `.gui-header` hides via visibility so
+		// its DOM-later drag band cannot swallow clicks on the fixed head slot,
+		// while the two fixed corner clusters stay visible and interactive.
+		const maximizedVis = await page.evaluate(() => {
+			document.documentElement.dataset.rightPanelMaximized = "true";
+			try {
+				const hdr = document.querySelector(".gui-header")!;
+				const menu = document.querySelector(".gui-header-menu")!;
+				const global = document.querySelector(".gui-header-global-controls")!;
+				return {
+					header: getComputedStyle(hdr).visibility,
+					menu: getComputedStyle(menu).visibility,
+					global: getComputedStyle(global).visibility,
+				};
+			} finally {
+				delete document.documentElement.dataset.rightPanelMaximized;
+			}
+		});
+		expect(maximizedVis).toEqual({ header: "hidden", menu: "visible", global: "visible" });
 	});
 
 	it("never marks one element as both a band and an opt-out", () => {

@@ -215,6 +215,8 @@ export interface ManagedBrowserState {
 	busyTabIds: string[];
 	/** Tabs the user took over; the agent's commands on them are refused. */
 	userOwnedTabIds?: string[];
+	/** Tabs currently emitting audio (HTML5 media or Web Audio). */
+	audibleTabIds?: string[];
 	agentActivity?: boolean;
 }
 

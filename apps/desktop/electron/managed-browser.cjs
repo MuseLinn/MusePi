@@ -615,6 +615,8 @@ class ManagedTab {
 		this.zoomOverride = false;
 		/** Page frozen via CDP `Page.setWebLifecycleState` (residency management). */
 		this.frozen = false;
+		/** Whether the guest is currently emitting audio (HTML5 media or Web Audio). */
+		this.audible = false;
 		/** Pending agent-highlight auto-hide. */
 		this.highlightTimer = null;
 		/** Points of the drag in progress (agent pointer only, never page data). */
@@ -634,6 +636,14 @@ class ManagedTab {
 		if (wc.session.getStoragePath() !== managedSession.getStoragePath()) return false;
 		if (this.wc && this.wc !== wc) this.detachDebugger();
 		this.wc = wc;
+		const syncAudible = (audible) => {
+			const next = Boolean(audible);
+			if (this.audible === next) return;
+			this.audible = next;
+			this.controller.emitState({});
+		};
+		const initialAudible = Boolean(typeof wc.isCurrentlyAudible === "function" && wc.isCurrentlyAudible());
+		this.audible = initialAudible;
 		wc.setWindowOpenHandler(({ url: targetUrl }) => {
 			// target=_blank / window.open become managed tabs instead of
 			// escaping the app (deny would silently drop user clicks).
@@ -662,6 +672,7 @@ class ManagedTab {
 		});
 		wc.on("did-navigate", (_e, targetUrl) => {
 			this.dragPath = null;
+			syncAudible(false);
 			this.refreshState(targetUrl);
 			this.controller.recordHistory(this);
 			this.controller.notifyLifecycle(this);
@@ -671,11 +682,21 @@ class ManagedTab {
 			this.controller.recordHistory(this);
 			this.controller.notifyLifecycle(this);
 		});
+		wc.on("audio-state-changed", (_e, audible) => {
+			syncAudible(audible);
+		});
+		wc.on("media-started-playing", () => {
+			syncAudible(true);
+		});
+		wc.on("media-paused", () => {
+			syncAudible(typeof wc.isCurrentlyAudible === "function" ? wc.isCurrentlyAudible() : false);
+		});
 		wc.on("page-title-updated", (_e, title) => {
 			this.title = title;
 			this.controller.notifyLifecycle(this);
 		});
 		wc.on("destroyed", () => {
+			this.audible = false;
 			this.guestReady.resolve(null);
 			this.controller.handleTabDestroyed(this);
 		});
@@ -700,6 +721,7 @@ class ManagedTab {
 		// UA is read by the document, zoom by the compositor.
 		this.controller.applyPreferences(this);
 		this.refreshState();
+		if (initialAudible) this.controller.emitState({});
 		this.guestReady.resolve(this);
 		return true;
 	}
@@ -805,6 +827,7 @@ class ManagedTab {
 	/** Release the guest. The renderer unmounts its element on the matching
 	 *  `close-tab` push; closing here also covers tabs whose renderer is gone. */
 	dispose() {
+		this.audible = false;
 		this.guestReady.resolve(null);
 		clearTimeout(this.highlightTimer);
 		this.highlightTimer = null;
@@ -1404,6 +1427,8 @@ class ManagedBrowserController {
 			// Ownership handoff: the renderer badges these tabs and offers
 			// "hand control back" without having to infer it from the ledger.
 			userOwnedTabIds: [...this.userOwnedTabs],
+			// Live audio playback across HTML5 media and Web Audio API.
+			audibleTabIds: [...this.tabs.values()].filter((tab) => tab.audible).map((tab) => String(tab.id)),
 			...projectActivity(this.ledger, this.activeTabId),
 		};
 	}

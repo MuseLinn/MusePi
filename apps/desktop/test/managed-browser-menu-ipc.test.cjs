@@ -283,6 +283,72 @@ describe("managed browser menu IPC", () => {
 		expect(controller.agentState().tabs[0].controlled).toBe(false);
 		expect(controller.agentState().activeTabId).toBeUndefined();
 	});
+
+	it("tracks guest audible state across audio-state-changed, media events, navigation and destroy", () => {
+		const controller = new ManagedBrowserController();
+		const emitted = [];
+		controller.sendToRenderer = (channel, payload) => {
+			if (channel === "managed-browser:state") emitted.push(payload);
+		};
+		const prevFromPartition = electron.session.fromPartition;
+		const prevFromId = electron.webContents.fromId;
+		electron.session.fromPartition = () => ({ getStoragePath: () => "/managed" });
+		const listeners = new Map();
+		let currentlyAudible = true;
+		const wc = {
+			session: { getStoragePath: () => "/managed" },
+			isDestroyed: () => false,
+			isLoading: () => true,
+			isCurrentlyAudible: () => currentlyAudible,
+			getURL: () => "http://127.0.0.1:4173/",
+			getTitle: () => "Game",
+			setWindowOpenHandler() {},
+			on: (name, fn) => {
+				const list = listeners.get(name) ?? [];
+				list.push(fn);
+				listeners.set(name, list);
+			},
+			once: (name, fn) => {
+				const list = listeners.get(name) ?? [];
+				list.push(fn);
+				listeners.set(name, list);
+			},
+		};
+		electron.webContents.fromId = id => (id === 77 ? wc : null);
+		try {
+			const fire = (name, ...args) => {
+				for (const fn of listeners.get(name) ?? []) fn({}, ...args);
+			};
+
+			expect(controller.handleGuestReady({ tabId: "audio-tab", webContentsId: 77 })).toMatchObject({ ok: true });
+			expect(controller.state().audibleTabIds).toEqual(["audio-tab"]);
+			expect(emitted.at(-1)?.audibleTabIds).toEqual(["audio-tab"]);
+
+			currentlyAudible = false;
+			fire("audio-state-changed", false);
+			expect(controller.state().audibleTabIds).toEqual([]);
+			expect(emitted.at(-1)?.audibleTabIds).toEqual([]);
+
+			fire("media-started-playing");
+			expect(controller.state().audibleTabIds).toEqual(["audio-tab"]);
+			fire("media-paused");
+			expect(controller.state().audibleTabIds).toEqual([]);
+
+			currentlyAudible = true;
+			fire("audio-state-changed", true);
+			expect(controller.state().audibleTabIds).toEqual(["audio-tab"]);
+			fire("did-navigate", "http://127.0.0.1:4173/next");
+			expect(controller.state().audibleTabIds).toEqual([]);
+
+			fire("audio-state-changed", true);
+			expect(controller.state().audibleTabIds).toEqual(["audio-tab"]);
+			fire("destroyed");
+			expect(controller.state().audibleTabIds).toEqual([]);
+		} finally {
+			electron.session.fromPartition = prevFromPartition;
+			electron.webContents.fromId = prevFromId;
+		}
+	});
 });
 
 describe("managed browser menu preload", () => {

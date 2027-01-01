@@ -85,6 +85,8 @@ export interface ManagedTab {
 	/** User rename; survives page-title updates for this runtime. */
 	customTitle: string | null;
 	muted: boolean;
+	/** Whether the tab is currently emitting audio (HTML5 media or Web Audio). */
+	audible: boolean;
 	/** Owning chat session — panel/browser tabs never leak across sessions. */
 	ownerSessionId: string | null;
 	/** Agent that created this tab; null for user tabs and restored tabs. */
@@ -414,8 +416,8 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 	// `did-attach` is the moment the guest exists (`getWebContentsId()` becomes
 	// callable) — the CDP bridge cannot bind the webContents without that id.
 	const onAttach = (): void => {
-		// Apply the tab's persisted mute state to the guest: a new tab starts
-		// muted, and a restored tab must not make sound before its first patch.
+		// Apply the tab's mute state to the guest (user tabs default unmuted,
+		// agent tabs default muted, and restored v3 tabs keep their explicit choice).
 		try {
 			const tab = state.tabs.find(candidate => candidate.id === tabId);
 			if (tab) elements.get(tabId)?.setAudioMuted(tab.muted);
@@ -456,6 +458,16 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 	const onTitle = (event: Event): void => {
 		const title = (event as Event & { title?: string }).title;
 		if (typeof title === "string" && title) patchTab(tabId, { title });
+	};
+	const onDidNavigate = (): void => {
+		patchTab(tabId, { audible: false });
+		onLoadEnd();
+	};
+	const onMediaStarted = (): void => {
+		patchTab(tabId, { audible: true });
+	};
+	const onMediaPaused = (): void => {
+		patchTab(tabId, { audible: false });
 	};
 	const onFail = (event: Event): void => {
 		const detail = event as Event & {
@@ -499,8 +511,10 @@ export function attachElement(tabId: string, el: HostWebview | null): void {
 	el.addEventListener("did-start-loading", onLoadStart);
 	el.addEventListener("did-stop-loading", onLoadEnd);
 	el.addEventListener("did-finish-load", onLoadEnd);
-	el.addEventListener("did-navigate", onLoadEnd);
+	el.addEventListener("did-navigate", onDidNavigate);
 	el.addEventListener("did-navigate-in-page", onLoadEnd);
+	el.addEventListener("media-started-playing", onMediaStarted);
+	el.addEventListener("media-paused", onMediaPaused);
 	el.addEventListener("did-fail-load", onFail);
 	el.addEventListener("page-title-updated", onTitle);
 	el.addEventListener("context-menu", onContextMenu);
@@ -584,7 +598,7 @@ export function createTab(
 		tabId?: string;
 		agent?: boolean;
 		sessionId?: string | null;
-		/** Initial mute state; new tabs default to muted. */
+		/** Initial mute state; user tabs default unmuted, agent tabs default muted. */
 		muted?: boolean;
 		/** Agent that asked main to create this tab; the panel badges it. */
 		agentId?: string | null;
@@ -600,7 +614,8 @@ export function createTab(
 		url: target,
 		title: target,
 		customTitle: null,
-		muted: options?.muted ?? true,
+		muted: options?.muted ?? options?.agent === true,
+		audible: false,
 		ownerSessionId,
 		agentId,
 		agentName: agentId ? (options?.agentName ?? agentId) : null,
@@ -840,11 +855,11 @@ export function setTabMuted(tabId: string, muted: boolean): void {
 	const el = elements.get(tabId);
 	try {
 		el?.setAudioMuted(muted);
-		patchTab(tabId, { muted });
-		touchTab(tabId);
 	} catch {
-		// element not attached
+		// element not attached yet — onAttach applies tab.muted once ready
 	}
+	patchTab(tabId, { muted });
+	touchTab(tabId);
 }
 
 // ── Tab residency (batch B, sidepanel browser rendering design) ─────────
@@ -872,7 +887,7 @@ async function setLifecycle(tabId: string, lifecycle: "frozen" | "active"): Prom
 /** Pause a background tab. Fire-and-forget: residency is best-effort by design. */
 function freezeTab(tabId: string): void {
 	void setLifecycle(tabId, "frozen").then(ok => {
-		if (ok) patchTab(tabId, { frozen: true });
+		if (ok) patchTab(tabId, { frozen: true, audible: false });
 	});
 }
 
@@ -1048,6 +1063,26 @@ export async function refreshThemeColor(tabId: string): Promise<void> {
 	}
 }
 
+function applyAudibleTabIds(
+	tabs: readonly ManagedTab[],
+	audibleTabIds: readonly string[] | undefined,
+): readonly ManagedTab[] {
+	if (audibleTabIds === undefined) return tabs;
+	const audibleSet = new Set(audibleTabIds);
+	let changed = false;
+	for (const tab of tabs) {
+		if (tab.audible !== audibleSet.has(tab.id)) {
+			changed = true;
+			break;
+		}
+	}
+	if (!changed) return tabs;
+	return tabs.map(tab => {
+		const audible = audibleSet.has(tab.id);
+		return tab.audible === audible ? tab : { ...tab, audible };
+	});
+}
+
 let wired = false;
 let wireDisposers: Array<() => void> = [];
 let residencyTimer: number | null = null;
@@ -1060,7 +1095,9 @@ export function wireHost(): void {
 	wired = true;
 	wireDisposers = [
 		api.onManagedBrowserState(push => {
+			const tabs = applyAudibleTabIds(state.tabs, push.audibleTabIds);
 			set({
+				...(tabs === state.tabs ? {} : { tabs }),
 				port: push.port ?? null,
 				activity: push.activity ?? null,
 				busyTabIds: push.busyTabIds,
@@ -1098,10 +1135,13 @@ export function wireHost(): void {
 	void api.managedBrowserGetState().then(snapshot => {
 		// The host may have unmounted while the snapshot was in flight.
 		if (!wired) return;
+		const tabs = applyAudibleTabIds(state.tabs, snapshot.audibleTabIds);
 		set({
+			...(tabs === state.tabs ? {} : { tabs }),
 			port: snapshot.port ?? null,
 			activity: snapshot.activity ?? null,
 			busyTabIds: snapshot.busyTabIds,
+			userOwnedTabIds: snapshot.userOwnedTabIds ?? state.userOwnedTabIds,
 		});
 	});
 	// Long-lived sets can exceed the cap without any new tab (restored tabs
@@ -1156,7 +1196,7 @@ export function persistTabs(): void {
 		localStorage.setItem(
 			TABS_KEY,
 			JSON.stringify({
-				v: 2,
+				v: 3,
 				tabs: state.tabs.map(tab => ({
 					url: tab.url,
 					sessionId: tab.ownerSessionId,
@@ -1184,6 +1224,11 @@ export function restoreTabs(): void {
 			}
 		}
 		const parsed: unknown = JSON.parse(raw);
+		// Schema v3 persists explicit mute toggles. Earlier records (v <= 2)
+		// wrote the old hardcoded `muted: true` default for every user tab, so
+		// drop it on upgrade to let restored user tabs open unmuted.
+		const version = typeof (parsed as { v?: unknown })?.v === "number" ? (parsed as { v: number }).v : 0;
+		const preserveMuted = version >= 3;
 		// Older records were a URL array or `{ urls, active }`; both belong to
 		// the session current at restore time (null), which the first session
 		// switch adopts explicitly.
@@ -1203,7 +1248,7 @@ export function restoreTabs(): void {
 									url: value.url,
 									sessionId: typeof value.sessionId === "string" ? value.sessionId : null,
 									customTitle: typeof value.customTitle === "string" ? value.customTitle : null,
-									muted: typeof value.muted === "boolean" ? value.muted : undefined,
+									muted: preserveMuted && typeof value.muted === "boolean" ? value.muted : undefined,
 								},
 							];
 						})

@@ -2816,6 +2816,15 @@ export function ContextPanel({
 				managedId !== null &&
 				(browserHost.busyTabIds.includes(managedId) ||
 					(browserHost.activity?.status === "dispatched" && browserHost.activity.tabId === managedId)),
+			audio: managed
+				? {
+						audible: managed.audible,
+						muted: managed.muted,
+						onToggleMute: () => setBrowserTabMuted(managed.id, !managed.muted),
+						muteLabel: t("tools.browserMuteTab"),
+						unmuteLabel: t("tools.browserUnmuteTab"),
+					}
+				: undefined,
 		};
 	};
 

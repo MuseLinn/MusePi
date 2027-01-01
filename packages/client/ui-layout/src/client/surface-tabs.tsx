@@ -30,7 +30,8 @@ import { useTabMotion } from "@musepi/client-core/src/lib/use-tab-motion";
 import { FillWipeIcon } from "@musepi/client-ui-primitives/src/client/FillWipeIcon";
 import { restrictToXAxis } from "@musepi/client-ui-settings-form";
 import type { LucideIcon } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Volume2, VolumeX } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** One open instance inside a surface. Content lives elsewhere; the strip
  *  only tracks tab metadata, so serialization stays trivial. */
@@ -50,6 +51,14 @@ export interface SurfaceTab {
 	preview?: boolean;
 	/** Ephemeral inspector/helper tab visually separated from workspace tabs. */
 	inspector?: boolean;
+	/** Optional per-tab audio indicator & mute toggle (managed browser tabs). */
+	audio?: {
+		audible: boolean;
+		muted: boolean;
+		onToggleMute(): void;
+		muteLabel: string;
+		unmuteLabel: string;
+	};
 }
 
 export interface SurfaceTabState {
@@ -292,6 +301,46 @@ function SurfaceTabStripContent({
 	useScrollShadow(stripRef);
 	const motion = useTabMotion(tabs);
 
+	// Exclude tabs scrolled completely outside the horizontal strip viewport via
+	// `data-tab-offscreen="true"` (`visibility: hidden`) so Chromium's Electron
+	// DraggableRegions collector cannot project stale `no-drag` boxes over
+	// neighbouring topbar drag bands or window controls.
+	useLayoutEffect(() => {
+		const el = stripRef.current;
+		if (!el) return;
+		const syncOffscreenTabs = (): void => {
+			const sr = el.getBoundingClientRect();
+			const children = el.querySelectorAll<HTMLElement>(":scope > .gui-surface-tab");
+			if (sr.width <= 0 || el.scrollWidth <= el.clientWidth + 1) {
+				for (const child of children) {
+					if (child.dataset.tabOffscreen !== undefined) delete child.dataset.tabOffscreen;
+				}
+				return;
+			}
+			for (const child of children) {
+				if (child.classList.contains("gui-surface-tab--dragging")) {
+					if (child.dataset.tabOffscreen !== undefined) delete child.dataset.tabOffscreen;
+					continue;
+				}
+				const cr = child.getBoundingClientRect();
+				const off = cr.width > 0 && (cr.right <= sr.left + 1 || cr.left >= sr.right - 1);
+				if (off) {
+					if (child.dataset.tabOffscreen !== "true") child.dataset.tabOffscreen = "true";
+				} else if (child.dataset.tabOffscreen !== undefined) {
+					delete child.dataset.tabOffscreen;
+				}
+			}
+		};
+		syncOffscreenTabs();
+		el.addEventListener("scroll", syncOffscreenTabs, { passive: true });
+		const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncOffscreenTabs) : null;
+		observer?.observe(el);
+		return () => {
+			el.removeEventListener("scroll", syncOffscreenTabs);
+			observer?.disconnect();
+		};
+	}, [tabs, activeId, motion.tabs]);
+
 	return (
 		<div
 			ref={stripRef}
@@ -387,7 +436,9 @@ function SurfaceTabButton({
 	// Keep the active tab visible when the strip overflows (12 open docs must
 	// not hide the current one behind the scroll edge).
 	useEffect(() => {
-		if (active) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+		if (!active || !ref.current) return;
+		if (ref.current.dataset.tabOffscreen !== undefined) delete ref.current.dataset.tabOffscreen;
+		ref.current.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}, [active]);
 
 	return (
@@ -443,6 +494,36 @@ function SurfaceTabButton({
 				<span className="gui-surface-tab-agent">
 					<span aria-hidden="true">{t("tools.agentCreatedTab")}</span>
 					<span className="sr-only">{t("general.agentRunning")}</span>
+				</span>
+			) : null}
+			{tab.audio && (tab.audio.audible || tab.audio.muted) ? (
+				<span
+					className={`gui-surface-tab-audio${tab.audio.muted ? " gui-surface-tab-audio--muted" : " gui-surface-tab-audio--audible"}`}
+					role="button"
+					tabIndex={-1}
+					title={tab.audio.muted ? tab.audio.unmuteLabel : tab.audio.muteLabel}
+					aria-label={`${tab.audio.muted ? tab.audio.unmuteLabel : tab.audio.muteLabel} ${tab.title}`}
+					aria-pressed={tab.audio.muted}
+					data-tab-audio={tab.audio.muted ? "muted" : "audible"}
+					onPointerDown={e => e.stopPropagation()}
+					onMouseDown={e => e.stopPropagation()}
+					onClick={e => {
+						e.stopPropagation();
+						tab.audio?.onToggleMute();
+					}}
+					onKeyDown={e => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							e.stopPropagation();
+							tab.audio?.onToggleMute();
+						}
+					}}
+				>
+					{tab.audio.muted ? (
+						<VolumeX className="h-3 w-3" aria-hidden="true" />
+					) : (
+						<Volume2 className="h-3 w-3" aria-hidden="true" />
+					)}
 				</span>
 			) : null}
 			{/* One 18px slot owns both affordances: the unsaved dot sits in the

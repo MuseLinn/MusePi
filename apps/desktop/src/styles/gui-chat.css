@@ -2649,6 +2649,7 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
 }
 
 .gui-workbench-topbar > .gui-header {
+	order: -1;
 	flex: 1 1 0;
 	min-width: 0;
 }
@@ -2762,6 +2763,14 @@ html.gui-motion-off .gui-effect-preview--session .gui-effect-preview-identity {
  * so `.gui-surface-tabs` glides back right without clipping or flashing tools. */
 .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header :is(.gui-header-breadcrumb, .gui-header-session-controls) {
 	transition: opacity 160ms ease;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header {
+	visibility: hidden;
+}
+
+:root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header > :is(.gui-header-menu, .gui-header-global-controls) {
+	visibility: visible;
 }
 
 :root[data-right-panel-maximized="true"] .gui-workbench-topbar:not(.gui-workbench-topbar--split) > .gui-header .gui-header-breadcrumb,

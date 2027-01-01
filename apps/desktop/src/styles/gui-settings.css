@@ -10984,6 +10984,14 @@ body.gui-resizing {
 	color: var(--color-text);
 }
 
+/* Tabs scrolled completely outside the horizontal strip's viewport are hidden
+ * via visibility (preserving layout & scrollWidth) so Chromium's Electron
+ * DraggableRegions collector cannot project stale no-drag boxes across
+ * neighbouring topbar drag bands or window controls. */
+.gui-surface-tab[data-tab-offscreen="true"] {
+	visibility: hidden;
+}
+
 /* Liquid-glass selection (on-pane material, docs/gui/components.md § Glass
  * pane): a control inside an opaque card cannot bend a backdrop of its own —
  * the pane is the stack's one glass surface — so the active tab takes the
@@ -11289,6 +11297,48 @@ body.gui-resizing {
 .gui-surface-tab-close:hover {
 	background: var(--color-surface-raised);
 	opacity: 1;
+}
+
+.gui-surface-tab:has(.gui-surface-tab-audio) {
+	gap: 4px;
+}
+
+.gui-surface-tab-audio {
+	position: relative;
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: var(--radius-sm);
+	color: var(--color-text-muted);
+	opacity: 0.85;
+	transition: opacity 120ms ease-out, background 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-surface-tab-audio::after {
+	content: "";
+	position: absolute;
+	inset: -4px -2px;
+}
+
+.gui-surface-tab-audio--audible {
+	color: var(--color-accent);
+}
+
+.gui-surface-tab-audio--muted {
+	color: var(--color-text-faint);
+}
+
+.gui-surface-tab-audio:hover {
+	background: var(--color-surface-raised);
+	color: var(--color-text);
+	opacity: 1;
+}
+
+.gui-surface-tab-audio + .gui-surface-tab-action .gui-surface-tab-close::after {
+	inset: -5px -5px -5px -2px;
 }
 
 /* The tab's two optional adornments: a leading icon and the agent-role chip.

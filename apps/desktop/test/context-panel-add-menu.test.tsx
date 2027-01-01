@@ -346,7 +346,9 @@ describe("ContextPanel managed browser integration", () => {
 		);
 		expect(labels).toContain(t("tools.browserNewTabRight"));
 		expect(labels).toContain(t("tools.browserRenameTab"));
-		expect(labels).toContain(t("tools.browserUnmuteTab"));
+		// User-opened tabs now default unmuted, so the menu offers Mute.
+		expect(labels).toContain(t("tools.browserMuteTab"));
+		expect(menuItem(t("tools.browserMuteTab")).disabled).toBe(true);
 		expect(menuItem(t("tools.browserCopyUrl")).disabled).toBe(true);
 		expect(menuItem(t("tools.browserRefresh")).disabled).toBe(true);
 		act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
@@ -359,6 +361,14 @@ describe("ContextPanel managed browser integration", () => {
 		expect(labels).toContain(t("tools.browserRefresh"));
 		expect(menuItem(t("tools.browserCopyUrl")).disabled).toBe(false);
 		expect(menuItem(t("tools.browserOpenSystem")).disabled).toBe(false);
+		expect(menuItem(t("tools.browserMuteTab")).disabled).toBe(false);
+		act(() => menuItem(t("tools.browserMuteTab")).click());
+		openTabMenu("example.test");
+		labels = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].map(button =>
+			button.textContent?.trim(),
+		);
+		expect(labels).toContain(t("tools.browserUnmuteTab"));
+		act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
 	});
 
 	it("keeps browser tabs and active panel projections independent per session", () => {

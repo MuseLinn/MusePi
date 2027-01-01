@@ -184,6 +184,60 @@ describe("SurfaceTabStrip markup", () => {
 		expect(html).toContain('<span aria-hidden="true">Agent</span>');
 		expect(html).toContain("The agent is running");
 	});
+
+	it("renders clickable audio indicator only when audible or muted", () => {
+		const html = renderToStaticMarkup(
+			<SurfaceTabStrip
+				tabs={[
+					{
+						id: "silent",
+						title: "Silent",
+						audio: {
+							audible: false,
+							muted: false,
+							onToggleMute() {},
+							muteLabel: "Mute tab",
+							unmuteLabel: "Unmute tab",
+						},
+					},
+					{
+						id: "playing",
+						title: "Game",
+						audio: {
+							audible: true,
+							muted: false,
+							onToggleMute() {},
+							muteLabel: "Mute tab",
+							unmuteLabel: "Unmute tab",
+						},
+					},
+					{
+						id: "muted",
+						title: "Video",
+						audio: {
+							audible: false,
+							muted: true,
+							onToggleMute() {},
+							muteLabel: "Mute tab",
+							unmuteLabel: "Unmute tab",
+						},
+					},
+				]}
+				activeId="playing"
+				onActivate={() => {}}
+				onClose={() => {}}
+				onReorder={() => {}}
+			/>,
+		);
+		expect(html.match(/gui-surface-tab-audio/g)?.length).toBe(4); // 2 elements × (base + modifier class)
+		expect(html.match(/data-tab-audio=/g)?.length).toBe(2);
+		expect(html).toContain('data-tab-audio="audible"');
+		expect(html).toContain('aria-label="Mute tab Game"');
+		expect(html).toContain('data-tab-audio="muted"');
+		expect(html).toContain('aria-label="Unmute tab Video"');
+		expect(html).not.toContain("Mute tab Silent");
+		expect(html).not.toContain("Unmute tab Silent");
+	});
 });
 
 describe("SurfaceTabPanels", () => {

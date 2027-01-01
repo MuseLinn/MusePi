@@ -13094,6 +13094,18 @@ function AppInner(): ReactNode {
 											className={`gui-workbench-topbar${isSplitActive ? " gui-workbench-topbar--split" : ""}`}
 											data-right-dock-lifted={rightDockLifted ? "true" : undefined}
 										>
+											{/* DOM order precedes <GuiHeader> so `.gui-header`'s drag band
+											 * reclaims any partially scrolled left tab overhang in Electron's
+											 * DOM-ordered DraggableRegions collector while keeping
+											 * `.gui-header-global-controls` after the slot. Visual order is
+											 * owned by `.gui-workbench-topbar > .gui-header { order: -1; }`. */}
+											{rightDockLifted && !isSplitActive ? (
+												<div
+													id="gui-right-panel-head-slot"
+													ref={rightHeadSlotRef}
+													className="gui-right-panel-head-slot"
+												/>
+											) : null}
 											<GuiHeader
 												store={store}
 												rpc={rpc}
@@ -13177,13 +13189,6 @@ function AppInner(): ReactNode {
 												canGoBack={canGoBackInHistory(navHistory)}
 												canGoForward={canGoForwardInHistory(navHistory)}
 											/>
-											{rightDockLifted && !isSplitActive ? (
-												<div
-													id="gui-right-panel-head-slot"
-													ref={rightHeadSlotRef}
-													className="gui-right-panel-head-slot"
-												/>
-											) : null}
 										</div>
 									);
 								})()}
