@@ -6,8 +6,8 @@ import { createPortal } from "react-dom";
 /** Enter/exit timing. The enter is the slower one: it is the motion the user
  *  waits on, and a reversal mid-flight continues from where it is because the
  *  transform is a CSS transition rather than a keyframe pair. */
-const ENTER_MS = 280;
-const EXIT_MS = 200;
+const ENTER_MS = 340;
+const EXIT_MS = 220;
 /** How far past its own width the leaving sheet travels, so its shadow clears
  *  the edge instead of lingering as a sliver. */
 const CLEARANCE_PX = 12;
@@ -61,6 +61,8 @@ export function NotificationSheet({
 
 	useEffect(() => {
 		if (!open || !mounted) return;
+		// Commit the parked off-edge frame before starting the entrance transition.
+		void panelRef.current?.offsetWidth;
 		const frame = requestAnimationFrame(() => setSlid(true));
 		return () => cancelAnimationFrame(frame);
 	}, [open, mounted]);

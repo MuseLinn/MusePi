@@ -95,6 +95,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 	const unread = unreadNotificationHistoryCount();
 	const [selectedId, setSelectedId] = useState<number | null>(null);
 	const [query, setQuery] = useState("");
+	const [clearingAll, setClearingAll] = useState(false);
 	const [now, setNow] = useState(() => Date.now());
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
 	const prevUnreadRef = useRef(unread);
@@ -257,7 +258,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 				detail={selected !== null}
 			>
 				<div className="gui-notification-columns">
-					<div className="gui-notification-columns-main">
+					<div className="gui-notification-columns-main" data-clearing={clearingAll ? "true" : undefined}>
 						<NotificationSheetHead>
 							<div className="gui-notification-head-row">
 								<strong>{t("shell.notifications")}</strong>
@@ -282,11 +283,15 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 										type="button"
 										className="gui-notification-icon-btn"
 										onClick={() => {
-											// Clear-all dusts every visible card first (one
-											// destructive act, one exit language), then empties.
-											void disintegrateAllNotificationCards(document).then(clearNotificationHistory);
+											if (clearingAll || entries.length === 0) return;
+											setClearingAll(true);
+											// Clear-all dusts every visible card while list chrome fades out
+											// in sync, then empties so the empty card enters cleanly.
+											void disintegrateAllNotificationCards(document)
+												.then(clearNotificationHistory)
+												.finally(() => setClearingAll(false));
 										}}
-										disabled={entries.length === 0}
+										disabled={entries.length === 0 || clearingAll}
 										title={t("shell.clearAllNotifications")}
 										aria-label={t("shell.clearAllNotifications")}
 									>
@@ -351,7 +356,7 @@ function NotificationCenterBell({ rpc }: { rpc?: RpcClient | null } = {}): React
 						)}
 					</div>
 					{selected && (
-						<div className="gui-notification-columns-detail">
+						<div className="gui-notification-columns-detail" data-clearing={clearingAll ? "true" : undefined}>
 							<NotificationDetailPanel
 								entry={selected}
 								locale={locale}

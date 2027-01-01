@@ -4543,8 +4543,8 @@
 	 * because the whole layer only exists while the sheet is on screen. */
 	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
 	transition:
-		transform var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1),
-		opacity var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1);
+		transform var(--gui-sheet-ms, 220ms) var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1)),
+		opacity var(--gui-sheet-ms, 220ms) var(--ease-caption, cubic-bezier(0.4, 0, 0.6, 1));
 }
 
 .gui-notification-sheet-scrim-blur {
@@ -4562,6 +4562,9 @@
 .gui-notification-sheet-layer[data-phase="open"][data-entered="true"] > .gui-notification-sheet-scrim {
 	opacity: 1;
 	transform: translate3d(0, 0, 0);
+	transition:
+		transform var(--gui-sheet-ms, 340ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)),
+		opacity var(--duration-calm, 300ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
 }
 
 .gui-notification-sheet {
@@ -4570,28 +4573,60 @@
 	display: flex;
 	flex-direction: column;
 	pointer-events: auto;
-	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
-	transition-property: transform;
-	transition-duration: var(--gui-sheet-ms, 280ms);
-	transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-	will-change: transform;
+	transform-origin: right center;
+	opacity: 0;
+	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0) scale(0.985);
+	transition:
+		transform var(--gui-sheet-ms, 220ms) var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1)),
+		opacity var(--gui-sheet-ms, 220ms) var(--ease-caption, cubic-bezier(0.4, 0, 0.6, 1));
+	will-change: transform, opacity;
 }
 
 .gui-notification-sheet[data-slid="true"] {
-	/* The slide is a transition, so a reversal continues from the current
-	 * offset instead of restarting from an endpoint. */
-	transform: translate3d(0, 0, 0);
+	/* Asymmetric UX motion ladder: fast-launch `--ease-appear` on entrance,
+	 * accelerating `--ease-dismiss` on exit; continuous reversal mid-flight. */
+	opacity: 1;
+	transform: translate3d(0, 0, 0) scale(1);
+	transition:
+		transform var(--gui-sheet-ms, 340ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)),
+		opacity var(--duration-settle, 200ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
+}
+
+.gui-notification-columns-main[data-clearing="true"] .gui-notification-day-head,
+.gui-notification-columns-main[data-clearing="true"] .gui-notification-stack-head,
+.gui-notification-columns-main[data-clearing="true"] .gui-notification-row-actions,
+.gui-notification-columns-main[data-clearing="true"] .gui-notification-silenced,
+.gui-notification-columns-main[data-clearing="true"] .gui-notification-foot,
+.gui-notification-columns-detail[data-clearing="true"] {
+	opacity: 0;
+	transform: translate3d(0, -4px, 0);
+	pointer-events: none;
+	transition:
+		opacity 260ms var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1)),
+		transform 260ms var(--ease-dismiss, cubic-bezier(0.8, 0, 0.4, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.gui-notification-sheet,
-	.gui-notification-sheet-scrim {
+	.gui-notification-sheet-scrim,
+	.gui-notification-columns-main[data-clearing="true"] .gui-notification-day-head,
+	.gui-notification-columns-main[data-clearing="true"] .gui-notification-stack-head,
+	.gui-notification-columns-main[data-clearing="true"] .gui-notification-row-actions,
+	.gui-notification-columns-main[data-clearing="true"] .gui-notification-silenced,
+	.gui-notification-columns-main[data-clearing="true"] .gui-notification-foot,
+	.gui-notification-columns-detail[data-clearing="true"] {
 		transition: none;
 	}
 }
 
 .gui-motion-off .gui-notification-sheet,
-.gui-motion-off .gui-notification-sheet-scrim {
+.gui-motion-off .gui-notification-sheet-scrim,
+.gui-motion-off .gui-notification-columns-main[data-clearing="true"] .gui-notification-day-head,
+.gui-motion-off .gui-notification-columns-main[data-clearing="true"] .gui-notification-stack-head,
+.gui-motion-off .gui-notification-columns-main[data-clearing="true"] .gui-notification-row-actions,
+.gui-motion-off .gui-notification-columns-main[data-clearing="true"] .gui-notification-silenced,
+.gui-motion-off .gui-notification-columns-main[data-clearing="true"] .gui-notification-foot,
+.gui-motion-off .gui-notification-columns-detail[data-clearing="true"] {
 	transition: none;
 }
 
@@ -4636,17 +4671,17 @@
 	border: 1px solid var(--glass-hairline);
 	box-shadow: 0 12px 32px color-mix(in oklab, var(--color-bg) 42%, transparent);
 	overflow: hidden;
-	animation: gui-notification-detail-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: gui-notification-detail-in var(--duration-one-take, 280ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)) both;
 }
 
 @keyframes gui-notification-detail-in {
 	from {
 		opacity: 0;
-		transform: translateX(12px);
+		transform: translate3d(16px, 0, 0) scale(0.985);
 	}
 	to {
 		opacity: 1;
-		transform: none;
+		transform: translate3d(0, 0, 0) scale(1);
 	}
 }
 
@@ -5607,6 +5642,29 @@
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	text-align: center;
+	animation: gui-notification-empty-in var(--duration-calm, 300ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)) both;
+}
+
+@keyframes gui-notification-empty-in {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 10px, 0) scale(0.97);
+	}
+	to {
+		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
+	}
+}
+
+@keyframes gui-notification-empty-icon-in {
+	from {
+		opacity: 0;
+		transform: scale(0.8);
+	}
+	to {
+		opacity: 1;
+		transform: scale(1);
+	}
 }
 
 .gui-notification-feed[data-variant="popover"] .gui-notification-empty {
@@ -5622,6 +5680,19 @@
 	width: 20px;
 	height: 20px;
 	color: var(--color-text-faint);
+	animation: gui-notification-empty-icon-in 360ms var(--spring-liquid, cubic-bezier(0.34, 1.56, 0.64, 1)) 60ms both;
+}
+
+.gui-motion-off .gui-notification-empty,
+.gui-motion-off .gui-notification-empty-icon {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-empty,
+	.gui-notification-empty-icon {
+		animation: none;
+	}
 }
 
 .gui-notification-empty-title {
