@@ -20,6 +20,7 @@ import { hasResolvableTranscript } from "../internal-urls/registry-helpers";
 import { AgentLifecycleManager } from "../registry/agent-lifecycle";
 import { AgentRegistry, isMainAgentId, MAIN_AGENT_ID } from "../registry/agent-registry";
 import type { CustomMessage } from "../session/messages";
+import { SharedBoard } from "./shared-board";
 
 export interface IrcMessage {
 	id: string;
@@ -67,6 +68,7 @@ export class IrcBus {
 	readonly #lifecycle: () => AgentLifecycleManager;
 	readonly #mailboxes = new Map<string, IrcMessage[]>();
 	readonly #waiters = new Map<string, IrcWaiter[]>();
+	readonly #boards = new Map<string, SharedBoard>();
 
 	constructor(registry: AgentRegistry = AgentRegistry.global(), lifecycle?: AgentLifecycleManager) {
 		this.#registry = registry;
@@ -331,6 +333,24 @@ export class IrcBus {
 
 	unreadCount(agentId: string): number {
 		return this.#mailboxes.get(agentId)?.length ?? 0;
+	}
+
+	/**
+	 * Open or return a named {@link SharedBoard} attached to this bus.
+	 * When `filePath` is provided on first open, replays any existing JSONL log.
+	 */
+	async openBoard(boardId = "default", opts?: { filePath?: string }): Promise<SharedBoard> {
+		const key = boardId.trim() || "default";
+		const existing = this.#boards.get(key);
+		if (existing) return existing;
+		const board = opts?.filePath ? await SharedBoard.open(opts.filePath, key) : new SharedBoard({ boardId: key });
+		this.#boards.set(key, board);
+		return board;
+	}
+
+	/** Return an already-opened {@link SharedBoard} by id, if present. */
+	getBoard(boardId = "default"): SharedBoard | undefined {
+		return this.#boards.get(boardId.trim() || "default");
 	}
 
 	#enqueue(message: IrcMessage): void {
