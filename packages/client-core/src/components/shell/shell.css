@@ -2865,18 +2865,13 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
  * The ended banner already docks above the tab bar for the same reason; these
  * do too, which also puts them in thumb reach instead of under the status bar. */
 .sh-has-tabbar .sh-banner:not(.sh-banner--ended) {
-	/* Only `bottom` may be set. With `position: fixed`, declaring BOTH `top` and
-	 * `bottom` makes the top edge win and the bottom is ignored — `top: auto`
-	 * alone did not clear it here, which is how the strip kept drawing at y=32
-	 * on the emulator while its computed `bottom` read 352px. Sizing from the
-	 * two inline edges and the bottom edge leaves no `top` to compete. */
-	inset: auto 12px calc(var(--safe-bottom, 0px) + var(--sh-tabbar-space, 96px) + 8px) 12px;
-	transform: none;
-	max-width: none;
+	inset: calc(var(--safe-top, 0px) + 64px) auto auto 50%;
+	transform: translateX(-50%);
+	max-width: calc(100vw - 24px);
 	justify-content: flex-start;
-	padding: 8px 12px;
-	border-radius: var(--radius-2xl);
-	font-size: var(--ui-font-size-sm);
+	padding: 6px 12px;
+	border-radius: var(--radius-full);
+	font-size: var(--ui-font-size-xs);
 }
 
 .sh-banner--ended .sh-banner-dot {
@@ -8701,13 +8696,20 @@ html.sh-has-tabbar .sh-header-capsule > * + *,
  * one element with a transform, so the on-state costs no layout. */
 .sh-mobile-switch {
 	width: 100%;
-	padding: 0 16px;
+	padding: 10px 16px;
 	font: inherit;
 	color: var(--fg);
 	text-align: left;
 	background: transparent;
 	border: 0;
 	cursor: pointer;
+}
+
+.sh-mobile-switch .sh-setting-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: break-word;
 }
 
 .sh-mobile-switch:disabled {

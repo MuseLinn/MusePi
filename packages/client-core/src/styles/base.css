@@ -279,3 +279,42 @@ body * {
 	border-color: color-mix(in oklab, var(--accent) 70%, transparent);
 	background: color-mix(in oklab, var(--accent) 13%, var(--bg-raised));
 }
+
+/* Shared AgentAvatar rules for mobile/web shells (keeps idle orb frames
+ * stacked instead of overflowing vertically inside header islands). */
+.gui-agent-avatar-photo {
+	display: block;
+	border-radius: var(--radius-full);
+	object-fit: cover;
+}
+
+.gui-agent-avatar-photo-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: var(--radius-full);
+	color: var(--color-surface);
+	font-weight: 600;
+	line-height: 1;
+}
+
+.gui-agent-avatar-cycle {
+	position: relative;
+	display: inline-block;
+}
+
+.gui-agent-avatar-cycle > .gui-agent-avatar-frame:first-child {
+	position: relative;
+}
+
+.gui-agent-avatar-frame {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 500ms ease;
+}
+
+.gui-agent-avatar-frame--active {
+	opacity: 1;
+}

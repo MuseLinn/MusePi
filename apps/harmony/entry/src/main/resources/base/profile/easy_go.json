@@ -2,25 +2,7 @@
 	"common": {
 		"displayModeOptions": {
 			"wideWindowMode": "original",
-			"squareWindowMode": "original",
-			"routerSplitOptions": {
-				"homePage": "pages/Index",
-				"mode": 1,
-				"enableInSplitScreen": true,
-				"supportLandscapeFullscreen": false,
-				"enableReducedContainerSize": false,
-				"wideSplit": {
-					"isDraggable": true
-				},
-				"squareSplit": {
-					"isDraggable": true
-				},
-				"splitDividerColor": {
-					"light": "#1F000000",
-					"dark": "#33FFFFFF"
-				},
-				"fullScreenPages": []
-			}
+			"squareWindowMode": "original"
 		}
 	},
 	"phone": {
@@ -32,25 +14,7 @@
 	"tablet": {
 		"displayModeOptions": {
 			"wideWindowMode": "original",
-			"squareWindowMode": "original",
-			"routerSplitOptions": {
-				"homePage": "pages/Index",
-				"mode": 1,
-				"enableInSplitScreen": true,
-				"supportLandscapeFullscreen": false,
-				"enableReducedContainerSize": false,
-				"wideSplit": {
-					"isDraggable": true
-				},
-				"squareSplit": {
-					"isDraggable": true
-				},
-				"splitDividerColor": {
-					"light": "#1F000000",
-					"dark": "#33FFFFFF"
-				},
-				"fullScreenPages": []
-			}
+			"squareWindowMode": "original"
 		}
 	}
 }

@@ -729,7 +729,11 @@ export function ConnectScreen({
 			if (!alive) return;
 			// No remembered pair host: the page's own LAN origin is the
 			// likeliest computer (see pairHostFromLocationHref).
-			setPairHost(host ?? pairHostFromLocationHref(window.location.href) ?? "");
+			setPairHost(
+				host ??
+					(!isNativeShell() && !isHarmonyShell() ? pairHostFromLocationHref(window.location.href) : null) ??
+					"",
+			);
 		});
 		return () => {
 			alive = false;
@@ -1236,7 +1240,10 @@ export function ConnectScreen({
 		const hostname = lan ? candidateHostname(lan.address) : null;
 		return hostname ? [{ id: host.id, label: host.label, hostname }] : [];
 	});
-	const originLanHost = typeof window !== "undefined" ? pairHostFromLocationHref(window.location.href) : null;
+	const originLanHost =
+		typeof window !== "undefined" && !isNativeShell() && !isHarmonyShell()
+			? pairHostFromLocationHref(window.location.href)
+			: null;
 	const doctorTarget = link.trim() || pairHost.trim() || connectTarget || "";
 	const doctorLoopback = doctorTarget
 		? isLoopbackConnectTarget(doctorTarget) || /^(127\.0\.0\.1|localhost|::1|\[::1\])(:\d+)?$/i.test(doctorTarget)

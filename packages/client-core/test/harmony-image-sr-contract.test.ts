@@ -109,17 +109,20 @@ describe("EasyGo split-column configuration", () => {
 	test("module.json5 points at easy_go and keeps the single Index page unsplit by the system", () => {
 		expect(MODULE_SRC).toContain('"easyGo": "$profile:easy_go"');
 		const parsed = JSON.parse(EASY_GO) as {
-			phone: { displayModeOptions: { wideWindowMode: string } };
+			common: {
+				displayModeOptions: { wideWindowMode: string; squareWindowMode: string; routerSplitOptions?: unknown };
+			};
+			phone: {
+				displayModeOptions: { wideWindowMode: string; squareWindowMode: string; routerSplitOptions?: unknown };
+			};
 			tablet: {
-				displayModeOptions: {
-					wideWindowMode: string;
-					routerSplitOptions: { wideSplit: { isDraggable: boolean }; squareSplit: { isDraggable: boolean } };
-				};
+				displayModeOptions: { wideWindowMode: string; squareWindowMode: string; routerSplitOptions?: unknown };
 			};
 		};
-		expect(parsed.phone.displayModeOptions.wideWindowMode).toBe("original");
-		expect(parsed.tablet.displayModeOptions.wideWindowMode).toBe("original");
-		expect(parsed.tablet.displayModeOptions.routerSplitOptions.wideSplit.isDraggable).toBe(true);
-		expect(parsed.tablet.displayModeOptions.routerSplitOptions.squareSplit.isDraggable).toBe(true);
+		for (const section of [parsed.common, parsed.phone, parsed.tablet]) {
+			expect(section.displayModeOptions.wideWindowMode).toBe("original");
+			expect(section.displayModeOptions.squareWindowMode).toBe("original");
+			expect(section.displayModeOptions.routerSplitOptions).toBeUndefined();
+		}
 	});
 });

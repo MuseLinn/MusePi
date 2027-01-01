@@ -112,6 +112,15 @@ describe("a settings hint wraps instead of running out of its card", () => {
 		expect(rule).not.toBeNull();
 		expect(rule![1]).toMatch(/white-space:\s*nowrap/);
 	});
+
+	test("a bare switch label wraps instead of colliding with the toggle", () => {
+		const css = stripComments(CSS);
+		const rule = /\.sh-mobile-switch\s+\.sh-setting-label\s*\{([^}]*)\}/.exec(css);
+		expect(rule).not.toBeNull();
+		const body = rule![1]!;
+		expect(body).toMatch(/white-space:\s*normal/);
+		expect(body).toMatch(/min-width:\s*0/);
+	});
 });
 
 describe("the panel owns one bottom reserve under the floating bar", () => {

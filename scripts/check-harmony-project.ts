@@ -234,6 +234,106 @@ export function extractProxyMethodList(source: string): string[] {
 
 const WILDCARD_POST_MESSAGE_RE = /\bpostMessage\s*\([^)]*,\s*['"]\*['"]\s*\)/;
 const HARMONY_KIT_IMPORT_RE = /^\s*import\s+[^\n]*['"]@(?:kit|ohos)\./m;
+const EASY_GO_SECTIONS = ["common", "phone", "tablet", "2in1"] as const;
+const EASY_GO_MODES = new Set(["original", "routerSplit", "navigationSplit"]);
+
+function validateEasyGoProfile(
+	easyGoPath: string,
+	fail: (section: string, message: string, file?: string) => void,
+): void {
+	if (!fs.existsSync(easyGoPath)) {
+		fail("manifest", "Missing entry EasyGo profile easy_go.json", easyGoPath);
+		return;
+	}
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(fs.readFileSync(easyGoPath, "utf8"));
+	} catch (err) {
+		fail("manifest", `Invalid easy_go.json: ${err instanceof Error ? err.message : String(err)}`, easyGoPath);
+		return;
+	}
+	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+		fail("manifest", "easy_go.json root must be a JSON object", easyGoPath);
+		return;
+	}
+	const doc = parsed as Record<string, unknown>;
+	for (const section of EASY_GO_SECTIONS) {
+		const rawSection = doc[section];
+		if (rawSection === undefined) continue;
+		if (!rawSection || typeof rawSection !== "object" || Array.isArray(rawSection)) {
+			fail("manifest", `easy_go.json section '${section}' must be an object`, easyGoPath);
+			continue;
+		}
+		const displayModeOptions = (rawSection as Record<string, unknown>).displayModeOptions;
+		if (displayModeOptions === undefined) continue;
+		if (!displayModeOptions || typeof displayModeOptions !== "object" || Array.isArray(displayModeOptions)) {
+			fail("manifest", `easy_go.json ${section}.displayModeOptions must be an object`, easyGoPath);
+			continue;
+		}
+		const opts = displayModeOptions as Record<string, unknown>;
+		const wide = opts.wideWindowMode;
+		const square = opts.squareWindowMode;
+		if (wide !== undefined && (typeof wide !== "string" || !EASY_GO_MODES.has(wide))) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions.wideWindowMode invalid: ${String(wide)}`,
+				easyGoPath,
+			);
+		}
+		if (square !== undefined && (typeof square !== "string" || !EASY_GO_MODES.has(square))) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions.squareWindowMode invalid: ${String(square)}`,
+				easyGoPath,
+			);
+		}
+		const usesRouterSplit = wide === "routerSplit" || square === "routerSplit";
+		const usesNavSplit = wide === "navigationSplit" || square === "navigationSplit";
+		const hasRouterOpts = opts.routerSplitOptions !== undefined;
+		const hasNavOpts = opts.navigationSplitOptions !== undefined;
+		if (!usesRouterSplit && hasRouterOpts) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions forbids routerSplitOptions when mode is not 'routerSplit'`,
+				easyGoPath,
+			);
+		}
+		if (usesRouterSplit && !hasRouterOpts) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions requires routerSplitOptions for 'routerSplit' mode`,
+				easyGoPath,
+			);
+		}
+		if (!usesNavSplit && hasNavOpts) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions forbids navigationSplitOptions when mode is not 'navigationSplit'`,
+				easyGoPath,
+			);
+		}
+		if (usesNavSplit && !hasNavOpts) {
+			fail(
+				"manifest",
+				`easy_go.json ${section}.displayModeOptions requires navigationSplitOptions for 'navigationSplit' mode`,
+				easyGoPath,
+			);
+		}
+		for (const splitKey of ["routerSplitOptions", "navigationSplitOptions"] as const) {
+			const splitObj = opts[splitKey];
+			if (splitObj && typeof splitObj === "object" && !Array.isArray(splitObj)) {
+				const pages = (splitObj as Record<string, unknown>).fullScreenPages;
+				if (Array.isArray(pages) && pages.length === 0) {
+					fail(
+						"manifest",
+						`easy_go.json ${section}.displayModeOptions.${splitKey}.fullScreenPages must not be empty`,
+						easyGoPath,
+					);
+				}
+			}
+		}
+	}
+}
 
 export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 	const harmonyRoot = path.join(repoRoot, "apps", "harmony");
@@ -302,9 +402,7 @@ export function checkHarmonyProject(repoRoot: string): HarmonyCheckResult {
 				fail("manifest", "module.json5 must declare easyGo: $profile:easy_go", moduleJsonPath);
 			}
 			const easyGoPath = path.join(profileDir, "easy_go.json");
-			if (!fs.existsSync(easyGoPath)) {
-				fail("manifest", "Missing entry EasyGo profile easy_go.json", easyGoPath);
-			}
+			validateEasyGoProfile(easyGoPath, fail);
 		} catch (err) {
 			fail("manifest", `Invalid module.json5: ${err instanceof Error ? err.message : String(err)}`, moduleJsonPath);
 		}

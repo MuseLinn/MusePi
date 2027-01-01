@@ -143,4 +143,30 @@ describe("check-harmony-project gate", () => {
 		expect(extractInterfaceMethods(sample)).toEqual(["alpha", "beta"]);
 		expect(extractProxyMethodList(sample)).toEqual(["alpha", "beta"]);
 	});
+
+	test("rejects routerSplitOptions on original mode and empty fullScreenPages in easy_go.json", () => {
+		const root = makeTempHarmonyRepo();
+		try {
+			const easyGoPath = path.join(root, "apps/harmony/entry/src/main/resources/base/profile/easy_go.json");
+			fs.writeFileSync(
+				easyGoPath,
+				JSON.stringify({
+					tablet: {
+						displayModeOptions: {
+							wideWindowMode: "original",
+							squareWindowMode: "original",
+							routerSplitOptions: {
+								fullScreenPages: [],
+							},
+						},
+					},
+				}),
+			);
+			const result = checkHarmonyProject(root);
+			expect(result.violations.some(v => v.message.includes("forbids routerSplitOptions"))).toBe(true);
+			expect(result.violations.some(v => v.message.includes("fullScreenPages must not be empty"))).toBe(true);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
 });

@@ -29,6 +29,13 @@ const config: CapacitorConfig = {
 			overlaysWebView: true,
 			style: "DARK",
 		},
+		SystemBars: {
+			// MainActivity + InsetsPlugin own edge-to-edge and system-bar / cutout /
+			// IME inset dispatch across Android 7–16. Capacitor 8's default `css`
+			// mode pads DecorView on WebView < 140 (leaving solid top/bottom bars)
+			// and zeroes WindowInsetsCompat before InsetsPlugin sees them.
+			insetsHandling: "disable",
+		},
 		LocalNotifications: {
 			// These are the only Android keys @capacitor/local-notifications
 			// reads (smallIcon, iconColor, sound — see its

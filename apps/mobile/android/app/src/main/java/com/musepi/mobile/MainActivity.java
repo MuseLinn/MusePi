@@ -213,6 +213,8 @@ public class MainActivity extends BridgeActivity {
 	 * dispatch alive.
 	 */
 	private void attachEdgeToEdgeInsets() {
+		View decor = getWindow() != null ? getWindow().getDecorView() : null;
+		if (decor != null) decor.setPadding(0, 0, 0, 0);
 		View content = findViewById(android.R.id.content);
 		if (content == null) return;
 		ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {

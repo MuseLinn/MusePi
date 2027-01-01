@@ -455,7 +455,7 @@ React 侧用 `useMobileSurface()` 取同一判定，折叠、旋转、改窗口�
 - **实况窗四态映射**：`setLiveView(active, title, detail, phase?)` 经纯函数 `resolveLiveViewPhaseVisual(phase, stopped)` 将 `thinking`（中性灰、静音）、`tool`（暖金、静音）、`approval`（告警红、非静音、深链 `musepi://sessions?focus=approval` 并触发 `warning` 触觉）与 `done`（翡翠绿、静音、从运行态落定时触发 `success` 触觉）映射至 `ProgressLayout` / `TextCapsule`；实际系统展示仍受 AGC 场景权限与用户实况窗开关门控。
 - **跨桥一镜到底与单层模糊**：点选原生会话行时，壳经 `formatMorphRectJson` 将被点中行扣除 `paneShift()` 后的几何矩形随 `window.__musepiSessionAction('pick', id, rectJson)` 回传，页面经 `parseMorphRectJson` 与 `seedMorphRect` 写入共享 `scene-morph` 缓存，由顶栏 `useMorphTarget` 完成标题飞行；原生半模态（`sessionSheetOpen` / `sheetVisible` / `modelSheetOpen`）打开期间，壳推 `window.__musepiNativeModal(true)` 令底层 WebView 暂停 `backdrop-filter`（`html[data-native-modal-open="true"]`），保持同一叠放路径只有一层实时模糊。
 - **图像超分（API 26）**：桥方法 `getImageSrCapability` / `superResolveImage` / `cancelImageSr`。门控先看 `deviceInfo.sdkApiVersion >= 26`，再查运行时符号并预创建 `ImageSRAnalyzer`；不能只靠 `canIUse('SystemCapability.AI.Vision.VisionBase')`。输入边长须满足 `16px < 边 < 2048px`，超界先缩小；同一时刻只处理一张图；结束时 `destroy()` 并释放 PixelMap。模拟器没有推理单元，真机行为需要 HarmonyOS 7 设备。
-- **平行视界与页内分栏**：`module.json5` 引用 `easy_go.json`。本壳只有一个 `pages/Index` WebView，因此 `wideWindowMode` / `squareWindowMode` 保持 `original`，避免系统把同一页复制成两栏。API 26 的 `wideSplit` / `squareSplit` 声明 `isDraggable: true`。对话与 Files / Terminal / Preview 的并排由页面内分栏承担。
+- **平行视界与页内分栏**：`module.json5` 引用 `easy_go.json`。本壳只有一个 `pages/Index` WebView，因此 `common` / `phone` / `tablet` 的 `wideWindowMode` 与 `squareWindowMode` 均保持 `original` 且不声明 `routerSplitOptions`（HarmonyOS `easy_go.json` Schema 禁止在 `original` 模式下携带 `routerSplitOptions`，也禁止空的 `fullScreenPages`），避免系统把同一页复制成两栏。对话与 Files / Terminal / Preview 的可拖拽 1:2–2:1 并排由页面内分栏承担。
 
 ## 7. 无障碍
 

@@ -796,7 +796,7 @@ struct Index {
 	 * observes the nested field, so the page reads the live value instead of a
 	 * copy — and there is only one copy to go stale.
 	 */
-	private window: WindowState = windowState();
+	@Local window: WindowState = windowState();
 	private badgeCount: number = 0;
 	/**
 	 * Small process-local values that do NOT drive rendering.
