@@ -41,20 +41,46 @@ export interface CleanupCandidate {
 	id: string;
 }
 
-/** Sessions older than the cutoff, excluding the current one and the 5
- *  most recently active (openchamber keepRecent parity). */
+/** Sessions older than the cutoff, excluding auxiliary transcripts, bot/group
+ *  lanes, the current session, and the 5 most recently active workbench runs
+ *  (openchamber keepRecent parity). Uses `updatedAt` before `timestamp` so
+ *  long-lived active conversations are not swept by creation date alone. */
 export async function cleanupCandidates(
 	rpc: RpcClient,
 	days: number,
 	currentSessionId: string | null,
 ): Promise<CleanupCandidate[]> {
-	const list = await rpc.request<Array<{ id: string; timestamp: string }>>("session.list", {}).catch(() => null);
+	const list = await rpc
+		.request<
+			Array<{
+				id: string;
+				timestamp: string;
+				updatedAt?: string;
+				kind?: string;
+				owner?: { kind?: string } | null;
+				subagent?: boolean;
+				advisor?: boolean;
+			}>
+		>("session.list", {})
+		.catch(() => null);
 	if (!list) return [];
 	const cutoff = Date.now() - days * 86_400_000;
-	const sorted = [...list].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+	const eligible = list.filter(row => {
+		if (row.subagent === true || row.advisor === true) return false;
+		if (row.kind === "bot" || row.kind === "group") return false;
+		if (row.owner?.kind === "bot" || row.owner?.kind === "group") return false;
+		return true;
+	});
+	const activityMs = (row: { timestamp: string; updatedAt?: string }): number => {
+		const updated = row.updatedAt ? Date.parse(row.updatedAt) : Number.NaN;
+		if (Number.isFinite(updated)) return updated;
+		const created = Date.parse(row.timestamp);
+		return Number.isFinite(created) ? created : 0;
+	};
+	const sorted = [...eligible].sort((a, b) => activityMs(b) - activityMs(a));
 	const keep = new Set(sorted.slice(0, 5).map(s => s.id));
 	return sorted
-		.filter(s => s.id !== currentSessionId && !keep.has(s.id) && new Date(s.timestamp).getTime() < cutoff)
+		.filter(s => s.id !== currentSessionId && !keep.has(s.id) && activityMs(s) < cutoff)
 		.map(s => ({ id: s.id }));
 }
 

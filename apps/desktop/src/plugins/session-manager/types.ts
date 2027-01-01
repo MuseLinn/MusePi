@@ -5,6 +5,19 @@
 /** Session-file tail verdict as `session.list` derives it. */
 export type SessionLifecycle = "complete" | "interrupted" | "aborted" | "error" | "pending" | "unknown";
 
+export interface SessionOwnerMeta {
+	kind?: string;
+	id?: string;
+	cwd?: string;
+}
+
+export interface SessionAgentRoleMeta {
+	id?: string;
+	name?: string;
+	ownerId?: string;
+	dm?: boolean;
+}
+
 /** One `session.list` row (fields this page reads). */
 export interface SessionListRow {
 	id: string;
@@ -13,6 +26,14 @@ export interface SessionListRow {
 	timestamp?: string;
 	updatedAt?: string;
 	messageCount?: number;
+	/** Lane classification from daemon `session.list`. */
+	kind?: string;
+	owner?: SessionOwnerMeta | null;
+	agentRole?: SessionAgentRoleMeta | null;
+	model?: string;
+	engine?: string;
+	source?: string;
+	agentCount?: number;
 	/** A live session with a running agent turn. */
 	working?: boolean;
 	/** Lifecycle verdict read from the transcript tail. */

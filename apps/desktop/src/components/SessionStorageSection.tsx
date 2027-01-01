@@ -1,7 +1,15 @@
 import type { RpcClient } from "@musepi/client-core";
 import { t } from "@musepi/client-core";
-import { Button } from "@musepi/client-ui-primitives";
+import {
+	Button,
+	InspectorCard,
+	StackedMeter,
+	type StackedMeterSegment,
+	StatTile,
+	type StatTileDotTone,
+} from "@musepi/client-ui-primitives";
 import { Sparkles as SparklesIconData } from "lucide";
+import { HardDrive } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { FeedbackActionButton } from "./FeedbackActionButton";
@@ -85,11 +93,20 @@ function formatLastAutoGc(timestampMs: number): string {
 	return t("general.storageLastAutoGc", { time: new Date(timestampMs).toLocaleString() });
 }
 
+interface StorageMetricDef {
+	key: string;
+	label: string;
+	bytes: number;
+	tone: StatTileDotTone;
+	hint?: string;
+}
+
 export function SessionStorageSection({ rpc }: { rpc: RpcClient | null }): ReactNode {
 	const [usage, setUsage] = useState<StorageUsageSnapshot | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [statusText, setStatusText] = useState<string>("");
 	const [unavailable, setUnavailable] = useState(false);
+	const [activeKey, setActiveKey] = useState<string | null>(null);
 
 	const loadUsage = useCallback(
 		async (refresh = false): Promise<void> => {
@@ -164,57 +181,72 @@ export function SessionStorageSection({ rpc }: { rpc: RpcClient | null }): React
 
 	if (!rpc || unavailable) return null;
 
-	const metrics: Array<{ label: string; bytes: number; hint?: string }> = usage
+	const metrics: StorageMetricDef[] = usage
 		? [
 				{
+					key: "sessions",
 					label: t("general.storageSessions"),
 					bytes: usage.sessions.bytes,
+					tone: "accent",
 					hint:
 						usage.sessions.compressedFiles > 0
 							? t("general.storageCompressedHint", { count: String(usage.sessions.compressedFiles) })
 							: undefined,
 				},
 				{
+					key: "artifacts",
 					label: t("general.storageArtifacts"),
 					bytes: usage.artifacts.bytes,
+					tone: "output",
 					hint:
 						usage.artifacts.compressedFiles > 0
 							? t("general.storageCompressedHint", { count: String(usage.artifacts.compressedFiles) })
 							: undefined,
 				},
 				{
+					key: "blobs",
 					label: t("general.storageBlobs"),
 					bytes: usage.blobs.bytes,
+					tone: "input",
 				},
 				{
+					key: "databases",
 					label: t("general.storageDatabases"),
 					bytes: usage.databases.bytes,
+					tone: "cache-read",
 				},
 				{
+					key: "logs",
 					label: t("general.storageLogsArchives"),
 					bytes: usage.logsAndReports.bytes + usage.archives.bytes,
+					tone: "cache-write",
 				},
 			]
 		: [];
+
+	const segments: StackedMeterSegment[] = metrics.map(metric => ({
+		key: metric.key,
+		label: metric.label,
+		value: metric.bytes,
+		formattedValue: formatStorageBytes(metric.bytes),
+		tone: metric.tone,
+	}));
 
 	return (
 		<div className="gui-settings-section mt-4">
 			<div className="gui-settings-section-title">{t("general.storageSection")}</div>
 			<div className="gui-settings-section-desc">{t("general.storageSectionDescription")}</div>
-			<div className="gui-settings-group-card gui-storage-card">
-				<div className="gui-storage-summary">
-					<div>
-						<div className="gui-storage-total-label">{t("general.storageTotal")}</div>
-						<div className="gui-storage-total-value tabular-nums">
-							{usage ? formatStorageBytes(usage.totalBytes) : "—"}
-						</div>
-					</div>
+			<InspectorCard
+				className="gui-storage-card"
+				title={t("general.storageTotal")}
+				icon={<HardDrive size={13} aria-hidden="true" />}
+				meta={
 					<div className="gui-storage-actions">
-						<Button size="sm" leadingIcon="refresh" disabled={loading} onClick={() => void loadUsage(true)}>
+						<Button size="xs" leadingIcon="refresh" disabled={loading} onClick={() => void loadUsage(true)}>
 							{t("general.storageRefresh")}
 						</Button>
 						<FeedbackActionButton
-							size="sm"
+							size="xs"
 							variant="secondary"
 							idleLabel={t("general.storageOptimize")}
 							loadingLabel={t("general.storageOptimizing")}
@@ -222,24 +254,49 @@ export function SessionStorageSection({ rpc }: { rpc: RpcClient | null }): React
 							onAction={handleOptimize}
 						/>
 					</div>
+				}
+			>
+				<div className="gui-storage-summary">
+					<div className="gui-storage-total-value tabular-nums">
+						{usage ? formatStorageBytes(usage.totalBytes) : "—"}
+					</div>
 				</div>
+				{segments.length > 0 && (
+					<StackedMeter
+						size="sm"
+						segments={segments}
+						activeKey={activeKey}
+						onHoverKey={setActiveKey}
+						ariaLabel={t("general.storageSection")}
+					/>
+				)}
 				{metrics.length > 0 && (
 					<div className="gui-storage-grid">
 						{metrics.map(metric => (
-							<div key={metric.label} className="gui-storage-metric">
-								<span className="gui-storage-metric-label">{metric.label}</span>
-								<span className="gui-storage-metric-value tabular-nums">
-									{formatStorageBytes(metric.bytes)}
-								</span>
+							<div key={metric.key} className="gui-storage-metric-wrap">
+								<StatTile
+									layout="inline"
+									compact
+									dotTone={metric.tone}
+									label={metric.label}
+									value={formatStorageBytes(metric.bytes)}
+									active={activeKey === metric.key}
+									dimmed={activeKey !== null && activeKey !== metric.key}
+									title={metric.hint ? `${metric.label} · ${metric.hint}` : metric.label}
+									onMouseEnter={() => setActiveKey(metric.key)}
+									onMouseLeave={() => setActiveKey(null)}
+								/>
 								{metric.hint && <span className="gui-storage-metric-hint">{metric.hint}</span>}
 							</div>
 						))}
 					</div>
 				)}
-				<div className="gui-storage-footer" aria-live="polite">
-					<span>{statusText || (usage?.lastAutoGcAt ? formatLastAutoGc(usage.lastAutoGcAt) : "")}</span>
-				</div>
-			</div>
+				{(statusText || usage?.lastAutoGcAt) && (
+					<div className="gui-storage-footer" aria-live="polite">
+						<span>{statusText || (usage?.lastAutoGcAt ? formatLastAutoGc(usage.lastAutoGcAt) : "")}</span>
+					</div>
+				)}
+			</InspectorCard>
 		</div>
 	);
 }

@@ -11,6 +11,7 @@ import {
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { cleanupCandidates } from "../src/lib/session-cleanup";
 import { apply } from "../src/plugins/session-manager/index";
 import SessionManagerPage from "../src/plugins/session-manager/page";
 import type { SessionListRow, SessionMessage } from "../src/plugins/session-manager/types";
@@ -39,12 +40,10 @@ afterAll(() => setLocale(previousLocale));
 
 interface Served {
 	sessions: SessionListRow[];
-	/** `session.lastPrompts` response (newest user message per session). */
 	prompts?: Record<string, string>;
-	/** Cross-session `session.search` matches. */
 	matches?: SessionMessage[];
-	/** `history.messages` rows per session. */
 	transcripts?: Record<string, SessionMessage[]>;
+	seedResults?: Record<string, { seeded: boolean; afterMessages?: SessionMessage[] }>;
 	failDelete?: Set<string>;
 	failList?: boolean;
 }
@@ -56,6 +55,7 @@ interface FakeRpc {
 
 function serve(options: Served): FakeRpc {
 	const calls: Array<{ method: string; params?: unknown }> = [];
+	const seeded = new Set<string>();
 	let listAttempts = 0;
 	const request: RpcRequest = async (method, params) => {
 		calls.push({ method, params });
@@ -76,8 +76,20 @@ function serve(options: Served): FakeRpc {
 				sessions: [],
 			};
 		}
+		if (method === "session.searchSeed") {
+			const sessionId = (params as { sessionId?: string }).sessionId ?? "";
+			const plan = options.seedResults?.[sessionId];
+			if (plan?.seeded) {
+				seeded.add(sessionId);
+				return { seeded: true };
+			}
+			return { seeded: false };
+		}
 		if (method === "history.messages") {
 			const sessionId = (params as { sessionId?: string }).sessionId ?? "";
+			if (seeded.has(sessionId) && options.seedResults?.[sessionId]?.afterMessages) {
+				return options.seedResults[sessionId]!.afterMessages!;
+			}
 			return options.transcripts?.[sessionId] ?? [];
 		}
 		if (method === "session.delete") {
@@ -150,8 +162,12 @@ async function mount(
 	return container;
 }
 
+function rowEls(container: HTMLElement): HTMLElement[] {
+	return [...container.querySelectorAll<HTMLElement>("[data-session-row]")];
+}
+
 function rowCount(container: HTMLElement): number {
-	return container.querySelectorAll("tbody tr").length;
+	return rowEls(container).length;
 }
 
 function buttonByText(container: HTMLElement, text: string): HTMLButtonElement {
@@ -162,23 +178,34 @@ function buttonByText(container: HTMLElement, text: string): HTMLButtonElement {
 	return button;
 }
 
+function laneButton(container: HTMLElement, label: string): HTMLButtonElement {
+	const group = container.querySelector<HTMLElement>(`[aria-label="${t("settings.sessionManager.laneLabel")}"]`);
+	if (!group) throw new Error("lane segmented control did not render");
+	const button = [...group.querySelectorAll<HTMLButtonElement>("button")].find(candidate =>
+		candidate.textContent?.includes(label),
+	);
+	if (!button) throw new Error(`lane button "${label}" did not render`);
+	return button;
+}
+
 async function clickButton(button: HTMLButtonElement): Promise<void> {
 	await act(async () => button.click());
 }
 
-async function chooseOption(container: HTMLElement, ariaLabel: string, value: string): Promise<void> {
-	const select = container.querySelector<HTMLSelectElement>(`select[aria-label="${ariaLabel}"]`);
-	if (!select) throw new Error(`select "${ariaLabel}" did not render`);
-	const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-	await act(async () => {
-		setter?.call(select, value);
-		select.dispatchEvent(new Event("change", { bubbles: true }));
-	});
+async function chooseGuiSelect(container: HTMLElement, ariaLabel: string, optionLabel: string): Promise<void> {
+	const trigger = container.querySelector<HTMLButtonElement>(`button.gui-select-trigger[aria-label="${ariaLabel}"]`);
+	if (!trigger) throw new Error(`GuiSelect trigger "${ariaLabel}" did not render`);
+	await clickButton(trigger);
+	const listbox = document.querySelector<HTMLElement>(`[role="listbox"][aria-label="${ariaLabel}"]`);
+	if (!listbox) throw new Error(`GuiSelect listbox "${ariaLabel}" did not open`);
+	const opt = [...listbox.querySelectorAll<HTMLButtonElement>(`[role="option"]`)].find(
+		candidate => candidate.textContent?.trim() === optionLabel,
+	);
+	if (!opt) throw new Error(`GuiSelect option "${optionLabel}" not found in "${ariaLabel}"`);
+	await clickButton(opt);
 }
 
 async function typeInto(input: HTMLInputElement, value: string): Promise<void> {
-	// React tracks the controlled value internally; driving onChange through
-	// the element's React props is the pattern the other DOM suites use.
 	const propsKey = Object.keys(input).find(key => key.startsWith("__reactProps$"));
 	const props = propsKey
 		? (input as unknown as Record<string, { onChange?: (event: unknown) => void }>)[propsKey]
@@ -211,7 +238,6 @@ async function confirmDialog(): Promise<void> {
 	const confirmButton = document.querySelector<HTMLButtonElement>(".gui-dialog .gui-btn-primary");
 	if (!confirmButton) throw new Error("confirm dialog did not open");
 	await act(async () => confirmButton.click());
-	// The provider settles after its 180ms exit animation.
 	await act(async () => Bun.sleep(220));
 	await act(async () => Bun.sleep(20));
 }
@@ -258,17 +284,38 @@ describe("session-manager Cordis plugin", () => {
 				availability: "always",
 			},
 		]);
-		// The nav derives its rows from the same slot list. The plugin takes
-		// over the built-in 会话 page in place, so there is exactly one row and
-		// no duplicate `ext:` entry. The built-in page's id is `session-memory`
-		// (会话 / 记忆 / 预设提示词 merged into one page); `sessions` is only a
-		// capability alias that resolves to it.
 		const items = navGroups([{ id: "sessions", label: "会话" }]).flatMap(group => group.items);
 		expect(items.some(item => item.id === "ext:sessions")).toBe(false);
 		expect(items.find(item => item.id === "session-memory")?.label).toBe(t("settings.sessionMemory"));
-		// The retired 历史会话 page is gone from the 数据与统计 group: message
-		// browsing lives on the session page now.
 		expect(items.some(item => item.id === "history")).toBe(false);
+	});
+
+	it("separates workbench and bot sessions and hides raw bot-* folder ids", async () => {
+		const container = await mount(
+			serve({
+				sessions: [
+					session("w1", { title: "Fix parser", cwd: "D:/work/MusePi" }),
+					session("b1", {
+						title: "Musepi小紫",
+						cwd: "D:/musepi/bot-01a2be0e-4f99-90ab",
+						kind: "bot",
+						owner: { kind: "bot", id: "bot-01a2be0e" },
+						agentRole: { id: "bot", name: "Musepi小紫", ownerId: "bot-01a2be0e" },
+					}),
+				],
+			}),
+		);
+		// Default lane is Workbench: Bot session stays out until switched.
+		expect(rowCount(container)).toBe(1);
+		expect(container.textContent).toContain("Fix parser");
+		expect(container.querySelector('[data-session-row="b1"]')).toBeNull();
+		expect(container.textContent).not.toContain("bot-01a2be0e-4f99");
+
+		await clickButton(laneButton(container, t("settings.sessionManager.laneBot")));
+		expect(rowCount(container)).toBe(1);
+		expect(container.textContent).toContain("Musepi小紫");
+		expect(container.textContent).toContain(t("settings.sessionManager.botSessionNote"));
+		expect(container.textContent).not.toContain("bot-01a2be0e-4f99");
 	});
 
 	it("renders project basenames, disambiguates duplicates, and paginates", async () => {
@@ -296,7 +343,7 @@ describe("session-manager Cordis plugin", () => {
 		expect(container.textContent).toContain(t("settings.sessionManager.pageInfo", { page: 2, pages: 2 }));
 	});
 
-	it("filters by status and last activity as soon as a filter changes", async () => {
+	it("filters by status and last activity through GuiSelect", async () => {
 		const day = 86_400_000;
 		const now = Date.now();
 		const sessions = [
@@ -306,14 +353,19 @@ describe("session-manager Cordis plugin", () => {
 		];
 		const container = await mount(serve({ sessions }));
 		expect(rowCount(container)).toBe(3);
+		expect(container.querySelectorAll("select")).toHaveLength(0);
 
-		await chooseOption(container, t("settings.sessionManager.status"), "running");
+		await chooseGuiSelect(container, t("settings.sessionManager.status"), t("settings.inProgress"));
 		expect(rowCount(container)).toBe(1);
 		expect(container.textContent).toContain("Session running");
 		expect(container.textContent).not.toContain("Session done");
 
-		await chooseOption(container, t("settings.sessionManager.status"), "all");
-		await chooseOption(container, t("settings.sessionManager.updatedWithin"), "30");
+		await chooseGuiSelect(container, t("settings.sessionManager.status"), t("settings.sessionManager.allStatuses"));
+		await chooseGuiSelect(
+			container,
+			t("settings.sessionManager.updatedWithin"),
+			t("settings.sessionManager.last30Days"),
+		);
 		expect(rowCount(container)).toBe(2);
 		expect(container.textContent).not.toContain("Session old");
 
@@ -321,22 +373,47 @@ describe("session-manager Cordis plugin", () => {
 		expect(rowCount(container)).toBe(3);
 	});
 
-	it("searches titles and projects live", async () => {
+	it("sorts by message count via GuiSelect", async () => {
+		const container = await mount(
+			serve({
+				sessions: [
+					session("few", { title: "Few msgs", messageCount: 2, updatedAt: "2026-11-05T08:00:00.000Z" }),
+					session("many", { title: "Many msgs", messageCount: 99, updatedAt: "2026-10-01T08:00:00.000Z" }),
+				],
+			}),
+		);
+		expect(rowEls(container)[0]?.dataset.sessionRow).toBe("few");
+		await chooseGuiSelect(
+			container,
+			t("settings.sessionManager.sortLabel"),
+			t("settings.sessionManager.sortMessages"),
+		);
+		expect(rowEls(container)[0]?.dataset.sessionRow).toBe("many");
+	});
+
+	it("searches titles and projects live and shows cross-lane match hints", async () => {
 		const container = await mount(
 			serve({
 				sessions: [
 					session("alpha", { title: "Fix parser" }),
 					session("beta", { title: "Write docs", cwd: "D:/work/beta" }),
+					session("b1", {
+						title: "Docs Helper",
+						kind: "bot",
+						owner: { kind: "bot", id: "bot-docs" },
+						agentRole: { id: "bot", name: "Docs Helper", ownerId: "bot-docs" },
+					}),
 				],
 			}),
 		);
 		await typeInto(searchInput(container), "docs");
 		expect(rowCount(container)).toBe(1);
 		expect(container.textContent).toContain("Write docs");
+		expect(container.textContent).toContain(t("settings.sessionManager.crossLaneHint", { count: 1 }));
+
 		await typeInto(searchInput(container), "missing");
 		expect(rowCount(container)).toBe(0);
 		expect(container.textContent).toContain(t("settings.sessionManager.emptyFiltered"));
-		// The empty state is actionable: one click restores the list.
 		await clickButton(buttonByText(container, t("settings.sessionManager.reset")));
 		expect(rowCount(container)).toBe(2);
 	});
@@ -345,12 +422,12 @@ describe("session-manager Cordis plugin", () => {
 		const container = await mount(
 			serve({ sessions: [session("cut", { status: "interrupted" }), session("fine", { status: "complete" })] }),
 		);
-		const rows = [...container.querySelectorAll("tbody tr")].map(row => row.textContent ?? "");
+		const rows = rowEls(container).map(el => el.textContent ?? "");
 		expect(rows.some(cell => cell.includes(t("session status interrupted")))).toBe(true);
 		expect(rows.some(cell => cell.includes(t("session status complete")))).toBe(true);
 	});
 
-	it("reads one page of last prompts with one batched RPC", async () => {
+	it("reads one page of last prompts with one batched RPC and hides empty prompt lines", async () => {
 		const rpc = serve({
 			sessions: [session("s1"), session("s2")],
 			prompts: {
@@ -364,8 +441,6 @@ describe("session-manager Cordis plugin", () => {
 		const batched = rpc.calls.filter(call => call.method === "session.lastPrompts");
 		expect(batched).toHaveLength(1);
 		expect(batched[0]?.params).toEqual({ sessionIds: ["s1", "s2"] });
-		// The old path scanned each transcript tail through session.search;
-		// nothing on this page should need it.
 		expect(rpc.calls.some(call => call.method === "session.search")).toBe(false);
 	});
 
@@ -381,7 +456,6 @@ describe("session-manager Cordis plugin", () => {
 		await typeInto(searchInput(container), "login");
 		await act(async () => Bun.sleep(400));
 
-		// The title does not contain the term; the message does.
 		expect(rowCount(container)).toBe(1);
 		expect(container.textContent).toContain("Write docs");
 		expect(container.textContent).toContain(t("settings.sessionManager.messageHits", { count: 1 }));
@@ -389,7 +463,6 @@ describe("session-manager Cordis plugin", () => {
 		await clickButton(sessionNameButton(container, "Write docs"));
 		await act(async () => Bun.sleep(20));
 		expect(container.textContent).toContain("the login flow is broken");
-		// Hits are already in hand — the transcript is not read for them.
 		expect(rpc.calls.some(call => call.method === "history.messages")).toBe(false);
 
 		await clickButton(buttonByText(container, t("settings.sessionManager.allMessages")));
@@ -402,11 +475,32 @@ describe("session-manager Cordis plugin", () => {
 		expect(container.textContent).toContain("start here");
 	});
 
-	it("expands a row into its transcript and can open the session", async () => {
+	it("recovers unmaterialized transcripts once via session.searchSeed", async () => {
+		const rpc = serve({
+			sessions: [session("cli1", { title: "CLI session", messageCount: 2 })],
+			seedResults: {
+				cli1: { seeded: true, afterMessages: [message("cli1", 1, "user", "seeded message body")] },
+			},
+		});
+		const container = await mount(rpc);
+		await clickButton(sessionNameButton(container, "CLI session"));
+		await act(async () => Bun.sleep(40));
+		expect(rpc.calls.filter(call => call.method === "session.searchSeed")).toEqual([
+			{ method: "session.searchSeed", params: { sessionId: "cli1" } },
+		]);
+		expect(container.textContent).toContain("seeded message body");
+	});
+
+	it("expands a row into its transcript, copies session id, and opens the session", async () => {
 		let opened: string | null = null;
 		const rpc = serve({
-			sessions: [session("s1", { title: "Fix parser" })],
-			transcripts: { s1: [message("s1", 1, "user", "hello there"), message("s1", 2, "assistant", "on it")] },
+			sessions: [session("s1-full-id", { title: "Fix parser" })],
+			transcripts: {
+				"s1-full-id": [
+					message("s1-full-id", 1, "user", "hello there"),
+					message("s1-full-id", 2, "assistant", "on it"),
+				],
+			},
 		});
 		const container = await mount(rpc, null, id => {
 			opened = id;
@@ -415,17 +509,23 @@ describe("session-manager Cordis plugin", () => {
 		await act(async () => Bun.sleep(20));
 
 		expect(rpc.calls.find(call => call.method === "history.messages")?.params).toEqual({
-			sessionId: "s1",
+			sessionId: "s1-full-id",
 			limit: 200,
 			tail: true,
 		});
 		expect(container.textContent).toContain("hello there");
 		expect(container.textContent).toContain("on it");
 
-		await clickButton(buttonByText(container, t("settings.sessionManager.openSession")));
-		expect(opened as string | null).toBe("s1");
+		const copyBtn = container.querySelector<HTMLButtonElement>(
+			`button[aria-label="${t("settings.sessionManager.copyId")}"]`,
+		);
+		if (!copyBtn) throw new Error("copy id button did not render");
+		await clickButton(copyBtn);
+		expect(container.querySelector(`button[aria-label="${t("settings.sessionManager.copiedId")}"]`)).not.toBeNull();
 
-		// Collapsing closes the detail row.
+		await clickButton(buttonByText(container, t("settings.sessionManager.openSession")));
+		expect(opened as string | null).toBe("s1-full-id");
+
 		await clickButton(sessionNameButton(container, "Fix parser"));
 		expect(container.textContent).not.toContain("hello there");
 	});
@@ -433,9 +533,11 @@ describe("session-manager Cordis plugin", () => {
 	it("archives selected sessions only after the bulk confirmation", async () => {
 		const sessions = [session("s1"), session("s2"), session("s3")];
 		const container = await mount(serve({ sessions }));
-		const checkboxes = [...container.querySelectorAll<HTMLInputElement>("tbody input[type=checkbox]")];
-		await act(async () => checkboxes[0]?.click());
-		await act(async () => checkboxes[1]?.click());
+		const checkboxes = [
+			...container.querySelectorAll<HTMLButtonElement>('[data-session-row] button[role="checkbox"]'),
+		];
+		await clickButton(checkboxes[0]!);
+		await clickButton(checkboxes[1]!);
 		expect(container.textContent).toContain(t("settings.sessionManager.selectedCount", { count: 2 }));
 
 		await clickButton(buttonByText(container, t("settings.sessionManager.bulkArchive")));
@@ -447,31 +549,28 @@ describe("session-manager Cordis plugin", () => {
 				.map(entry => entry.sessionId)
 				.sort(),
 		).toEqual(["s1", "s2"]);
-		const statusCells = [...container.querySelectorAll("tbody tr")].map(row => row.textContent ?? "");
+		const statusCells = rowEls(container).map(row => row.textContent ?? "");
 		expect(statusCells.filter(cell => cell.includes(t("settings.archived"))).length).toBe(2);
 	});
 
 	it("restores archived sessions and keeps them out of the 进行中 filter", async () => {
 		archiveSession("s1", "D:/work/alpha");
 		const container = await mount(serve({ sessions: [session("s1"), session("s2", { working: true })] }));
-		// The archived row has no bulk bar until selected; restore from its row.
-		const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
-		const archivedRow = rows.find(row => (row.textContent ?? "").includes(t("settings.archived")));
+		const archivedRow = rowEls(container).find(row => (row.textContent ?? "").includes(t("settings.archived")));
 		expect(archivedRow === undefined).toBe(false);
 		const restore = archivedRow?.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.unarchive")}"]`);
 		if (!restore) throw new Error("restore button did not render");
 		await clickButton(restore);
 		expect(readArchivedSessions()).toHaveLength(0);
-		const refreshed = [...container.querySelectorAll("tbody tr")].map(row => row.textContent ?? "");
+		const refreshed = rowEls(container).map(row => row.textContent ?? "");
 		expect(refreshed.filter(cell => cell.includes(t("settings.archived"))).length).toBe(0);
 	});
 
 	it("deletes after confirmation and refuses the open session", async () => {
 		const rpc = serve({ sessions: [session("open"), session("other")] });
 		const container = await mount(rpc, "open");
-		const rows = [...container.querySelectorAll<HTMLTableRowElement>("tbody tr")];
-		const openRow = rows.find(row => (row.textContent ?? "").includes("Session open"));
-		const otherRow = rows.find(row => (row.textContent ?? "").includes("Session other"));
+		const openRow = container.querySelector<HTMLElement>('[data-session-row="open"]');
+		const otherRow = container.querySelector<HTMLElement>('[data-session-row="other"]');
 		const openDelete = openRow?.querySelector<HTMLButtonElement>(`button[aria-label="${t("settings.delete")}"]`);
 		expect(openDelete?.disabled).toBe(true);
 
@@ -509,5 +608,27 @@ describe("session-manager Cordis plugin", () => {
 		await act(async () => Bun.sleep(40));
 		expect(rpc.calls.some(call => call.method === "storage.gc")).toBe(true);
 		expect(container.textContent).toContain("2.0 MiB");
+	});
+
+	it("excludes bots, groups, and auxiliary sessions from cleanupCandidates and respects updatedAt", async () => {
+		const old = "2020-01-01T00:00:00.000Z";
+		const recent = new Date(Date.now() - 86_400_000).toISOString();
+		const fakeRpc = {
+			request: async () => [
+				{ id: "k1", timestamp: recent },
+				{ id: "k2", timestamp: recent },
+				{ id: "k3", timestamp: recent },
+				{ id: "k4", timestamp: recent },
+				{ id: "k5", timestamp: recent },
+				{ id: "stale-proj", timestamp: old, updatedAt: old },
+				{ id: "active-old-created", timestamp: old, updatedAt: recent },
+				{ id: "bot-old", timestamp: old, updatedAt: old, kind: "bot" },
+				{ id: "group-old", timestamp: old, updatedAt: old, owner: { kind: "group" } },
+				{ id: "sub-old", timestamp: old, updatedAt: old, subagent: true },
+				{ id: "adv-old", timestamp: old, updatedAt: old, advisor: true },
+			],
+		};
+		const candidates = await cleanupCandidates(fakeRpc as never, 30, null);
+		expect(candidates.map(c => c.id)).toEqual(["stale-proj"]);
 	});
 });

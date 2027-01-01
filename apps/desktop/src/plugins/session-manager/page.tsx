@@ -1,11 +1,32 @@
 import type { RpcClient, TranslationKey } from "@musepi/client-core";
-import { SearchField, Segmented, SESSION_OUTCOME_LABEL_KEYS, t, useArchivedSessions } from "@musepi/client-core";
+import {
+	Segmented,
+	type SegmentedOption,
+	SESSION_OUTCOME_LABEL_KEYS,
+	t,
+	useArchivedSessions,
+} from "@musepi/client-core";
 import { projectLabels } from "@musepi/client-core/src/lib/project-label";
 import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
+import {
+	Button,
+	Checkbox,
+	GuiSelect,
+	Icon,
+	IconSwap,
+	InspectorCard,
+	Reveal,
+	SearchField,
+	type SelectOption,
+	StackedMeter,
+	type StackedMeterSegment,
+	StatTile,
+} from "@musepi/client-ui-primitives";
 import { Switch } from "@musepi/client-ui-settings-form";
 import { hitText } from "@musepi/client-ui-settings-form/src/client/shared";
+import { Layers, Users } from "lucide-react";
 import type { ReactNode } from "react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SessionStorageSection } from "../../components/SessionStorageSection";
 import {
 	CLEANUP_ACTION_KEY,
@@ -17,21 +38,16 @@ import {
 	cleanupEnabled as readCleanupEnabled,
 	runCleanupOnce,
 } from "../../lib/session-cleanup";
-
-/** The members this contribution renders with; declared here so the plugin
- *  depends on what it uses, not on the host's whole slot interface. */
-interface SlotProps {
-	rpc?: RpcClient | null;
-	sessionId?: string | null;
-	onOpenSession?: (arg: string) => void;
-}
-
-import { Button, Icon } from "@musepi/client-ui-primitives";
 import {
+	BOT_ALL,
+	botOptions,
 	buildSessionViews,
 	clampPage,
 	filterViews,
 	formatSessionTime,
+	laneCounts,
+	type LaneFilter,
+	laneOfRow,
 	matchesSessionText,
 	pageSlice,
 	pageTotal,
@@ -41,31 +57,38 @@ import {
 	type SessionFilters,
 	type SessionOutcome,
 	type SessionSort,
-	type SessionSortKey,
 	type SessionView,
+	shortModelLabel,
 	sortViews,
 	type StatusFilter,
 	toggleAll,
 } from "./model";
 import type { SessionLastPrompts, SessionListRow, SessionMessage, SessionSearchResult } from "./types";
 
+/** The members this contribution renders with; declared here so the plugin
+ *  depends on what it uses, not on the host's whole slot interface. */
+interface SlotProps {
+	rpc?: RpcClient | null;
+	sessionId?: string | null;
+	onOpenSession?: (arg: string) => void;
+}
+
 /**
- * Settings → 会话 (Cordis `settings.section` id `sessions`): the session-management
- * page, and the one place sessions are read. Data comes from the existing
- * daemon surface — `session.list` for rows, `session.lastPrompts` for one
- * page of prompt previews, `session.search` for cross-session message
- * matches, `history.messages` for the expanded row's transcript,
- * `session.delete` for permanent removal — plus the shared local archive
- * store (archiving is a local list edit, exactly like the sidebar). The
- * retention settings below the table keep using lib/session-cleanup so the
- * app-shell's hourly cleanup and this page agree on the same preferences.
+ * Settings → 会话 (Cordis `settings.section` id `sessions`): lane-separated
+ * session management for workbench, bot, and room conversations. Reads
+ * `session.list` for rows, `session.lastPrompts` for one page of prompt
+ * previews, `session.search` for cross-session message matches,
+ * `history.messages` (plus one-shot `session.searchSeed` when unmaterialized)
+ * for inline transcript previews, and `session.delete` for permanent removal.
  */
+
+type SortOptionValue = "updatedAt:desc" | "updatedAt:asc" | "title:asc" | "messageCount:desc";
 
 const STATUS_LABEL: Record<SessionOutcome, TranslationKey> = SESSION_OUTCOME_LABEL_KEYS;
 
 const STATUS_DOT: Record<SessionOutcome, string> = {
 	complete: "bg-[var(--color-success)]",
-	interrupted: "bg-[var(--color-warning,var(--color-accent))]",
+	interrupted: "bg-[var(--color-warning)]",
 	aborted: "bg-[var(--color-text-faint)]",
 	error: "bg-[var(--color-danger)]",
 	pending: "bg-[var(--color-accent)]",
@@ -79,12 +102,23 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: TranslationKey }> = [
 	{ value: "archived", label: "settings.archived" },
 ];
 
-const DAY_OPTIONS: Array<{ value: number; label: TranslationKey }> = [
-	{ value: 0, label: "settings.sessionManager.anyTime" },
-	{ value: 1, label: "settings.sessionManager.last24Hours" },
-	{ value: 7, label: "settings.sessionManager.last7Days" },
-	{ value: 30, label: "settings.sessionManager.last30Days" },
-	{ value: 90, label: "settings.sessionManager.last90Days" },
+const DAY_OPTIONS: Array<{ value: string; label: TranslationKey }> = [
+	{ value: "0", label: "settings.sessionManager.anyTime" },
+	{ value: "1", label: "settings.sessionManager.last24Hours" },
+	{ value: "7", label: "settings.sessionManager.last7Days" },
+	{ value: "30", label: "settings.sessionManager.last30Days" },
+	{ value: "90", label: "settings.sessionManager.last90Days" },
+];
+
+const SORT_OPTIONS: Array<{ value: SortOptionValue; label: TranslationKey; sort: SessionSort }> = [
+	{ value: "updatedAt:desc", label: "settings.sessionManager.sortNewest", sort: { key: "updatedAt", dir: "desc" } },
+	{ value: "updatedAt:asc", label: "settings.sessionManager.sortOldest", sort: { key: "updatedAt", dir: "asc" } },
+	{ value: "title:asc", label: "settings.sessionManager.sortTitle", sort: { key: "title", dir: "asc" } },
+	{
+		value: "messageCount:desc",
+		label: "settings.sessionManager.sortMessages",
+		sort: { key: "messageCount", dir: "desc" },
+	},
 ];
 
 const DETAIL_SCOPE_OPTIONS: Array<{ value: "matches" | "all"; label: TranslationKey }> = [
@@ -92,15 +126,17 @@ const DETAIL_SCOPE_OPTIONS: Array<{ value: "matches" | "all"; label: Translation
 	{ value: "all", label: "settings.sessionManager.allMessages" },
 ];
 
-const DEFAULT_SORT: SessionSort = { key: "updatedAt", dir: "desc" };
-const DEFAULT_FILTERS: SessionFilters = { project: PROJECT_ALL, status: "all", days: 0, query: "" };
+const DEFAULT_FILTERS: SessionFilters = {
+	lane: "project",
+	project: PROJECT_ALL,
+	bot: BOT_ALL,
+	status: "all",
+	days: 0,
+	query: "",
+};
 
-/** Cross-session message search needs a real term; one character matches
- *  nearly everything and would stall the daemon's LIKE scan. */
 const MIN_SEARCH_CHARS = 2;
 const SEARCH_LIMIT = 200;
-/** Expanded transcripts render the most recent rows only — a 500-row
- *  conversation is a wall of text, not a preview. */
 const TRANSCRIPT_LIMIT = 200;
 const CLAMP_CHARS = 1200;
 
@@ -111,8 +147,7 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
-/** Message bodies are flattened text already; collapse whitespace and replace
- *  raw image/attachment markers with readable short tags for the table. */
+/** Collapse whitespace and replace raw image/attachment markers with short tags. */
 function promptText(raw: string | undefined): string | null {
 	if (raw === undefined) return null;
 	const cleaned = hitText(raw)
@@ -127,8 +162,6 @@ function bySeq(a: SessionMessage, b: SessionMessage): number {
 	return a.seq - b.seq;
 }
 
-/** Wrap the search term so a match inside a long message is visible at a
- *  glance instead of buried below the fold. */
 function highlight(text: string, query: string): ReactNode {
 	const term = query.trim();
 	if (term.length === 0) return text;
@@ -157,17 +190,17 @@ function MessageRow({ message, query, expanded, onToggleExpanded }: MessageRowPr
 	const long = text.length > CLAMP_CHARS;
 	const shown = long && !expanded ? `${text.slice(0, CLAMP_CHARS)}…` : text;
 	return (
-		<div className="gui-session-msg">
-			<div className="gui-session-msg-head">
-				<span className={`gui-session-role gui-session-role--${message.role}`}>{message.role}</span>
-				<span>{new Date(message.timestamp).toLocaleString()}</span>
+		<div className="gui-sm-msg">
+			<div className="gui-sm-msg-head">
+				<span className={`gui-sm-role gui-sm-role--${message.role}`}>{message.role}</span>
+				<span className="tabular-nums">{new Date(message.timestamp).toLocaleString()}</span>
 				{message.model && <span className="truncate font-mono">{message.model}</span>}
 			</div>
-			<div className="gui-session-msg-body">{highlight(shown, query)}</div>
+			<div className="gui-sm-msg-body">{highlight(shown, query)}</div>
 			{long && (
-				<button type="button" className="gui-session-msg-more" onClick={onToggleExpanded}>
+				<Button size="xs" variant="ghost" className="gui-sm-msg-more" onClick={onToggleExpanded}>
 					{expanded ? t("settings.sessionManager.collapseMessage") : t("settings.sessionManager.expandMessage")}
-				</button>
+				</Button>
 			)}
 		</div>
 	);
@@ -217,15 +250,23 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 
 	const views = useMemo(() => {
 		const list = rows ?? [];
-		const paths = list.map(row => row.cwd).filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0);
-		return buildSessionViews(list, archivedTimes, projectLabels(paths));
+		const projectPaths = list
+			.filter(row => laneOfRow(row) === "project")
+			.map(row => row.cwd)
+			.filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0);
+		return buildSessionViews(list, archivedTimes, projectLabels(projectPaths));
 	}, [rows, archivedTimes]);
 
+	const counts = useMemo(() => laneCounts(views), [views]);
+	const runningCount = useMemo(() => views.filter(view => view.status === "running").length, [views]);
+	const archivedCount = useMemo(() => views.filter(view => view.status === "archived").length, [views]);
 	const projects = useMemo(() => projectOptions(views), [views]);
+	const bots = useMemo(() => botOptions(views), [views]);
 
 	const [filters, setFilters] = useState<SessionFilters>(DEFAULT_FILTERS);
+	const userPickedLaneRef = useRef(false);
 	const [query, setQuery] = useState("");
-	const [sort, setSort] = useState<SessionSort>(DEFAULT_SORT);
+	const [sortKey, setSortKey] = useState<SortOptionValue>("updatedAt:desc");
 	const [page, setPage] = useState(1);
 	const [selected, setSelected] = useState<Set<string>>(new Set());
 	const [busy, setBusy] = useState(false);
@@ -233,6 +274,30 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [detailScope, setDetailScope] = useState<"matches" | "all">("matches");
 	const [expandedMessages, setExpandedMessages] = useState<Set<string>>(new Set());
+	const [hoverLane, setHoverLane] = useState<string | null>(null);
+	const [copiedId, setCopiedId] = useState<string | null>(null);
+	const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+	useEffect(() => {
+		return () => {
+			if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+		};
+	}, []);
+
+	// If a workspace has zero workbench sessions but does have Bot/Room rows,
+	// land on the populated lane once after initial load instead of an empty view.
+	useEffect(() => {
+		if (loadState !== "ready" || userPickedLaneRef.current) return;
+		if (filters.lane === "project" && counts.project === 0 && counts.all > 0) {
+			const fallback: LaneFilter = counts.bot > 0 ? "bot" : "all";
+			setFilters(previous => (previous.lane === fallback ? previous : { ...previous, lane: fallback }));
+		}
+	}, [loadState, counts.project, counts.bot, counts.all, filters.lane]);
+
+	const sort = useMemo(
+		() => SORT_OPTIONS.find(option => option.value === sortKey)?.sort ?? SORT_OPTIONS[0]!.sort,
+		[sortKey],
+	);
 
 	// ── cross-session message search ────────────────────────────────────
 	const [searchState, setSearchState] = useState<{ query: string; result: SessionSearchResult } | null>(null);
@@ -260,8 +325,6 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		return () => clearTimeout(timer);
 	}, [query, rpc]);
 
-	// Hits for the CURRENT term only — a stale response must not keep rows
-	// that the new term no longer matches.
 	const hitsBySession = useMemo(() => {
 		const term = query.trim();
 		const map = new Map<string, SessionMessage[]>();
@@ -276,14 +339,28 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 
 	const term = query.trim();
 
-	/** Project/status/time filters always apply; the text term matches either
-	 *  the row's own text or any message inside the session. */
 	const filtered = useMemo(() => {
 		const now = Date.now();
 		const base = filterViews(views, { ...filters, query: "" }, now);
 		if (term.length === 0) return base;
 		return base.filter(view => matchesSessionText(view, term) || hitsBySession.has(view.id));
 	}, [views, filters, term, hitsBySession]);
+
+	const otherLaneMatches = useMemo(() => {
+		if (term.length === 0 || filters.lane === "all") return 0;
+		const now = Date.now();
+		const allBase = filterViews(
+			views,
+			{ lane: "all", project: PROJECT_ALL, bot: BOT_ALL, status: filters.status, days: filters.days, query: "" },
+			now,
+		);
+		let extra = 0;
+		for (const view of allBase) {
+			if (view.lane === filters.lane) continue;
+			if (matchesSessionText(view, term) || hitsBySession.has(view.id)) extra += 1;
+		}
+		return extra;
+	}, [views, filters.lane, filters.status, filters.days, term, hitsBySession]);
 
 	const sorted = useMemo(() => sortViews(filtered, sort), [filtered, sort]);
 	const pages = pageTotal(sorted.length);
@@ -292,8 +369,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 	const visibleIds = visible.map(view => view.id);
 	const visibleKey = visibleIds.join(",");
 
-	// Selection never outlives the filters that produced it: a row hidden by a
-	// new filter must not stay queued for a bulk action.
+	// Selection never outlives the filters that produced it.
 	useEffect(() => {
 		const allowed = new Set(filtered.map(view => view.id));
 		setSelected(previous => {
@@ -313,23 +389,46 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 	const selectionHasCurrent = sessionId != null && selected.has(sessionId);
 	const canDelete = (view: SessionView): boolean => sessionId == null || view.id !== sessionId;
 	const filtersActive =
-		filters.project !== PROJECT_ALL || filters.status !== "all" || filters.days !== 0 || term.length > 0;
+		filters.project !== PROJECT_ALL ||
+		filters.bot !== BOT_ALL ||
+		filters.status !== "all" ||
+		filters.days !== 0 ||
+		term.length > 0;
+
+	const switchLane = (nextLane: LaneFilter): void => {
+		userPickedLaneRef.current = true;
+		setFilters(previous => ({
+			...previous,
+			lane: nextLane,
+			project: PROJECT_ALL,
+			bot: BOT_ALL,
+		}));
+		setPage(1);
+	};
 
 	const resetFilters = (): void => {
-		setFilters(DEFAULT_FILTERS);
+		setFilters(previous => ({
+			lane: previous.lane,
+			project: PROJECT_ALL,
+			bot: BOT_ALL,
+			status: "all",
+			days: 0,
+			query: "",
+		}));
 		setQuery("");
 		setPage(1);
 		setSelected(new Set());
 	};
 
-	const changeSort = (key: SessionSortKey): void => {
-		setSort(previous =>
-			previous.key === key
-				? { key, dir: previous.dir === "asc" ? "desc" : "asc" }
-				: { key, dir: key === "updatedAt" ? "desc" : "asc" },
-		);
-		setPage(1);
-	};
+	const copySessionId = useCallback((id: string): void => {
+		void navigator.clipboard?.writeText(id).catch(() => {});
+		setCopiedId(id);
+		if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+		copyTimerRef.current = setTimeout(() => {
+			setCopiedId(prev => (prev === id ? null : prev));
+			copyTimerRef.current = null;
+		}, 1500);
+	}, []);
 
 	// ── last prompt per visible row (one batched read) ───────────────────
 	const promptsRef = useRef(new Map<string, string | null>());
@@ -357,29 +456,50 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		};
 	}, [rpc, visibleKey]);
 
-	// ── expanded transcript ──────────────────────────────────────────────
+	// ── expanded transcript (+ one-shot searchSeed recovery) ─────────────
 	const transcriptsRef = useRef(new Map<string, SessionMessage[]>());
+	const seededRef = useRef(new Set<string>());
 	const [, refreshTranscript] = useState(0);
 	const detailHits = expandedId === null ? [] : (hitsBySession.get(expandedId) ?? []);
 	const showMatches = detailScope === "matches" && detailHits.length > 0;
 	const needsTranscript = expandedId !== null && !showMatches && !transcriptsRef.current.has(expandedId);
+	const expandedView = expandedId === null ? null : (views.find(view => view.id === expandedId) ?? null);
+	const expandedMessageCount = expandedView?.messageCount ?? 0;
 
 	useEffect(() => {
 		if (!rpc || expandedId === null || !needsTranscript) return;
+		const targetId = expandedId;
 		let alive = true;
-		void rpc
-			.request<SessionMessage[]>("history.messages", {
-				sessionId: expandedId,
+		const fetchMessages = async (): Promise<SessionMessage[]> => {
+			const first = await rpc.request<SessionMessage[]>("history.messages", {
+				sessionId: targetId,
 				limit: TRANSCRIPT_LIMIT,
 				tail: true,
-			})
+			});
+			const rowsFirst = Array.isArray(first) ? first : [];
+			if (rowsFirst.length > 0 || expandedMessageCount <= 0 || seededRef.current.has(targetId)) {
+				return rowsFirst;
+			}
+			seededRef.current.add(targetId);
+			const seed = await rpc
+				.request<{ seeded?: boolean }>("session.searchSeed", { sessionId: targetId })
+				.catch(() => null);
+			if (seed?.seeded !== true) return rowsFirst;
+			const second = await rpc.request<SessionMessage[]>("history.messages", {
+				sessionId: targetId,
+				limit: TRANSCRIPT_LIMIT,
+				tail: true,
+			});
+			return Array.isArray(second) ? second : [];
+		};
+		void fetchMessages()
 			.then(list => {
 				if (!alive) return;
-				transcriptsRef.current.set(expandedId, Array.isArray(list) ? list : []);
+				transcriptsRef.current.set(targetId, list);
 			})
 			.catch(() => {
 				if (!alive) return;
-				transcriptsRef.current.set(expandedId, []);
+				transcriptsRef.current.set(targetId, []);
 			})
 			.finally(() => {
 				if (alive) refreshTranscript(version => version + 1);
@@ -387,7 +507,7 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		return () => {
 			alive = false;
 		};
-	}, [rpc, expandedId, needsTranscript]);
+	}, [rpc, expandedId, needsTranscript, expandedMessageCount]);
 
 	const toggleExpanded = (view: SessionView): void => {
 		setExpandedId(previous => (previous === view.id ? null : view.id));
@@ -447,7 +567,11 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		async (view: SessionView): Promise<void> => {
 			if (sessionId != null && view.id === sessionId) return;
 			if (localStorage.getItem("musepi-gui-confirm-delete") !== "0") {
-				const ok = await confirm(t("settings.sessionManager.confirmDelete", { count: 1 }), t("settings.delete"), {
+				const promptTextMsg =
+					view.lane === "bot"
+						? t("settings.sessionManager.confirmDeleteBot")
+						: t("settings.sessionManager.confirmDelete", { count: 1 });
+				const ok = await confirm(promptTextMsg, t("settings.delete"), {
 					destructive: true,
 				});
 				if (!ok) return;
@@ -549,30 +673,82 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		() => localStorage.getItem("musepi-gui-confirm-delete") !== "0",
 	);
 
-	// ── render ───────────────────────────────────────────────────────────
-	const header = (key: SessionSortKey, label: string): ReactNode => {
-		const active = sort.key === key;
-		const ariaSort = active ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
-		return (
-			<th scope="col" aria-sort={ariaSort} className="px-1.5 py-2 font-medium">
-				<button
-					type="button"
-					className={`inline-flex max-w-full items-center gap-1 bg-transparent p-0 text-[11.5px] ${
-						active ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
-					}`}
-					onClick={() => changeSort(key)}
-					title={t("settings.sessionManager.sortBy", { column: label })}
-				>
-					<span className="truncate">{label}</span>
-					<span aria-hidden className="text-[10px] opacity-70">
-						{active ? (sort.dir === "asc" ? "↑" : "↓") : ""}
-					</span>
-				</button>
-			</th>
-		);
-	};
+	// ── derived option lists ─────────────────────────────────────────────
+	const laneOptions = useMemo<SegmentedOption<LaneFilter>[]>(() => {
+		const opts: SegmentedOption<LaneFilter>[] = [
+			{ value: "project", label: t("settings.sessionManager.laneWorkbench"), badge: counts.project },
+			{ value: "bot", label: t("settings.sessionManager.laneBot"), badge: counts.bot },
+		];
+		if (counts.group > 0 || filters.lane === "group") {
+			opts.push({ value: "group", label: t("settings.sessionManager.laneGroup"), badge: counts.group });
+		}
+		opts.push({ value: "all", label: t("settings.sessionManager.laneAll"), badge: counts.all });
+		return opts;
+	}, [counts.project, counts.bot, counts.group, counts.all, filters.lane]);
+
+	const projectSelectOptions = useMemo<SelectOption<string>[]>(
+		() => [
+			{ value: PROJECT_ALL, label: t("settings.sessionManager.allProjects") },
+			...projects.map(option => ({
+				value: option.value,
+				label: `${option.value === PROJECT_NONE ? t("settings.sessionManager.noProject") : option.label} (${option.count})`,
+			})),
+		],
+		[projects],
+	);
+
+	const botSelectOptions = useMemo<SelectOption<string>[]>(
+		() => [
+			{ value: BOT_ALL, label: t("settings.sessionManager.allBots") },
+			...bots.map(option => ({
+				value: option.value,
+				label: `${option.label} (${option.count})`,
+			})),
+		],
+		[bots],
+	);
+
+	const statusSelectOptions = useMemo<SelectOption<StatusFilter>[]>(
+		() => STATUS_OPTIONS.map(option => ({ value: option.value, label: t(option.label) })),
+		[],
+	);
+
+	const daySelectOptions = useMemo<SelectOption<string>[]>(
+		() => DAY_OPTIONS.map(option => ({ value: option.value, label: t(option.label) })),
+		[],
+	);
+
+	const sortSelectOptions = useMemo<SelectOption<SortOptionValue>[]>(
+		() => SORT_OPTIONS.map(option => ({ value: option.value, label: t(option.label) })),
+		[],
+	);
+
+	const overviewSegments = useMemo<StackedMeterSegment[]>(
+		() => [
+			{
+				key: "project",
+				label: t("settings.sessionManager.laneWorkbench"),
+				value: counts.project,
+				tone: "accent",
+			},
+			{
+				key: "bot",
+				label: t("settings.sessionManager.laneBot"),
+				value: counts.bot,
+				tone: "output",
+			},
+			{
+				key: "group",
+				label: t("settings.sessionManager.laneGroup"),
+				value: counts.group,
+				tone: "input",
+			},
+		],
+		[counts.project, counts.bot, counts.group],
+	);
 
 	const allVisibleSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id));
+	const someVisibleSelected = visibleIds.some(id => selected.has(id));
 	const hasArchiveTargets = selectedViews.some(view => view.status !== "archived");
 	const hasUnarchiveTargets = selectedViews.some(view => view.status === "archived");
 
@@ -603,76 +779,89 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		const rowsToShow = showMatches ? [...detailHits].sort(bySeq) : (transcript ?? []);
 		const loading = !showMatches && transcript === undefined;
 		const truncated = !showMatches && (transcript?.length ?? 0) >= TRANSCRIPT_LIMIT;
+		const copied = copiedId === view.id;
 		return (
-			<td colSpan={7} className="p-0">
-				<div className="gui-session-detail">
-					<div className="gui-session-detail-head">
-						<span className="gui-session-detail-title">
-							{showMatches
-								? t("settings.sessionManager.messageHits", { count: hits.length })
-								: t("settings.sessionManager.messageCount", { count: view.messageCount })}
-						</span>
-						{loading && (
-							<span className="gui-session-detail-note">{t("settings.sessionManager.messagesLoading")}</span>
-						)}
-						{hits.length > 0 && (
-							<Segmented
-								ariaLabel={t("settings.sessionManager.onlyMatches")}
-								value={detailScope}
-								options={DETAIL_SCOPE_OPTIONS.map(option => ({ value: option.value, label: t(option.label) }))}
-								onChange={value => setDetailScope(value)}
+			<div className="gui-sm-detail">
+				<div className="gui-sm-detail-head">
+					<span className="gui-sm-detail-title">
+						{showMatches
+							? t("settings.sessionManager.messageHits", { count: hits.length })
+							: t("settings.sessionManager.messageCount", { count: view.messageCount })}
+					</span>
+					{loading && <span className="gui-sm-detail-note">{t("settings.sessionManager.messagesLoading")}</span>}
+					{hits.length > 0 && (
+						<Segmented
+							ariaLabel={t("settings.sessionManager.onlyMatches")}
+							value={detailScope}
+							options={DETAIL_SCOPE_OPTIONS.map(option => ({ value: option.value, label: t(option.label) }))}
+							onChange={value => setDetailScope(value)}
+						/>
+					)}
+					<div className="gui-sm-detail-actions">
+						<Button
+							size="xs"
+							variant="ghost"
+							className="gui-sm-copy-id"
+							title={
+								copied
+									? t("settings.sessionManager.copiedId")
+									: `${t("settings.sessionManager.copyId")}: ${view.id}`
+							}
+							aria-label={copied ? t("settings.sessionManager.copiedId") : t("settings.sessionManager.copyId")}
+							onClick={() => copySessionId(view.id)}
+						>
+							<IconSwap
+								swapped={copied}
+								primary={<Icon name="file-copy" className="h-3 w-3" />}
+								secondary={<Icon name="check" className="h-3 w-3" />}
 							/>
-						)}
+							<span className="font-mono">{view.id.slice(0, 8)}</span>
+						</Button>
 						{onOpenSession && (
-							<Button size="xs" className="gui-session-detail-open" onClick={() => onOpenSession(view.id)}>
+							<Button size="xs" variant="secondary" onClick={() => onOpenSession(view.id)}>
 								{t("settings.sessionManager.openSession")}
 							</Button>
 						)}
 					</div>
-					<div className="gui-session-detail-scroll">
-						{loading ? (
-							<div className="gui-session-detail-note">{t("settings.sessionManager.messagesLoading")}</div>
-						) : rowsToShow.length === 0 ? (
-							<div className="gui-session-detail-note">{t("settings.noMessages")}</div>
-						) : (
-							<>
-								{truncated && (
-									<div className="gui-session-detail-note">
-										{t("settings.sessionManager.messagesTruncated", { count: TRANSCRIPT_LIMIT })}
-									</div>
-								)}
-								{rowsToShow.map(message => {
-									const key = `${message.sessionId}:${message.seq}`;
-									return (
-										<MessageRow
-											key={key}
-											message={message}
-											query={showMatches ? term : ""}
-											expanded={expandedMessages.has(key)}
-											onToggleExpanded={() => toggleMessage(key)}
-										/>
-									);
-								})}
-							</>
-						)}
-					</div>
 				</div>
-			</td>
+				<div className="gui-sm-detail-scroll">
+					{loading ? (
+						<div className="gui-sm-detail-note">{t("settings.sessionManager.messagesLoading")}</div>
+					) : rowsToShow.length === 0 ? (
+						<div className="gui-sm-detail-note">{t("settings.noMessages")}</div>
+					) : (
+						<>
+							{truncated && (
+								<div className="gui-sm-detail-note">
+									{t("settings.sessionManager.messagesTruncated", { count: TRANSCRIPT_LIMIT })}
+								</div>
+							)}
+							{rowsToShow.map(message => {
+								const key = `${message.sessionId}:${message.seq}`;
+								return (
+									<MessageRow
+										key={key}
+										message={message}
+										query={showMatches ? term : ""}
+										expanded={expandedMessages.has(key)}
+										onToggleExpanded={() => toggleMessage(key)}
+									/>
+								);
+							})}
+						</>
+					)}
+				</div>
+			</div>
 		);
 	};
 
 	const renderBody = (): ReactNode => {
 		if (loadState === "error") {
 			return (
-				<div className="flex flex-col gap-2 py-4" role="alert">
+				<div className="gui-sm-state" role="alert">
 					<div className="gui-group-label">{t("settings.sessionManager.error")}</div>
 					<p className="m-0 text-[12px] text-[var(--color-text-faint)]">{loadError}</p>
-					<Button
-						size="xs"
-						className="self-start"
-						leadingIcon="refresh"
-						onClick={() => setReloadToken(token => token + 1)}
-					>
+					<Button size="xs" leadingIcon="refresh" onClick={() => setReloadToken(token => token + 1)}>
 						{t("settings.sessionManager.retry")}
 					</Button>
 				</div>
@@ -680,15 +869,15 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 		}
 		if (loadState === "loading" && rows === null) {
 			return (
-				<div className="flex items-center gap-2 py-4 text-[12px] text-[var(--color-text-faint)]" role="status">
+				<div className="gui-sm-state gui-sm-state--row" role="status">
 					<Icon name="loader-4" className="h-3.5 w-3.5 animate-spin" />
-					{t("settings.sessionManager.loading")}
+					<span>{t("settings.sessionManager.loading")}</span>
 				</div>
 			);
 		}
 		if (sorted.length === 0) {
 			return (
-				<div className="py-6 text-center" role="status">
+				<div className="gui-sm-empty" role="status">
 					<p className="m-0 text-[13px] font-medium">
 						{views.length === 0 ? t("settings.sessionManager.empty") : t("settings.sessionManager.emptyFiltered")}
 					</p>
@@ -697,286 +886,536 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 							{t("settings.sessionManager.emptyHint")}
 						</p>
 					) : (
-						<Button size="xs" className="mt-2" onClick={resetFilters}>
-							{t("settings.sessionManager.reset")}
-						</Button>
+						<div className="gui-sm-empty-actions">
+							{otherLaneMatches > 0 && (
+								<Button size="xs" variant="secondary" onClick={() => switchLane("all")}>
+									{t("settings.sessionManager.crossLaneHint", { count: otherLaneMatches })}
+									{" · "}
+									{t("settings.sessionManager.showAllLanes")}
+								</Button>
+							)}
+							{filtersActive && (
+								<Button size="xs" variant="ghost" onClick={resetFilters}>
+									{t("settings.sessionManager.reset")}
+								</Button>
+							)}
+						</div>
 					)}
 				</div>
 			);
 		}
 		return (
-			<table className="gui-session-table w-full table-fixed border-collapse text-left text-[12px]">
-				<colgroup>
-					<col style={{ width: "4%" }} />
-					<col style={{ width: "30%" }} />
-					<col style={{ width: "15%" }} />
-					<col style={{ width: "11%" }} />
-					<col style={{ width: "19%" }} />
-					<col style={{ width: "10%" }} />
-					<col style={{ width: "11%" }} />
-				</colgroup>
-				<thead className="sticky top-0 z-[1] border-b border-[var(--border)] bg-[var(--color-surface)]">
-					<tr>
-						<th scope="col" className="px-1.5 py-2">
-							<input
-								type="checkbox"
-								checked={allVisibleSelected}
-								onChange={() => setSelected(previous => toggleAll(previous, visibleIds))}
-								aria-label={t("settings.sessionManager.selectAll")}
-							/>
-						</th>
-						{header("title", t("settings.sessionManager.sessionName"))}
-						{header("project", t("settings.sessionManager.project"))}
-						{header("status", t("settings.sessionManager.status"))}
-						<th scope="col" className="px-1.5 py-2 font-medium">
-							{t("settings.sessionManager.lastPrompt")}
-						</th>
-						{header("updatedAt", t("settings.sessionManager.lastUpdated"))}
-						<th scope="col" className="px-1.5 py-2 text-right font-medium">
-							{t("settings.sessionManager.actions")}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					{visible.map(view => {
-						const prompt = promptsRef.current.get(view.id);
-						const promptLabel =
-							prompt === undefined ? t("settings.sessionManager.promptLoading") : (prompt ?? "—");
-						const current = !canDelete(view);
-						const expanded = expandedId === view.id;
-						const hits = hitsBySession.get(view.id)?.length ?? 0;
-						const status = statusOf(view);
-						return (
-							<Fragment key={view.id}>
-								<tr className={expanded ? "gui-session-row--expanded" : undefined}>
-									<td className="px-1.5 py-2.5 align-middle">
-										<input
-											type="checkbox"
-											checked={selected.has(view.id)}
-											onChange={() => setSelected(previous => toggleAll(previous, [view.id]))}
-											aria-label={t("settings.sessionManager.selectRow", {
-												title: view.title,
-											})}
-										/>
-									</td>
-									<td className="px-1.5 py-2.5 align-middle">
-										<button
-											type="button"
-											className="gui-session-name"
-											onClick={() => toggleExpanded(view)}
-											aria-expanded={expanded}
-											title={t("settings.sessionManager.expandRow", { title: view.title })}
-										>
-											<Icon
-												name="arrow-down-s"
-												className={`h-3 w-3 shrink-0 opacity-60${expanded ? "" : " -rotate-90"}`}
-											/>
-											<span className="truncate font-medium">{view.title}</span>
-											{current && (
-												<span className="gui-session-current">
-													{t("settings.sessionManager.currentSession")}
-												</span>
-											)}
-										</button>
-										<div className="gui-session-meta" title={view.id}>
-											<span className="truncate font-mono opacity-65">{view.id.slice(0, 8)}</span>
-											{hits > 0 && (
-												<span className="gui-session-hits">
-													{t("settings.sessionManager.messageHits", { count: hits })}
-												</span>
-											)}
-										</div>
-									</td>
-									<td
-										className="truncate px-1.5 py-2.5 align-middle text-[var(--color-text-muted)]"
-										title={view.cwd ?? undefined}
-									>
-										{view.cwd === null ? t("settings.sessionManager.noProject") : view.project}
-									</td>
-									<td className="px-1.5 py-2.5 align-middle" title={status.title}>
-										<span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-											<span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
-											<span className="truncate">{status.label}</span>
+			<div className="gui-sm-list">
+				{visible.map(view => {
+					const prompt = promptsRef.current.get(view.id);
+					const showPrompt = prompt !== null && prompt !== undefined && prompt !== view.title;
+					const current = !canDelete(view);
+					const expanded = expandedId === view.id;
+					const isSelected = selected.has(view.id);
+					const hits = hitsBySession.get(view.id)?.length ?? 0;
+					const status = statusOf(view);
+					const modelShort = shortModelLabel(view.model);
+					const laneBadge =
+						view.lane === "bot"
+							? t("settings.sessionManager.botBadge")
+							: view.lane === "group"
+								? view.isDm
+									? t("settings.sessionManager.dmBadge")
+									: t("settings.sessionManager.groupBadge")
+								: null;
+					const contextText =
+						view.lane === "bot"
+							? view.ownerName && view.ownerName !== view.title
+								? view.ownerName
+								: t("settings.sessionManager.botSessionNote")
+							: view.lane === "group"
+								? view.isDm
+									? t("settings.sessionManager.dmBadge")
+									: t("settings.sessionManager.groupBadge")
+								: view.cwd === null
+									? t("settings.sessionManager.noProject")
+									: view.project;
+
+					return (
+						<div
+							key={view.id}
+							className="gui-sm-item"
+							data-session-row={view.id}
+							data-lane={view.lane}
+							data-expanded={expanded ? "true" : undefined}
+							data-selected={isSelected ? "true" : undefined}
+						>
+							<div className="gui-sm-item-main">
+								<Checkbox
+									className="gui-sm-check"
+									checked={isSelected}
+									stopPropagation
+									onChange={() => setSelected(previous => toggleAll(previous, [view.id]))}
+									ariaLabel={t("settings.sessionManager.selectRow", { title: view.title })}
+								/>
+								<button
+									type="button"
+									className="gui-sm-title-btn"
+									onClick={() => toggleExpanded(view)}
+									aria-expanded={expanded}
+									title={t("settings.sessionManager.expandRow", { title: view.title })}
+								>
+									<Icon name="arrow-down-s" className="gui-sm-chevron" />
+									{laneBadge && (
+										<span className="gui-sm-lane-pill" data-lane={view.lane}>
+											{laneBadge}
 										</span>
-									</td>
-									<td
-										className="truncate px-1.5 py-2.5 align-middle text-[var(--color-text-muted)]"
-										title={prompt ?? undefined}
-									>
-										{promptLabel}
-									</td>
-									<td className="whitespace-nowrap px-1.5 py-2.5 align-middle tabular-nums">
-										{formatSessionTime(view.updatedAt)}
-									</td>
-									<td className="px-1.5 py-2.5 text-right align-middle">
-										<div className="inline-flex items-center">
-											{onOpenSession && (
-												<button
-													type="button"
-													className="gui-pane-action w-auto px-1"
-													disabled={busy || current}
-													title={t("settings.sessionManager.openSession")}
-													aria-label={t("settings.sessionManager.openSession")}
-													onClick={() => onOpenSession(view.id)}
-												>
-													<Icon name="chat-history" className="h-3.5 w-3.5" />
-												</button>
-											)}
-											{view.status === "archived" ? (
-												<button
-													type="button"
-													className="gui-pane-action w-auto px-1"
-													title={t("settings.unarchive")}
-													aria-label={t("settings.unarchive")}
-													onClick={() => unarchive(view.id)}
-												>
-													<Icon name="restart" className="h-3.5 w-3.5" />
-												</button>
-											) : (
-												<button
-													type="button"
-													className="gui-pane-action w-auto px-1"
-													title={t("settings.archive")}
-													aria-label={t("settings.archive")}
-													onClick={() => archiveOne(view)}
-												>
-													<Icon name="inbox-archive" className="h-3.5 w-3.5" />
-												</button>
-											)}
-											<button
-												type="button"
-												className="gui-pane-action w-auto px-1"
+									)}
+									<span className="gui-sm-title">{view.title}</span>
+									{current && (
+										<span className="gui-sm-pill gui-sm-pill--current">
+											{t("settings.sessionManager.currentSession")}
+										</span>
+									)}
+									{hits > 0 && (
+										<span className="gui-sm-pill gui-sm-pill--hits">
+											{t("settings.sessionManager.messageHits", { count: hits })}
+										</span>
+									)}
+								</button>
+								<div className="gui-sm-item-right">
+									<span className="gui-sm-status" title={status.title}>
+										<span aria-hidden className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
+										<span>{status.label}</span>
+									</span>
+									<div className="gui-sm-item-actions">
+										{onOpenSession && (
+											<Button
+												size="icon"
+												variant="ghost"
+												className="gui-sm-action-btn"
 												disabled={busy || current}
-												title={
-													current
-														? t("settings.sessionManager.deleteCurrentBlocked")
-														: t("settings.delete")
-												}
-												aria-label={t("settings.delete")}
-												onClick={() => void deleteOne(view)}
-											>
-												<Icon name="delete-bin" className="h-3.5 w-3.5" />
-											</button>
-										</div>
-									</td>
-								</tr>
-								{expanded && renderDetail(view)}
-							</Fragment>
-						);
-					})}
-				</tbody>
-			</table>
+												title={t("settings.sessionManager.openSession")}
+												aria-label={t("settings.sessionManager.openSession")}
+												leadingIcon="chat-history"
+												onClick={() => onOpenSession(view.id)}
+											/>
+										)}
+										{view.status === "archived" ? (
+											<Button
+												size="icon"
+												variant="ghost"
+												className="gui-sm-action-btn"
+												title={t("settings.unarchive")}
+												aria-label={t("settings.unarchive")}
+												leadingIcon="restart"
+												onClick={() => unarchive(view.id)}
+											/>
+										) : (
+											<Button
+												size="icon"
+												variant="ghost"
+												className="gui-sm-action-btn"
+												title={t("settings.archive")}
+												aria-label={t("settings.archive")}
+												leadingIcon="inbox-archive"
+												onClick={() => archiveOne(view)}
+											/>
+										)}
+										<Button
+											size="icon"
+											variant="ghost"
+											className="gui-sm-action-btn gui-sm-delete-btn"
+											disabled={busy || current}
+											title={
+												current ? t("settings.sessionManager.deleteCurrentBlocked") : t("settings.delete")
+											}
+											aria-label={t("settings.delete")}
+											leadingIcon="delete-bin"
+											onClick={() => void deleteOne(view)}
+										/>
+									</div>
+								</div>
+							</div>
+
+							<div className="gui-sm-item-meta">
+								<span
+									className="gui-sm-chip gui-sm-chip--context"
+									title={view.lane === "project" ? (view.cwd ?? undefined) : (view.ownerId ?? undefined)}
+								>
+									{view.lane === "bot" ? (
+										<Icon name="robot" className="gui-sm-chip-icon" />
+									) : view.lane === "group" ? (
+										<Users size={11} strokeWidth={2} aria-hidden="true" className="gui-sm-chip-icon" />
+									) : (
+										<Icon name="folder" className="gui-sm-chip-icon" />
+									)}
+									<span className="truncate">{contextText}</span>
+								</span>
+								<span className="gui-sm-chip tabular-nums">
+									{t("settings.sessionManager.messageCount", { count: view.messageCount })}
+								</span>
+								{view.agentCount > 0 && (
+									<span className="gui-sm-chip tabular-nums">
+										<Icon name="node-tree" className="gui-sm-chip-icon" />
+										<span>{t("settings.sessionManager.subagentCount", { count: view.agentCount })}</span>
+									</span>
+								)}
+								{view.source === "cron" && (
+									<span className="gui-sm-chip">
+										<Icon name="timer" className="gui-sm-chip-icon" />
+										<span>{t("settings.sessionManager.cronSource")}</span>
+									</span>
+								)}
+								{modelShort && (
+									<span className="gui-sm-chip gui-sm-chip--mono" title={view.model ?? undefined}>
+										<span className="truncate">{modelShort}</span>
+									</span>
+								)}
+								<span className="gui-sm-time tabular-nums" title={view.updatedAt ?? undefined}>
+									{formatSessionTime(view.updatedAt)}
+								</span>
+							</div>
+
+							{showPrompt && (
+								<div className="gui-sm-item-prompt" title={prompt}>
+									{prompt}
+								</div>
+							)}
+
+							<Reveal open={expanded} className="gui-sm-detail-reveal">
+								{expanded ? renderDetail(view) : null}
+							</Reveal>
+						</div>
+					);
+				})}
+			</div>
 		);
 	};
 
+	const showProjectFilter = (filters.lane === "project" || filters.lane === "all") && projects.length >= 2;
+	const showBotFilter = filters.lane === "bot" && bots.length >= 2;
+
 	return (
-		<>
+		<div className="gui-sm-root">
 			<p className="gui-settings-page-desc">{t("settings.sessionManager.description")}</p>
 
-			<div className="mt-4 mb-3 flex items-center gap-2">
-				<select
-					className="gui-settings-select shrink-0"
-					style={{ minWidth: 96, maxWidth: 148 }}
-					value={filters.project}
-					aria-label={t("settings.sessionManager.project")}
-					onChange={event => {
-						setFilters(previous => ({ ...previous, project: event.target.value }));
-						setPage(1);
-					}}
-				>
-					<option value={PROJECT_ALL}>{t("settings.sessionManager.allProjects")}</option>
-					{projects.map(option => (
-						<option key={option.value || PROJECT_NONE} value={option.value}>
-							{option.value === PROJECT_NONE ? t("settings.sessionManager.noProject") : option.label}
-						</option>
-					))}
-				</select>
-				<select
-					className="gui-settings-select shrink-0"
-					style={{ minWidth: 88, maxWidth: 118 }}
-					value={filters.status}
-					aria-label={t("settings.sessionManager.status")}
-					onChange={event => {
-						setFilters(previous => ({ ...previous, status: event.target.value as StatusFilter }));
-						setPage(1);
-					}}
-				>
-					{STATUS_OPTIONS.map(option => (
-						<option key={option.value} value={option.value}>
-							{t(option.label)}
-						</option>
-					))}
-				</select>
-				<select
-					className="gui-settings-select shrink-0"
-					style={{ minWidth: 88, maxWidth: 118 }}
-					value={filters.days}
-					aria-label={t("settings.sessionManager.updatedWithin")}
-					onChange={event => {
-						setFilters(previous => ({ ...previous, days: Number(event.target.value) }));
-						setPage(1);
-					}}
-				>
-					{DAY_OPTIONS.map(option => (
-						<option key={option.value} value={option.value}>
-							{t(option.label)}
-						</option>
-					))}
-				</select>
-				<SearchField
-					className="min-w-[120px] flex-1"
-					value={query}
-					onChange={value => {
-						setQuery(value);
-						setPage(1);
-					}}
-					placeholder={t("settings.sessionManager.searchPlaceholder")}
-					trailing={
-						searching && <Icon name="loader-4" className="h-3.5 w-3.5 flex-none animate-spin opacity-60" />
+			{loadState === "ready" && views.length > 0 && (
+				<InspectorCard
+					className="gui-sm-overview"
+					title={t("settings.sessionManager.overviewTotal")}
+					icon={<Layers size={13} aria-hidden="true" />}
+					meta={
+						<span className="gui-sm-overview-total tabular-nums">
+							{t("settings.sessionManager.totalCount", { count: counts.all })}
+						</span>
 					}
-				/>
-				{filtersActive && (
-					<Button size="xs" onClick={resetFilters}>
-						{t("settings.sessionManager.reset")}
-					</Button>
-				)}
-				<button
-					type="button"
-					className="gui-pane-action w-auto shrink-0 px-1.5"
-					title={t("settings.sessionManager.refresh")}
-					aria-label={t("settings.sessionManager.refresh")}
-					onClick={() => {
-						promptsRef.current.clear();
-						transcriptsRef.current.clear();
-						setReloadToken(token => token + 1);
-					}}
 				>
-					<Icon name="refresh" className="h-3.5 w-3.5" />
-				</button>
+					<StackedMeter
+						size="sm"
+						segments={overviewSegments}
+						activeKey={hoverLane}
+						onHoverKey={setHoverLane}
+						ariaLabel={t("settings.sessionManager.overviewTotal")}
+					/>
+					<div className="gui-sm-overview-stats">
+						<button
+							type="button"
+							className="gui-sm-stat-btn"
+							onMouseEnter={() => setHoverLane("project")}
+							onMouseLeave={() => setHoverLane(null)}
+							onClick={() => {
+								userPickedLaneRef.current = true;
+								setFilters(previous => ({
+									...previous,
+									lane: "project",
+									project: PROJECT_ALL,
+									bot: BOT_ALL,
+									status: "all",
+								}));
+								setPage(1);
+							}}
+						>
+							<StatTile
+								layout="inline"
+								compact
+								dotTone="accent"
+								label={t("settings.sessionManager.laneWorkbench")}
+								value={counts.project}
+								active={hoverLane === "project" || (hoverLane === null && filters.lane === "project")}
+								dimmed={hoverLane !== null && hoverLane !== "project"}
+							/>
+						</button>
+						{(counts.bot > 0 || filters.lane === "bot") && (
+							<button
+								type="button"
+								className="gui-sm-stat-btn"
+								onMouseEnter={() => setHoverLane("bot")}
+								onMouseLeave={() => setHoverLane(null)}
+								onClick={() => {
+									userPickedLaneRef.current = true;
+									setFilters(previous => ({
+										...previous,
+										lane: "bot",
+										project: PROJECT_ALL,
+										bot: BOT_ALL,
+										status: "all",
+									}));
+									setPage(1);
+								}}
+							>
+								<StatTile
+									layout="inline"
+									compact
+									dotTone="output"
+									label={t("settings.sessionManager.laneBot")}
+									value={counts.bot}
+									active={hoverLane === "bot" || (hoverLane === null && filters.lane === "bot")}
+									dimmed={hoverLane !== null && hoverLane !== "bot"}
+								/>
+							</button>
+						)}
+						{counts.group > 0 && (
+							<button
+								type="button"
+								className="gui-sm-stat-btn"
+								onMouseEnter={() => setHoverLane("group")}
+								onMouseLeave={() => setHoverLane(null)}
+								onClick={() => {
+									userPickedLaneRef.current = true;
+									setFilters(previous => ({
+										...previous,
+										lane: "group",
+										project: PROJECT_ALL,
+										bot: BOT_ALL,
+										status: "all",
+									}));
+									setPage(1);
+								}}
+							>
+								<StatTile
+									layout="inline"
+									compact
+									dotTone="input"
+									label={t("settings.sessionManager.laneGroup")}
+									value={counts.group}
+									active={hoverLane === "group" || (hoverLane === null && filters.lane === "group")}
+									dimmed={hoverLane !== null && hoverLane !== "group"}
+								/>
+							</button>
+						)}
+						{runningCount > 0 && (
+							<button
+								type="button"
+								className="gui-sm-stat-btn"
+								onClick={() => {
+									userPickedLaneRef.current = true;
+									setFilters(previous => ({
+										...previous,
+										lane: "all",
+										project: PROJECT_ALL,
+										bot: BOT_ALL,
+										status: "running",
+									}));
+									setPage(1);
+								}}
+							>
+								<StatTile
+									layout="inline"
+									compact
+									dotTone="accent"
+									label={t("settings.sessionManager.overviewRunning")}
+									value={runningCount}
+									active={filters.status === "running"}
+								/>
+							</button>
+						)}
+						{archivedCount > 0 && (
+							<button
+								type="button"
+								className="gui-sm-stat-btn"
+								onClick={() => {
+									userPickedLaneRef.current = true;
+									setFilters(previous => ({
+										...previous,
+										lane: "all",
+										project: PROJECT_ALL,
+										bot: BOT_ALL,
+										status: "archived",
+									}));
+									setPage(1);
+								}}
+							>
+								<StatTile
+									layout="inline"
+									compact
+									dotTone="warn"
+									label={t("settings.sessionManager.overviewArchived")}
+									value={archivedCount}
+									active={filters.status === "archived"}
+								/>
+							</button>
+						)}
+					</div>
+				</InspectorCard>
+			)}
+
+			<div className="gui-sm-toolbar">
+				<div className="gui-sm-bar-top">
+					<Segmented
+						className="gui-sm-lanes"
+						ariaLabel={t("settings.sessionManager.laneLabel")}
+						value={filters.lane}
+						options={laneOptions}
+						onChange={switchLane}
+					/>
+					<div className="gui-sm-bar-top-right">
+						<SearchField
+							size="compact"
+							className="gui-sm-search"
+							value={query}
+							onChange={value => {
+								setQuery(value);
+								setPage(1);
+							}}
+							placeholder={t("settings.sessionManager.searchPlaceholder")}
+							trailing={
+								searching ? (
+									<Icon name="loader-4" className="h-3.5 w-3.5 flex-none animate-spin opacity-60" />
+								) : null
+							}
+						/>
+						<Button
+							size="icon"
+							variant="ghost"
+							className="gui-sm-refresh-btn"
+							title={t("settings.sessionManager.refresh")}
+							aria-label={t("settings.sessionManager.refresh")}
+							leadingIcon="refresh"
+							onClick={() => {
+								promptsRef.current.clear();
+								transcriptsRef.current.clear();
+								seededRef.current.clear();
+								setReloadToken(token => token + 1);
+							}}
+						/>
+					</div>
+				</div>
+
+				<div className="gui-sm-bar-filters">
+					<div className="gui-sm-bar-filters-start">
+						<Checkbox
+							className="gui-sm-select-all"
+							checked={allVisibleSelected}
+							indeterminate={someVisibleSelected && !allVisibleSelected}
+							disabled={visibleIds.length === 0}
+							onChange={() => setSelected(previous => toggleAll(previous, visibleIds))}
+							ariaLabel={t("settings.sessionManager.selectAll")}
+						/>
+						{showProjectFilter && (
+							<GuiSelect
+								className="gui-sm-select"
+								ariaLabel={t("settings.sessionManager.project")}
+								value={filters.project}
+								options={projectSelectOptions}
+								onChange={value => {
+									setFilters(previous => ({ ...previous, project: value }));
+									setPage(1);
+								}}
+							/>
+						)}
+						{showBotFilter && (
+							<GuiSelect
+								className="gui-sm-select"
+								ariaLabel={t("settings.sessionManager.botFilter")}
+								value={filters.bot}
+								options={botSelectOptions}
+								onChange={value => {
+									setFilters(previous => ({ ...previous, bot: value }));
+									setPage(1);
+								}}
+							/>
+						)}
+						<GuiSelect
+							className="gui-sm-select"
+							ariaLabel={t("settings.sessionManager.status")}
+							value={filters.status}
+							options={statusSelectOptions}
+							onChange={value => {
+								setFilters(previous => ({ ...previous, status: value }));
+								setPage(1);
+							}}
+						/>
+						<GuiSelect
+							className="gui-sm-select"
+							ariaLabel={t("settings.sessionManager.updatedWithin")}
+							value={String(filters.days)}
+							options={daySelectOptions}
+							onChange={value => {
+								setFilters(previous => ({ ...previous, days: Number(value) }));
+								setPage(1);
+							}}
+						/>
+					</div>
+					<div className="gui-sm-bar-filters-end">
+						<GuiSelect
+							className="gui-sm-select gui-sm-select--sort"
+							ariaLabel={t("settings.sessionManager.sortLabel")}
+							value={sortKey}
+							options={sortSelectOptions}
+							onChange={value => {
+								setSortKey(value);
+								setPage(1);
+							}}
+						/>
+						{filtersActive && (
+							<Button size="xs" variant="ghost" onClick={resetFilters}>
+								{t("settings.sessionManager.reset")}
+							</Button>
+						)}
+					</div>
+				</div>
 			</div>
 
-			{selectedCount > 0 && (
-				<div className="mt-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-[12px]">
-					<span className="tabular-nums">
+			<Reveal open={selectedCount > 0} className="gui-sm-bulk-reveal">
+				<div className="gui-sm-bulk">
+					<span className="gui-sm-bulk-count tabular-nums" aria-live="polite">
 						{t("settings.sessionManager.selectedCount", { count: selectedCount })}
 					</span>
-					<Button size="xs" disabled={busy || !hasArchiveTargets} onClick={() => void bulkArchive()}>
-						{t("settings.sessionManager.bulkArchive")}
-					</Button>
-					<Button size="xs" disabled={busy || !hasUnarchiveTargets} onClick={() => void bulkUnarchive()}>
-						{t("settings.sessionManager.bulkUnarchive")}
-					</Button>
-					<Button
-						variant="danger"
-						size="xs"
-						disabled={busy || selectionHasCurrent}
-						title={selectionHasCurrent ? t("settings.sessionManager.deleteCurrentBlocked") : undefined}
-						onClick={() => void bulkDelete()}
-					>
-						{t("settings.sessionManager.bulkDelete")}
-					</Button>
-					<Button variant="ghost" size="xs" onClick={() => setSelected(new Set())}>
-						{t("settings.sessionManager.clearSelection")}
+					<div className="gui-sm-bulk-actions">
+						<Button
+							size="xs"
+							leadingIcon="inbox-archive"
+							disabled={busy || !hasArchiveTargets}
+							onClick={() => void bulkArchive()}
+						>
+							{t("settings.sessionManager.bulkArchive")}
+						</Button>
+						<Button
+							size="xs"
+							leadingIcon="restart"
+							disabled={busy || !hasUnarchiveTargets}
+							onClick={() => void bulkUnarchive()}
+						>
+							{t("settings.sessionManager.bulkUnarchive")}
+						</Button>
+						<Button
+							variant="danger"
+							size="xs"
+							leadingIcon="delete-bin"
+							disabled={busy || selectionHasCurrent}
+							title={selectionHasCurrent ? t("settings.sessionManager.deleteCurrentBlocked") : undefined}
+							onClick={() => void bulkDelete()}
+						>
+							{t("settings.sessionManager.bulkDelete")}
+						</Button>
+						<Button variant="ghost" size="xs" onClick={() => setSelected(new Set())}>
+							{t("settings.sessionManager.clearSelection")}
+						</Button>
+					</div>
+				</div>
+			</Reveal>
+
+			{otherLaneMatches > 0 && sorted.length > 0 && (
+				<div className="gui-sm-cross-lane">
+					<span>{t("settings.sessionManager.crossLaneHint", { count: otherLaneMatches })}</span>
+					<Button size="xs" variant="ghost" onClick={() => switchLane("all")}>
+						{t("settings.sessionManager.showAllLanes")}
 					</Button>
 				</div>
 			)}
@@ -989,11 +1428,11 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 
 			<div className="mt-3">{renderBody()}</div>
 
-			<div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-[var(--color-text-faint)]">
+			<div className="gui-sm-footer">
 				<span className="tabular-nums">{t("settings.sessionManager.totalCount", { count: sorted.length })}</span>
 				{pages > 1 && (
-					<>
-						<span className="ml-auto tabular-nums">
+					<div className="gui-sm-pagination">
+						<span className="tabular-nums">
 							{t("settings.sessionManager.pageInfo", { page: currentPage, pages })}
 						</span>
 						<Button size="xs" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>
@@ -1002,129 +1441,131 @@ export default function SessionManagerPage({ rpc, sessionId, onOpenSession }: Sl
 						<Button size="xs" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>
 							{t("settings.sessionManager.nextPage")}
 						</Button>
-					</>
+					</div>
 				)}
 			</div>
 
-			{/* Session defaults + retention stay on this page: a replacement tab
-			 *  must not make the built-in preferences unreachable. */}
 			<div className="gui-settings-section mt-6">
 				<div className="gui-settings-section-title">{t("general.sessionDefaults")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.autoTitle")}</div>
-						<div className="gui-settings-row-desc">{t("general.autoTitleDescription")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.autoTitle")}</div>
+							<div className="gui-settings-row-desc">{t("general.autoTitleDescription")}</div>
+						</div>
+						<Switch
+							checked={autoTitle}
+							ariaLabel={t("general.autoTitle")}
+							onChange={next => {
+								setAutoTitle(next);
+								localStorage.setItem("musepi-gui-autotitle", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={autoTitle}
-						ariaLabel={t("general.autoTitle")}
-						onChange={next => {
-							setAutoTitle(next);
-							localStorage.setItem("musepi-gui-autotitle", next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.showDeleteDialog")}</div>
-						<div className="gui-settings-row-desc">{t("general.showDeleteDialogDescription")}</div>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.showDeleteDialog")}</div>
+							<div className="gui-settings-row-desc">{t("general.showDeleteDialogDescription")}</div>
+						</div>
+						<Switch
+							checked={confirmDelete}
+							ariaLabel={t("general.showDeleteDialog")}
+							onChange={next => {
+								setConfirmDelete(next);
+								localStorage.setItem("musepi-gui-confirm-delete", next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={confirmDelete}
-						ariaLabel={t("general.showDeleteDialog")}
-						onChange={next => {
-							setConfirmDelete(next);
-							localStorage.setItem("musepi-gui-confirm-delete", next ? "1" : "0");
-						}}
-					/>
 				</div>
 			</div>
 
 			<div className="gui-settings-section mt-4">
 				<div className="gui-settings-section-title">{t("general.sessionRetention")}</div>
 				<div className="gui-settings-section-desc">{t("general.sessionRetentionDescription")}</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.enableAutoCleanup")}</div>
-						<div className="gui-settings-row-desc">{t("general.enableAutoCleanupDescription")}</div>
+				<div className="gui-settings-group-card">
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.enableAutoCleanup")}</div>
+							<div className="gui-settings-row-desc">{t("general.enableAutoCleanupDescription")}</div>
+						</div>
+						<Switch
+							checked={cleanupOn}
+							ariaLabel={t("general.enableAutoCleanup")}
+							onChange={next => {
+								setCleanupOn(next);
+								localStorage.setItem(CLEANUP_KEY, next ? "1" : "0");
+							}}
+						/>
 					</div>
-					<Switch
-						checked={cleanupOn}
-						ariaLabel={t("general.enableAutoCleanup")}
-						onChange={next => {
-							setCleanupOn(next);
-							localStorage.setItem(CLEANUP_KEY, next ? "1" : "0");
-						}}
-					/>
-				</div>
-				<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
-					<div>
-						<div className="gui-settings-row-label">{t("general.retentionDays")}</div>
-						<div className="gui-settings-row-desc">{t("general.retentionDaysDescription")}</div>
-					</div>
-					<div className="gui-settings-control">
-						<div className="gui-settings-stepper" aria-disabled={!cleanupOn}>
-							<button
-								type="button"
-								className="gui-stepper-btn"
-								disabled={!cleanupOn}
-								aria-label={t("general.decrease")}
-								onClick={() => setDays(cleanupDays - 1)}
-							>
-								<Icon name="subtract" className="h-3.5 w-3.5" />
-							</button>
-							<span className="gui-stepper-value">{cleanupDays}</span>
-							<button
-								type="button"
-								className="gui-stepper-btn"
-								disabled={!cleanupOn}
-								aria-label={t("general.increase")}
-								onClick={() => setDays(cleanupDays + 1)}
-							>
-								<Icon name="add" className="h-3.5 w-3.5" />
-							</button>
-							<span className="gui-settings-stepper-unit">{t("general.days")}</span>
+					<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
+						<div>
+							<div className="gui-settings-row-label">{t("general.retentionDays")}</div>
+							<div className="gui-settings-row-desc">{t("general.retentionDaysDescription")}</div>
+						</div>
+						<div className="gui-settings-control">
+							<div className="gui-settings-stepper" aria-disabled={!cleanupOn}>
+								<button
+									type="button"
+									className="gui-stepper-btn"
+									disabled={!cleanupOn}
+									aria-label={t("general.decrease")}
+									onClick={() => setDays(cleanupDays - 1)}
+								>
+									<Icon name="subtract" className="h-3.5 w-3.5" />
+								</button>
+								<span className="gui-stepper-value">{cleanupDays}</span>
+								<button
+									type="button"
+									className="gui-stepper-btn"
+									disabled={!cleanupOn}
+									aria-label={t("general.increase")}
+									onClick={() => setDays(cleanupDays + 1)}
+								>
+									<Icon name="add" className="h-3.5 w-3.5" />
+								</button>
+								<span className="gui-settings-stepper-unit">{t("general.days")}</span>
+							</div>
 						</div>
 					</div>
-				</div>
-				<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
-					<div>
-						<div className="gui-settings-row-label">{t("general.sessionExpiryAction")}</div>
-						<div className="gui-settings-row-desc">{t("general.sessionExpiryActionDescription")}</div>
-					</div>
-					<Segmented
-						ariaLabel={t("general.sessionExpiryAction")}
-						value={cleanupAction}
-						options={[
-							{ value: "archive", label: t("settings.archive") },
-							{ value: "delete", label: t("settings.delete") },
-						]}
-						onChange={value => {
-							setCleanupAction(value);
-							localStorage.setItem(CLEANUP_ACTION_KEY, value);
-						}}
-					/>
-				</div>
-				<div className="gui-settings-row">
-					<div>
-						<div className="gui-settings-row-label">{t("general.manualCleanup")}</div>
-						<div className="gui-settings-row-desc">
-							{runningCleanup
-								? t("general.cleanupRunning")
-								: t("general.archivableCount", { count: String(candidates.length) })}
+					<div className={`gui-settings-row${cleanupOn ? "" : " gui-settings-row--disabled"}`}>
+						<div>
+							<div className="gui-settings-row-label">{t("general.sessionExpiryAction")}</div>
+							<div className="gui-settings-row-desc">{t("general.sessionExpiryActionDescription")}</div>
 						</div>
+						<Segmented
+							ariaLabel={t("general.sessionExpiryAction")}
+							value={cleanupAction}
+							options={[
+								{ value: "archive", label: t("settings.archive") },
+								{ value: "delete", label: t("settings.delete") },
+							]}
+							onChange={value => {
+								setCleanupAction(value);
+								localStorage.setItem(CLEANUP_ACTION_KEY, value);
+							}}
+						/>
 					</div>
-					<Button
-						leadingIcon="refresh"
-						disabled={runningCleanup || candidates.length === 0}
-						onClick={() => void runCleanup(true)}
-					>
-						{t("general.runCleanupNow")}
-					</Button>
+					<div className="gui-settings-row">
+						<div>
+							<div className="gui-settings-row-label">{t("general.manualCleanup")}</div>
+							<div className="gui-settings-row-desc">
+								{runningCleanup
+									? t("general.cleanupRunning")
+									: t("general.archivableCount", { count: String(candidates.length) })}
+							</div>
+						</div>
+						<Button
+							leadingIcon="refresh"
+							disabled={runningCleanup || candidates.length === 0}
+							onClick={() => void runCleanup(true)}
+						>
+							{t("general.runCleanupNow")}
+						</Button>
+					</div>
 				</div>
 			</div>
 
 			<SessionStorageSection rpc={rpc ?? null} />
-		</>
+		</div>
 	);
 }
