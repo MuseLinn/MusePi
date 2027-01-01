@@ -12,10 +12,10 @@
  * out of `running`, which is what makes a cancel racing a finish resolve to
  * exactly one outcome.
  */
-import { randomBytes } from "node:crypto";
 import { type Dirent, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, isEnoent, removeSyncWithRetries } from "@musepi/pi-utils";
+import { isValidBotRecordId, mintSequentialBotRecordId } from "./record-id";
 
 type BotWorkStatus = "running" | "done" | "failed" | "cancelled" | "abandoned";
 
@@ -45,10 +45,8 @@ export interface BotWork {
 	updatedAt: number;
 }
 
-const WORK_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
-
 export function isValidWorkId(id: string): boolean {
-	return WORK_ID_PATTERN.test(id) && !id.startsWith(".");
+	return isValidBotRecordId(id);
 }
 
 function worksDir(agentDir: string = getAgentDir()): string {
@@ -63,16 +61,7 @@ function workPath(id: string, agentDir: string): string {
 /** The next short reference: the highest existing sequence +1, short random
  *  suffix against two delegations minted in the same instant. */
 function mintWorkId(agentDir: string): string {
-	let max = 0;
-	try {
-		for (const entry of readdirSync(worksDir(agentDir))) {
-			const match = /^w(\d+)/i.exec(entry);
-			if (match) max = Math.max(max, Number(match[1]));
-		}
-	} catch (error) {
-		if (!isEnoent(error)) throw error;
-	}
-	return `w${max + 1}-${randomBytes(2).toString("hex")}`;
+	return mintSequentialBotRecordId(worksDir(agentDir), "w");
 }
 
 function readWorkFile(id: string, agentDir: string): BotWork | null {

@@ -109,9 +109,9 @@ flowchart TB
 | :---: | :--- | :--- | :--- | :--- |
 | **F1** | **安全脚本沙箱** | `eval`（Bun VM / Python 子进程）+ `workflow/sandbox.ts`（QuickJS-ng WASM 隔离，默认启用） | `run_code` + `wait_for_script`（共享 `eval/js/quickjs-core.ts`） | **已落地（Phase 4A `1ac28847f`）**：抽出 L0 `eval/js/quickjs-core.ts`，`run_workflow` 默认走 QuickJS-ng WASM 沙箱并拦截外部 `import`/`require` |
 | **F2** | **后台子 Agent** | `task/structured-subagent.ts` + L0 `TASK_SUBAGENT_*` 事件通道 | `bots/helpers/subagent-bridge.ts` + `daemon/session-host.ts`（`run_subagent`） | **已落地（Phase 4B `6af7b55fe`）**：Bot helper 生命周期/进度全量投影到 L0 统一 subagent 通道，启动前接入统一 `BudgetGuard` |
-| **F3** | **通信与委派状态机** | `irc/bus.ts` + `irc/shared-board.ts`（持久化 JSONL Board） | `tools/bot-team.ts` + `bots/work.ts`（委派/取消/恢复/nudge） | 底层已补齐持久化 `SharedBoard`（Phase 3B），后续可按需渐进合并状态机 |
+| **F3** | **通信与委派状态机** | `irc/bus.ts` + `irc/shared-board.ts`（持久化 JSONL Board） | `bots/work.ts` + `bots/work-board-bridge.ts` + `bots/record-id.ts` | **已落地（Phase 3B + F3 桥接）**：抽取共享 `bots/record-id.ts` 去重，并将 Bot 委派生命周期与提问/答复镜像至 `<agentDir>/works/board.jsonl` 统一 `SharedBoard` |
 | **F4** | **长会话交接** | `workflow/` `ctx.handoff()` + 普通 compaction / `/handoff` | Conversation Parts（80%/95% 水位线 steward + `part-handoff` + `bot_history` FTS5） | **已落地（Phase 3C `014c104aa`）**：L2 `ctx.handoff()` 原语已提供结构化交接包与 schema 继承校验 |
-| **F5** | **外部本地引擎** | `task/types.ts` (`ExternalAgentCapabilities`) + `task/structured-subagent.ts` + `task/isolation-runner.ts` | `local:<engineId>` via `local-acp` | **已落地（Phase 4C `b37c9c67f`）**：外部代理可按需声明 `externalCapabilities`（`model`/`effort`/`schema`/`isolation`），未声明保持 fail-closed，支持 worktree 隔离执行 |
+| **F5** | **外部本地引擎** | `task/types.ts` (`ExternalAgentCapabilities`) + `task/external-cli.ts` + 5 个内置外部 CLI 插件 | `local:<engineId>` via `local-acp` | **已落地（Phase 4C `b37c9c67f` + `12557cd65`）**：5 个内置外部子 Agent 插件（`claude-code`、`codex`、`codebuddy`、`kimi-code`、`opencode`）均已开启 `{ model: true, isolation: true }` 并复用共享能力声明与 `externalModel` 覆盖解析 |
 
 ---
 

@@ -14,7 +14,6 @@
  * exactly once. The idempotency key is the tool call id, so a replayed call
  * returns the first helper rather than starting a second one.
  */
-import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir, isEnoent } from "@musepi/pi-utils";
@@ -24,6 +23,7 @@ import {
 	type HelperCardPayload,
 	type HelperStatus,
 } from "@musepi/pi-wire";
+import { isValidBotRecordId, mintSequentialBotRecordId } from "../record-id";
 
 /** Bounded automatic restart retries per helper (prevents crash-loop storms). */
 export const BOT_HELPER_MAX_RESTART_RETRIES = 2;
@@ -54,10 +54,8 @@ export interface BotHelperRecord {
 	returnedAt?: number;
 }
 
-const HELPER_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
-
 export function isValidHelperId(id: string): boolean {
-	return HELPER_ID_PATTERN.test(id) && !id.startsWith(".");
+	return isValidBotRecordId(id);
 }
 
 export function helpersDir(agentDir: string = getAgentDir()): string {
@@ -81,16 +79,7 @@ export function truncateHelperResult(text: string): string {
 }
 
 function mintHelperId(agentDir: string): string {
-	let max = 0;
-	try {
-		for (const entry of readdirSync(helpersDir(agentDir))) {
-			const match = /^h(\d+)/i.exec(entry);
-			if (match) max = Math.max(max, Number(match[1]));
-		}
-	} catch (error) {
-		if (!isEnoent(error)) throw error;
-	}
-	return `h${max + 1}-${randomBytes(2).toString("hex")}`;
+	return mintSequentialBotRecordId(helpersDir(agentDir), "h");
 }
 
 function parseRecord(raw: string): BotHelperRecord | null {

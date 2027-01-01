@@ -120,8 +120,9 @@ export function externalEnvironment(value: string | undefined): Record<string, s
 }
 
 /** Resolve an explicit per-call model override or plugin-configured native model (never MusePi's parent model). */
-export function externalModel(value: string | undefined, override?: readonly string[]): string | undefined {
-	const explicit = override?.find(entry => entry.trim() !== "")?.trim();
+export function externalModel(value: string | undefined, override?: string | readonly string[]): string | undefined {
+	const explicit =
+		typeof override === "string" ? override.trim() : override?.find(entry => entry.trim() !== "")?.trim();
 	return explicit || value?.trim() || undefined;
 }
 

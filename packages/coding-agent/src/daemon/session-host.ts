@@ -152,6 +152,7 @@ import {
 	updateBotWork,
 	waitingWorksOf,
 } from "../bots/work";
+import { mirrorBotWorkToSharedBoard } from "../bots/work-board-bridge";
 import { formatWorkResultMessage, workResultDeliveryLane } from "../bots/work-return";
 import type { WorkspaceSessionInfo } from "../collab/protocol";
 import { isWireAgentEvent, toWireAgentEvent } from "../collab/wire-guard";
@@ -3222,6 +3223,7 @@ export class DaemonSessionHost {
 					},
 					dir,
 				);
+				void mirrorBotWorkToSharedBoard(dir, work);
 				// The delegator now waits on the receiver: push the new status
 				// instead of letting the panel poll catch up 15 s later.
 				this.#notifyBotsActivity();
@@ -4586,6 +4588,7 @@ export class DaemonSessionHost {
 				dir,
 			);
 		}
+		void mirrorBotWorkToSharedBoard(dir, settled);
 		this.#notifyBotsActivity();
 		if (settled && settled.status !== "running") {
 			await this.#deliverBotWorkResult(settled.id);
@@ -4605,7 +4608,8 @@ export class DaemonSessionHost {
 			return { error: `delegation "${input.workId}" was not handed out by this bot` };
 		}
 		if (work.status !== "running") return { workId: work.id, status: work.status };
-		updateBotWork(work.id, { status: "cancelled" }, dir);
+		const cancelled = updateBotWork(work.id, { status: "cancelled" }, dir);
+		void mirrorBotWorkToSharedBoard(dir, cancelled);
 		this.#notifyBotsActivity();
 		this.#releaseWorkWaiter(work.id);
 		try {
@@ -4648,7 +4652,8 @@ export class DaemonSessionHost {
 		if (work.status !== "running") {
 			return { error: `delegation "${input.workId}" is ${work.status} and can no longer be asked about` };
 		}
-		updateBotWork(work.id, { question: input.question }, dir);
+		const asked = updateBotWork(work.id, { question: input.question }, dir);
+		void mirrorBotWorkToSharedBoard(dir, asked, { author: input.fromBotId, kind: "blocker", body: input.question });
 		const toolAnswer = new Promise<string>(resolve => {
 			this.#workQuestionWaiters.set(work.id, resolve);
 		});
@@ -4665,7 +4670,12 @@ export class DaemonSessionHost {
 		// Whichever channel lost keeps running (a delegator turn settling);
 		// drop our waiter so a late answer_work cannot resolve into the void.
 		if (this.#workQuestionWaiters.get(work.id)) this.#workQuestionWaiters.delete(work.id);
-		updateBotWork(work.id, { questionAnswer: reply }, dir);
+		const answered = updateBotWork(work.id, { questionAnswer: reply }, dir);
+		void mirrorBotWorkToSharedBoard(
+			dir,
+			answered,
+			reply ? { author: work.fromBotId, kind: "decision", body: reply } : undefined,
+		);
 		if (!reply) return { error: "the delegator did not answer" };
 		return { reply };
 	}
@@ -4691,7 +4701,8 @@ export class DaemonSessionHost {
 		if (work.questionAnswer) {
 			return { error: `the question on delegation "${input.workId}" was already answered` };
 		}
-		updateBotWork(work.id, { questionAnswer: input.answer }, dir);
+		const answered = updateBotWork(work.id, { questionAnswer: input.answer }, dir);
+		void mirrorBotWorkToSharedBoard(dir, answered, { author: input.fromBotId, kind: "decision", body: input.answer });
 		const resolve = this.#workQuestionWaiters.get(work.id);
 		if (resolve) {
 			this.#workQuestionWaiters.delete(work.id);
@@ -4716,7 +4727,8 @@ export class DaemonSessionHost {
 			return { error: `delegation "${input.workId}" was not handed to this bot` };
 		}
 		if (work.status !== "running") return { workId: work.id, status: work.status };
-		updateBotWork(work.id, { status: "abandoned" }, dir);
+		const abandoned = updateBotWork(work.id, { status: "abandoned" }, dir);
+		void mirrorBotWorkToSharedBoard(dir, abandoned);
 		this.#notifyBotsActivity();
 		this.#releaseWorkWaiter(work.id);
 		try {
@@ -4746,6 +4758,7 @@ export class DaemonSessionHost {
 		}
 		const resumed = resumeBotWorkRecord(work.id, dir);
 		if (!resumed) return { error: `no delegation "${input.workId}" exists` };
+		void mirrorBotWorkToSharedBoard(dir, resumed);
 		this.#notifyBotsActivity();
 		void this.runBotWork(work.id, { resumed: true }).catch(() => {
 			// runBotWork records its own failure; this only guards the kick.
