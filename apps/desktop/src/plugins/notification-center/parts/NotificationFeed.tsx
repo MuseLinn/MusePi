@@ -19,6 +19,13 @@ import { approvalRequestOf, type NotificationApprovalHandler } from "./approval-
 
 /** Collapse phase-1 length: members fold back into the head card over this long, then unmount. */
 const FOLD_MS = 220;
+/** Initial number of child rows shown when expanding a large stack; the rest load progressively on demand. */
+const STACK_INITIAL_VISIBLE = 8;
+/** Extra child rows revealed per "Show more" click. */
+const STACK_PAGE_STEP = 16;
+/** Cap WAAPI-animated members and total stagger so large stacks never pile up at headTop or stall GPU compositing. */
+const MAX_ANIMATED_MEMBERS = 6;
+const MAX_STAGGER_MS = 84;
 
 /** Glyph per kind — the only element carrying the kind colour, as in the toast stack. */
 const KIND_ICON: Record<NotificationHistoryEntry["severity"], IconName> = {
@@ -49,6 +56,8 @@ interface FeedRow {
 	/** Every note in the head's stack, so the header's Clear empties the group
 	 *  in one action instead of deleting the head alone. */
 	stackIds?: number[];
+	/** Remaining hidden member count in an expanded stack, stamped on its last visible child. */
+	stackHiddenCount?: number;
 }
 
 /** Stable grouping identity: a producer's `group` when it set one, else the
@@ -139,6 +148,7 @@ function stackRows(
 	group: NotificationDayGroup,
 	rows: readonly NotificationHistoryEntry[],
 	expanded: ReadonlySet<string>,
+	stackLimits: Readonly<Record<string, number>>,
 ): FeedRow[] {
 	const stacks = new Map<string, NotificationHistoryEntry[]>();
 	for (const entry of rows) {
@@ -169,15 +179,20 @@ function stackRows(
 			stackIds: stack.map(item => item.id),
 		});
 		if (open) {
-			for (const child of stack.slice(1)) {
+			const children = stack.slice(1);
+			const limit = stackLimits[key] ?? STACK_INITIAL_VISIBLE;
+			const visibleChildren = children.slice(0, limit);
+			const hiddenCount = Math.max(0, children.length - visibleChildren.length);
+			visibleChildren.forEach((child, index) => {
 				out.push({
 					entry: child,
 					stackKey: key,
 					stackCount: stack.length,
 					isChild: true,
 					stackExpanded: true,
+					stackHiddenCount: index === visibleChildren.length - 1 && hiddenCount > 0 ? hiddenCount : undefined,
 				});
-			}
+			});
 		}
 	}
 	return out;
@@ -422,6 +437,17 @@ export function NotificationFeed({
 	// Stacks are per day, keyed by the note's source. A collapsed stack shows
 	// its newest note plus a count; opening it lists the rest under it.
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+	/** Per-stack visible member cap when expanded, so a 90-item retry stack
+	 *  mounts a small first page instead of choking layout and GPU layers. */
+	const [stackLimits, setStackLimits] = useState<Readonly<Record<string, number>>>({});
+	const groupedRows = useMemo(
+		() =>
+			groups.map(({ group, entries: rows }) => ({
+				group,
+				rows: stackRows(group, rows, expanded, stackLimits),
+			})),
+		[groups, expanded, stackLimits],
+	);
 	/** The stack currently folding back into its head (phase 1 of a collapse):
 	 *  its members stay mounted while they travel, then unmount on landing. */
 	const [foldingKey, setFoldingKey] = useState<string | null>(null);
@@ -590,7 +616,7 @@ export function NotificationFeed({
 			next.set(key, element.getBoundingClientRect());
 		}
 		flipRects.current = next;
-	});
+	}, [visibleEntries, expanded, foldingKey, stackLimits]);
 
 	/** Cancel WAAPI transforms a previous fold left on this list's rows, so a
 	 *  filled-forwards fold-in cannot outlive the fold that replaces it. */
@@ -687,17 +713,20 @@ export function NotificationFeed({
 					fill: "forwards",
 				});
 			}
-			members.forEach((member, index) => {
+			const animatedMembers = members.slice(0, MAX_ANIMATED_MEMBERS);
+			const collapseStep = Math.min(18, Math.floor(60 / Math.max(1, animatedMembers.length)));
+			animatedMembers.forEach((member, index) => {
 				const dy = pending.headTop - member.getBoundingClientRect().top;
+				const delay = (animatedMembers.length - 1 - index) * collapseStep;
 				// Transform only: an opacity keyframe on the row makes its glass
 				// card a backdrop root for the whole fold (nothing to sample),
 				// so the members — and anything watching them — lost their
 				// frost mid-travel. The slide into the head slot carries it.
 				member.animate([{ transform: "none" }, { transform: `translateY(${dy}px) scale(0.99)` }], {
-					duration: FOLD_MS,
-					delay: (members.length - 1 - index) * 20,
+					duration: Math.max(120, FOLD_MS - delay),
+					delay,
 					easing,
-					fill: "backwards",
+					fill: "forwards",
 				});
 			});
 			list.dataset.animating = "true";
@@ -734,11 +763,14 @@ export function NotificationFeed({
 			if (Math.abs(dy) < 0.5) continue;
 			element.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration, easing });
 		}
-		// The members themselves unfold from the head card's slot: each starts
-		// tucked at the head and slides to its place, staggered behind the one
-		// above — the stack's own motion, not a fade at rest.
+		// The members themselves unfold from the head card's slot: cap both
+		// count and stagger so large stacks never pin dozens of cards on top
+		// of headTop (which compounds backdrop-filter saturation and stalls
+		// compositing).
 		if (expanded.has(pending.stackKey)) {
-			members.forEach((member, index) => {
+			const animatedMembers = members.slice(0, MAX_ANIMATED_MEMBERS);
+			const expandStep = Math.min(18, Math.floor(MAX_STAGGER_MS / Math.max(1, animatedMembers.length)));
+			animatedMembers.forEach((member, index) => {
 				const dy = pending.headTop - member.getBoundingClientRect().top;
 				if (Math.abs(dy) < 0.5) return;
 				// Transform only (see the fold-out twin above): the member
@@ -748,7 +780,7 @@ export function NotificationFeed({
 						{ transform: `translateY(${dy}px) scale(0.99)`, transformOrigin: "50% 0" },
 						{ transform: "none", transformOrigin: "50% 0" },
 					],
-					{ duration: 240, delay: index * 24, easing, fill: "backwards" },
+					{ duration: 220, delay: index * expandStep, easing, fill: "backwards" },
 				);
 			});
 		}
@@ -797,6 +829,12 @@ export function NotificationFeed({
 			setExpanded(previous => {
 				const next = new Set(previous);
 				next.delete(key);
+				return next;
+			});
+			setStackLimits(previous => {
+				if (!(key in previous)) return previous;
+				const next = { ...previous };
+				delete next[key];
 				return next;
 			});
 			setFoldingKey(previous => (previous === key ? null : previous));
@@ -895,10 +933,19 @@ export function NotificationFeed({
 		const day = notificationDayGroup(entry.createdAt, now);
 		const key = stackKeyOf(day, entry);
 		if (key) {
-			const size = entries.filter(
+			const stackItems = entries.filter(
 				item => notificationDayGroup(item.createdAt, now) === day && stackKeyOf(day, item) === key,
-			).length;
-			if (size > 1) setExpanded(previous => (previous.has(key) ? previous : new Set(previous).add(key)));
+			);
+			if (stackItems.length > 1) {
+				setExpanded(previous => (previous.has(key) ? previous : new Set(previous).add(key)));
+				const memberIndex = stackItems.findIndex(item => item.id === revealId);
+				if (memberIndex > STACK_INITIAL_VISIBLE) {
+					setStackLimits(previous => ({
+						...previous,
+						[key]: Math.max(previous[key] ?? STACK_INITIAL_VISIBLE, memberIndex),
+					}));
+				}
+			}
 		}
 		if (entry.silenced) setShowSilenced(true);
 		const frame = requestAnimationFrame(() =>
@@ -974,7 +1021,7 @@ export function NotificationFeed({
 		>
 			{silencedDisclosure}
 			<ul ref={listRef} className="gui-notification-groups">
-				{groups.map(({ group, entries: rows }) => (
+				{groupedRows.map(({ group, rows }) => (
 					<li key={group} className="gui-notification-group">
 						<div className="gui-notification-group-head">
 							<div className="gui-notification-group-label">{GROUP_LABEL[group]()}</div>
@@ -987,8 +1034,8 @@ export function NotificationFeed({
 							}}
 							className="gui-notification-group-rows"
 						>
-							{stackRows(group, rows, expanded).map(row => {
-								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds } = row;
+							{rows.map(row => {
+								const { entry, stackKey, stackCount, isChild, stackExpanded, stackIds, stackHiddenCount } = row;
 								const unread = !entry.read;
 								const active = entry.id === selectedId;
 								const copy = noteCopy(entry);
@@ -1012,7 +1059,7 @@ export function NotificationFeed({
 										data-stack-key={stackKey ?? undefined}
 										data-folding={foldingKey !== null && foldingKey === stackKey ? "true" : undefined}
 										className="gui-notification-item"
-										data-stack={stackKey ? "true" : undefined}
+										data-stack={collapsedStack ? "true" : undefined}
 										data-member={isChild ? "true" : undefined}
 									>
 										{/* The open group's own header sits ABOVE its newest
@@ -1034,7 +1081,7 @@ export function NotificationFeed({
 										 *  deck edges anchor to the CARD. Anchoring them to the
 										 *  item put the dismiss button over an open stack's
 										 *  header, because the header is also a child of it. */}
-										<div className="gui-notification-card" data-stack={stackKey ? "true" : undefined}>
+										<div className="gui-notification-card" data-stack={collapsedStack ? "true" : undefined}>
 											{/* The collapsed deck's shells: two blank glass cards
 											 *  scaled behind the head — the SAME geometry as the
 											 *  live deck under the bell (6/12px peeks, .97/.94),
@@ -1182,6 +1229,20 @@ export function NotificationFeed({
 													</span>
 												)}
 											</div>
+										)}
+										{stackKey && stackHiddenCount && stackHiddenCount > 0 && (
+											<button
+												type="button"
+												className="gui-notification-stack-more"
+												onClick={() =>
+													setStackLimits(previous => ({
+														...previous,
+														[stackKey]: (previous[stackKey] ?? STACK_INITIAL_VISIBLE) + STACK_PAGE_STEP,
+													}))
+												}
+											>
+												{t("shell.notificationShowMoreStack", { count: stackHiddenCount })}
+											</button>
 										)}
 									</li>
 								);

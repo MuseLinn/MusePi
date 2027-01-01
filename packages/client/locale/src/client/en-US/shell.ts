@@ -581,6 +581,7 @@ export const shell = {
 	"shell.notificationAskAgent": "Read this notification and tell me what to do about it.",
 	"shell.notificationUntitled": "Notification",
 	"shell.notificationCollapseStack": "Show fewer",
+	"shell.notificationShowMoreStack": "Show {count} more",
 	"shell.notificationClearStack": "Clear",
 	"shell.notificationClearStackConfirm": "Confirm",
 	"shell.notificationExpandStack": "Show all {count} notifications from {group}",

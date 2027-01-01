@@ -574,6 +574,7 @@ export const shell = {
 	"shell.notificationAskAgent": "请查看这条通知，并给出解决它的后续步骤。",
 	"shell.notificationUntitled": "通知",
 	"shell.notificationCollapseStack": "收起",
+	"shell.notificationShowMoreStack": "显示其余 {count} 条",
 	"shell.notificationClearStack": "清除",
 	"shell.notificationClearStackConfirm": "确认清除",
 	"shell.notificationExpandStack": "展开 {group} 的全部 {count} 条通知",

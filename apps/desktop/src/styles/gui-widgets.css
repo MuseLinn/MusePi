@@ -4510,9 +4510,9 @@
 	bottom: 0;
 	left: -80px;
 	pointer-events: none;
-	background: rgba(0, 0, 0, 0.02);
-	backdrop-filter: blur(2px);
-	-webkit-backdrop-filter: blur(2px);
+	background: color-mix(in oklab, var(--bg-base, #0e0e11) 36%, transparent);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
 	mask-image: linear-gradient(to right, transparent, black 80px);
 	-webkit-mask-image: linear-gradient(to right, transparent, black 80px);
 	opacity: 0;
@@ -4521,8 +4521,8 @@
 	 * because the whole layer only exists while the sheet is on screen. */
 	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
 	transition:
-		transform var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1),
-		opacity var(--gui-sheet-ms, 420ms) cubic-bezier(0.32, 0.72, 0, 1);
+		transform var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1),
+		opacity var(--gui-sheet-ms, 280ms) cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* `data-entered` is the layer's own two-phase flag, set on the frame AFTER the
@@ -4542,8 +4542,8 @@
 	pointer-events: auto;
 	transform: translate3d(calc(100% + var(--gui-sheet-clearance, 12px)), 0, 0);
 	transition-property: transform;
-	transition-duration: var(--gui-sheet-ms, 420ms);
-	transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+	transition-duration: var(--gui-sheet-ms, 280ms);
+	transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 	will-change: transform;
 }
 
@@ -4599,8 +4599,32 @@
 	min-width: 0;
 	border-radius: var(--radius-2xl);
 	background: var(--glass-card-bg);
+	backdrop-filter: blur(var(--glass-blur-regular, 8px));
+	-webkit-backdrop-filter: blur(var(--glass-blur-regular, 8px));
 	border: 1px solid var(--glass-hairline);
 	overflow: hidden;
+	animation: gui-notification-detail-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gui-notification-detail-in {
+	from {
+		opacity: 0;
+		transform: translateX(12px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.gui-motion-off .gui-notification-columns-detail {
+	animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.gui-notification-columns-detail {
+		animation: none;
+	}
 }
 
 /* A phone-width window has no room for two columns: the detail covers the
@@ -4766,14 +4790,7 @@
 }
 
 .gui-notification-group-label {
-	position: sticky;
-	top: 0;
-	/* Above the cards (z-index 2): the label floats over scrolling cards
-	 * instead of sliding underneath them. */
-	z-index: 3;
-	padding: 6px 8px 4px;
-	/* A label floating on the transparent panel, not on a painted header: an
-	 * opaque strip here would draw exactly the band the sheet avoids. */
+	padding: 4px 6px;
 	background: transparent;
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-xs);
@@ -4787,11 +4804,20 @@
  * direction, which made the header the card's left column and squeezed both
  * (measured: a 156px header beside a 224px card). */
 .gui-notification-item {
+	position: relative;
+	z-index: 2;
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
 	border-radius: var(--radius-2xl);
+	contain: layout style;
 	transition: background-color 120ms ease;
+}
+
+/* Expanded stack members sit below the head card (z-index 2) so they always
+ * unfold from underneath it rather than painting over the head or stack header. */
+.gui-notification-item[data-member="true"] {
+	z-index: 1;
 }
 
 /* A gap between cards, not a hairline between rows: each note is its own pane,
@@ -4801,8 +4827,9 @@
 }
 
 /* Every readable element in the panel is its own pane (KiroCrew's sheet
- * invariant): the row is a liquid-glass card over a fully transparent panel,
- * never a tinted row on an opaque list. */
+ * invariant): the row is a liquid-glass card over a translucent scrim.
+ * Use regular blur + restrained saturation on dense feed rows so scrolling
+ * stays smooth and overlapping cards during transitions never over-saturate. */
 .gui-notification-row-open {
 	/* Above the deck shells (z-index 0/1): the face is the head card, shells
 	 * peek from behind it. DOM order breaks the z-index tie with depth 1. */
@@ -4817,7 +4844,9 @@
 	padding: 10px 12px;
 	border: 0;
 	border-radius: inherit;
-	background: transparent;
+	--gui-liquid-glass-blur: var(--glass-blur-regular, 8px);
+	--gui-glass-saturate: 118%;
+	background: color-mix(in oklab, var(--glass-card-bg) 72%, transparent);
 	color: inherit;
 	font: inherit;
 	text-align: left;
@@ -4826,7 +4855,29 @@
 	 * clip: a long unbroken token in the title is wider than any track, and the
 	 * feed promotes the least overflow to a horizontal scrollbar. */
 	overflow: hidden;
-	transition: background-color 140ms ease, transform 140ms ease;
+	transition: background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+/* Subtle semantic edge accents so error/warning/success notices are scannable
+ * at a glance without loud fills. */
+.gui-notification-row-open[data-kind="error"]:not([data-active="true"]) {
+	background: color-mix(in oklab, var(--color-danger) 7%, color-mix(in oklab, var(--glass-card-bg) 78%, transparent));
+	box-shadow:
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-danger) 70%, transparent),
+		var(--glass-pane-shadow);
+}
+
+.gui-notification-row-open[data-kind="warning"]:not([data-active="true"]) {
+	background: color-mix(in oklab, var(--color-warning, var(--color-accent)) 6%, color-mix(in oklab, var(--glass-card-bg) 78%, transparent));
+	box-shadow:
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-warning, var(--color-accent)) 70%, transparent),
+		var(--glass-pane-shadow);
+}
+
+.gui-notification-row-open[data-kind="success"]:not([data-active="true"]) {
+	box-shadow:
+		inset 2.5px 0 0 color-mix(in oklab, var(--color-success, #30a46c) 65%, transparent),
+		var(--glass-pane-shadow);
 }
 
 .gui-notification-row-open[data-active="true"] {
@@ -4915,6 +4966,10 @@
 .gui-notification-row-open:not(.gui-notification-row-open--unread) .gui-notification-title {
 	color: var(--color-text-muted);
 	font-weight: 500;
+}
+
+.gui-notification-row-open:not(.gui-notification-row-open--unread) .gui-notification-message {
+	color: var(--color-text-faint);
 }
 
 .gui-notification-row-dismiss {
@@ -5119,28 +5174,26 @@
 	height: 6px;
 	border-radius: var(--radius-full);
 	background: var(--color-accent);
-	/* A breath, not a blink: unread asks for a glance without shouting. */
-	animation: gui-notification-dot-breathe 2.4s ease-in-out infinite;
+	/* Crisp static dot with soft halo: avoids running 100 simultaneous
+	 * infinite compositor animations when the feed holds many unread rows. */
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-accent) 22%, transparent);
 }
 
-@keyframes gui-notification-dot-breathe {
-	0%,
-	100% {
-		transform: scale(1);
-		opacity: 1;
-	}
-	50% {
-		transform: scale(1.35);
-		opacity: 0.55;
-	}
-}
-
-/* The day label and its clear share one header row; the label keeps the
- * sticky behaviour, the clear rides the same pill recipe as stack actions. */
+/* The day label and its clear share one sticky frosted header bar so they
+ * stay paired and legible over scrolling cards and bright wallpapers. */
 .gui-notification-group-head {
+	position: sticky;
+	top: 0;
+	z-index: 4;
 	display: flex;
 	align-items: center;
 	gap: 6px;
+	margin-bottom: 4px;
+	padding: 2px 4px;
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--bg-base, #121216) 68%, transparent);
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
 }
 
 .gui-notification-group-head .gui-notification-group-label {
@@ -5234,11 +5287,15 @@
  * owns. It sits above the head card rather than below the last note, which is
  * where macOS names the app a stack came from. */
 .gui-notification-stack-head {
+	position: relative;
+	z-index: 3;
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	margin: 0 2px 6px;
-	padding: 0 2px;
+	padding: 2px 6px;
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--bg-base, #121216) 44%, transparent);
 	/* Opacity only. A translate here moved the text while the card underneath
 	 * jumped by the row's height in the same frame, and two motions on one line
 	 * read as the text twitching — the row is what moves, so the label must not.
@@ -5350,6 +5407,45 @@
 	overflow: clip;
 }
 
+/* While a stack is mid-fold/unfold, moving members pass behind the head card:
+ * suspend per-member backdrop-filter compositing for those ~200ms so stacked
+ * moving cards never multiply backdrop saturation into a neon glow or stutter. */
+.gui-notification-group-rows[data-animating="true"] .gui-notification-item[data-member="true"] {
+	z-index: 0;
+}
+
+.gui-notification-group-rows[data-animating="true"]
+	.gui-notification-item[data-member="true"]
+	.gui-liquid-glass-frost {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	background: color-mix(in oklab, var(--glass-card-bg) 88%, transparent);
+}
+
+.gui-notification-stack-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	margin-top: 6px;
+	padding: 6px 12px;
+	border: 1px solid var(--glass-hairline);
+	border-radius: var(--radius-xl);
+	background: color-mix(in oklab, var(--glass-card-bg) 76%, transparent);
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--ui-font-size-xs);
+	font-weight: 500;
+	cursor: pointer;
+	transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.gui-notification-stack-more:hover {
+	color: var(--color-text);
+	background: color-mix(in oklab, var(--color-text) 8%, var(--glass-card-bg));
+	border-color: color-mix(in oklab, var(--color-text) 18%, transparent);
+}
+
 /* Transform only, never opacity: this animation rides the item, an
  * ANCESTOR of the member's glass pane, and an opacity below 1 on an
  * ancestor makes the pane a backdrop root — its frost vanished for the
@@ -5393,6 +5489,15 @@
 	color: var(--color-text-muted);
 	font-size: var(--ui-font-size-sm);
 	text-align: center;
+}
+
+.gui-notification-feed[data-variant="popover"] .gui-notification-empty {
+	width: 100%;
+	border-radius: var(--radius-2xl);
+	border: 1px solid var(--glass-hairline);
+	background: color-mix(in oklab, var(--glass-card-bg) 76%, transparent);
+	backdrop-filter: blur(var(--glass-blur-regular, 8px));
+	-webkit-backdrop-filter: blur(var(--glass-blur-regular, 8px));
 }
 
 .gui-notification-empty-icon {

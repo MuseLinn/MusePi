@@ -71,6 +71,7 @@ beforeEach(async () => {
 		return {
 			cancel: () => {},
 			finish: () => {},
+			finished: Promise.resolve(),
 			playState: "finished",
 			onfinish: null,
 		} as unknown as Animation;
@@ -245,5 +246,49 @@ describe("NotificationFeed fold motion", () => {
 		await act(async () => removeNotificationHistoryEntry(13));
 		await settle();
 		expect(transformFrames(animationsOn("Plain B")[0])[0]?.transform).toBe("translateY(66px)");
+	});
+
+	test("large stacks paginate on expand and cap WAAPI member animations and stagger", async () => {
+		await act(async () => {
+			clearNotificationHistory();
+			const now = Date.now();
+			for (let i = 0; i < 20; i++) {
+				recordNotificationHistory({
+					id: 100 + i,
+					kind: "warning",
+					title: "Notice",
+					message: `Rate limit retry ${i + 1}`,
+					source: "session:retry",
+					createdAt: now - (20 - i) * 1_000,
+				});
+			}
+		});
+
+		await openPopover();
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(1);
+
+		await act(async () => document.querySelector<HTMLButtonElement>('[data-collapsed-stack="true"]')!.click());
+		await settle();
+
+		// Head + first 8 members = 9 rows initially, with a Show more button for the remaining 11.
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(9);
+		const showMore = document.querySelector<HTMLButtonElement>(".gui-notification-stack-more");
+		expect(showMore).not.toBeNull();
+		expect(showMore?.textContent).toContain("11");
+
+		// Member animations are capped at 6 with bounded stagger (<= 84ms).
+		const memberAnims = animations.filter(record => record.element.dataset.member === "true");
+		expect(memberAnims.length).toBeLessThanOrEqual(6);
+		for (const anim of memberAnims) {
+			const delay =
+				typeof anim.options === "object" && anim.options ? (anim.options as KeyframeAnimationOptions).delay : 0;
+			expect(Number(delay ?? 0)).toBeLessThanOrEqual(84);
+		}
+
+		// Clicking Show more reveals the rest of the stack.
+		await act(async () => showMore!.click());
+		await settle();
+		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(20);
+		expect(document.querySelector(".gui-notification-stack-more")).toBeNull();
 	});
 });
