@@ -188,7 +188,11 @@ export function useSplashDismiss(settled: boolean): { mounted: boolean; fading: 
  * same two actions must work before a daemon connection exists, which is
  * why both are shell IPC calls and not daemon RPCs.
  */
-export function BootRecoveryActions(): ReactNode {
+export function BootRecoveryActions({
+	restartVariant = "primary",
+}: {
+	restartVariant?: "primary" | "secondary";
+} = {}): ReactNode {
 	const [busy, setBusy] = useState<"export" | "restart" | null>(null);
 	const [status, setStatus] = useState<{ text: string; failed: boolean } | null>(null);
 
@@ -232,7 +236,7 @@ export function BootRecoveryActions(): ReactNode {
 				{t("general.bootExportDiagnostics")}
 			</button>
 			<button
-				className="gui-btn gui-btn-primary"
+				className={restartVariant === "primary" ? "gui-btn gui-btn-primary" : "gui-btn"}
 				type="button"
 				disabled={busy !== null}
 				onClick={() => void runRestart()}

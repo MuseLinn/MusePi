@@ -22,7 +22,8 @@ import type { TargetStatusMap } from "@musepi/client-core/src/lib/connection/tar
 import type { ConnectionTarget } from "@musepi/client-core/src/lib/connection/targets";
 import type { WslRunner } from "@musepi/client-core/src/lib/connection/wsl";
 import { BootRecoveryActions } from "@musepi/client-ui-layout/src/client/StartupSplash";
-import type { ReactNode } from "react";
+import { Disclosure, Icon } from "@musepi/client-ui-primitives";
+import { type ReactNode, useEffect, useState } from "react";
 import { ConnectionManager } from "./ConnectionManager";
 import { formatConnectionError } from "./format-connection-error";
 
@@ -35,6 +36,12 @@ function GateErrorBanner({
 	platform?: string;
 	onCopy?(text: string): void;
 }): ReactNode {
+	const [copied, setCopied] = useState(false);
+	useEffect(() => {
+		if (!copied) return;
+		const timer = window.setTimeout(() => setCopied(false), 1500);
+		return () => window.clearTimeout(timer);
+	}, [copied]);
 	const formatted = formatConnectionError(raw, platform);
 	if (!formatted.summary) return null;
 	return (
@@ -51,17 +58,32 @@ function GateErrorBanner({
 				<div className="gui-conn-gate-cmd-row">
 					<code className="gui-conn-gate-cmd">{formatted.command}</code>
 					{onCopy && (
-						<button type="button" className="gui-btn gui-btn-xs" onClick={() => onCopy(formatted.command!)}>
-							{t("general.copy")}
+						<button
+							type="button"
+							className="gui-btn gui-btn-xs"
+							onClick={() => {
+								onCopy(formatted.command!);
+								setCopied(true);
+							}}
+						>
+							{copied ? t("settings.copied") : t("settings.copy")}
 						</button>
 					)}
 				</div>
 			)}
 			{formatted.detail && (
-				<details className="gui-conn-gate-error-details">
-					<summary className="gui-conn-gate-error-toggle">{t("settings.connectionDetails")}</summary>
+				<Disclosure
+					className="gui-conn-gate-error-details"
+					summaryClassName="gui-conn-gate-error-toggle"
+					summary={
+						<>
+							<Icon name="arrow-down-s" className="gui-conn-gate-chevron h-3.5 w-3.5" />
+							<span>{t("settings.connectionDetails")}</span>
+						</>
+					}
+				>
 					<pre className="gui-conn-gate-error-pre">{formatted.detail}</pre>
-				</details>
+				</Disclosure>
 			)}
 		</div>
 	);
@@ -163,7 +185,7 @@ export function ConnectionGate({
 									{busyTarget?.id === retryTarget.id ? t("settings.connecting") : t("general.retry")}
 								</button>
 							)}
-							<BootRecoveryActions />
+							<BootRecoveryActions restartVariant={retryTarget ? "secondary" : "primary"} />
 						</div>
 					</div>
 				) : (

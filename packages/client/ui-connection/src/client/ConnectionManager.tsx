@@ -62,7 +62,7 @@ import {
 } from "@musepi/client-core/src/lib/connection/wsl";
 import { normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
 import { BrandMark } from "@musepi/client-ui-layout/src/client/StartupSplash";
-import { Disclosure, Icon, type IconName } from "@musepi/client-ui-primitives";
+import { Disclosure, Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatConnectionError } from "./format-connection-error";
 
@@ -1049,7 +1049,11 @@ export function ConnectionManager({
 								title={t("settings.connectionDetails")}
 								onClick={() => setExpanded(isOpen ? null : target.id)}
 							>
-								<Icon name={isOpen ? "arrow-up-s" : "arrow-down-s"} className="h-3.5 w-3.5" />
+								<Icon
+									name="arrow-down-s"
+									className="h-3.5 w-3.5 gui-conn-row-chevron"
+									data-open={isOpen ? "true" : undefined}
+								/>
 							</button>
 						)}
 						{!recoveryMode && target.kind !== "local" && (
@@ -1103,7 +1107,7 @@ export function ConnectionManager({
 						</button>
 					</span>
 				</div>
-				{isOpen && (
+				<Reveal open={isOpen}>
 					<div className="gui-conn-detail">
 						{error && (
 							<p className="gui-conn-error" role="alert">
@@ -1176,7 +1180,7 @@ export function ConnectionManager({
 							<p className="gui-conn-note">{t("settings.connectionWslForwardingNote")}</p>
 						)}
 					</div>
-				)}
+				</Reveal>
 			</li>
 		);
 	};
