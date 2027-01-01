@@ -13,7 +13,7 @@
  */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { Badge, Badges, Kv, KvGrid, Note, Output, PathText, Row } from "../parts";
+import { Badge, Badges, JsonBlock, Kv, KvGrid, Note, Output, PathText, Row } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { isRecord, num, resultTextOf, str, truncate } from "../util";
 
@@ -425,7 +425,7 @@ function Body({ name, args, result }: ToolRenderProps): ReactNode {
 					{payload.provider !== null && <Kv k={t("tools.provider")}>{payload.provider}</Kv>}
 					{payload.method !== null && <Kv k={t("tools.method")}>{payload.method}</Kv>}
 				</KvGrid>
-				<Output text={JSON.stringify(payload.data, null, 2)} variant="code" maxLines={20} />
+				<JsonBlock value={payload.data} maxLines={20} />
 			</>
 		);
 	}

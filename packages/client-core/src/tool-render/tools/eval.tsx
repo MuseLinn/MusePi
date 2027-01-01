@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import { Badges, CodeBlock, InvalidArg, Note, Output, ResultImages, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
-import { argsDigest, detailsRecord, isRecord, normalizeWs, num, str, truncate } from "../util";
+import { argsDigest, detailsRecord, formatJson, isRecord, normalizeWs, num, str, truncate } from "../util";
 
 interface EvalCell {
 	lang: string;
@@ -363,15 +363,7 @@ function Body({ name, args, result }: ToolRenderProps): ReactNode {
 	}
 
 	const jsonOutputs = Array.isArray(details?.jsonOutputs) ? details.jsonOutputs : [];
-	const jsonText = jsonOutputs
-		.map(v => {
-			try {
-				return JSON.stringify(v, null, 2) ?? String(v);
-			} catch {
-				return String(v);
-			}
-		})
-		.join("\n");
+	const jsonText = jsonOutputs.map(v => formatJson(v) || String(v)).join("\n");
 	const notice = str(details?.notice);
 
 	return (

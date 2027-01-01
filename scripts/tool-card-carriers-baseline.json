@@ -1,25 +1,3 @@
 {
-	"counts": {
-		"packages/client-core/src/tool-render/tools/bash.tsx": {
-			"raw-json-dump": 1
-		},
-		"packages/client-core/src/tool-render/tools/browser-structured.tsx": {
-			"raw-json-dump": 2
-		},
-		"packages/client-core/src/tool-render/tools/debug.tsx": {
-			"raw-json-dump": 1
-		},
-		"packages/client-core/src/tool-render/tools/eval.tsx": {
-			"raw-json-dump": 1
-		},
-		"packages/client-core/src/tool-render/tools/plugins.tsx": {
-			"raw-json-dump": 1
-		},
-		"packages/client-core/src/tool-render/tools/resolve.tsx": {
-			"raw-json-dump": 1
-		},
-		"packages/client-core/src/tool-render/tools/yield.tsx": {
-			"raw-json-dump": 1
-		}
-	}
+	"counts": {}
 }

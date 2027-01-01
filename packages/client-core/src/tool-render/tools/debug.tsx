@@ -1,7 +1,7 @@
 /** `debug` — DAP debugger sessions: launch/attach, breakpoints, stepping, evaluate. */
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { Badge, CodeBlock, Kv, KvGrid, PathText, ResultText } from "../parts";
+import { Badge, CodeBlock, JsonBlock, Kv, KvGrid, PathText, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
 import { detailsRecord, display, isRecord, normalizeWs, num, str, truncate } from "../util";
 
@@ -157,21 +157,12 @@ function Body(props: ToolRenderProps): ReactNode {
 		);
 	}
 
-	let customArgsJson = "";
-	if (isRecord(args.arguments)) {
-		try {
-			customArgsJson = JSON.stringify(args.arguments, null, 2) ?? "";
-		} catch {
-			customArgsJson = "";
-		}
-	}
-
 	const snapshot = snapshotOf(result);
 	return (
 		<>
 			{argRows.length > 0 && <KvGrid>{argRows}</KvGrid>}
 			{expression !== null && <CodeBlock code={expression} title={t("tools.expression")} maxLines={8} />}
-			{customArgsJson && <CodeBlock code={customArgsJson} lang="json" title={t("tools.arguments")} maxLines={10} />}
+			{isRecord(args.arguments) && <JsonBlock value={args.arguments} title={t("tools.arguments")} maxLines={10} />}
 			{snapshot && (
 				<KvGrid>
 					{snapshot.id !== null && <Kv k={t("settings.session2")}>{snapshot.id}</Kv>}

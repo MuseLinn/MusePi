@@ -14,7 +14,7 @@ import { t } from "../../i18n/index.js";
 import type { Tone } from "../parts";
 import { Badge, Badges, Kv, KvGrid, Note, ResultText } from "../parts";
 import type { ToolRenderer, ToolRenderProps } from "../types";
-import { detailsRecord, isRecord, normalizeWs, str, truncate } from "../util";
+import { detailsRecord, display, isRecord, normalizeWs, str, truncate } from "../util";
 
 type ResolveKind = "apply" | "discard" | "propose";
 
@@ -90,15 +90,7 @@ function Body(props: ToolRenderProps): ReactNode {
 	if (card.extra) {
 		for (const k in card.extra) {
 			const v = card.extra[k];
-			let text: string;
-			if (typeof v === "string") text = v;
-			else {
-				try {
-					text = JSON.stringify(v) ?? String(v);
-				} catch {
-					text = String(v);
-				}
-			}
+			const text = display(v);
 			extraRows.push(
 				<Kv key={k} k={k}>
 					{truncate(normalizeWs(text), 200)}

@@ -53,6 +53,20 @@ export function display(value: unknown): string {
 }
 
 /**
+ * Pretty-print a structured value as 2-space indented JSON for tool cards.
+ * Returns `""` for `undefined`, and falls back safely to `String(value)` on
+ * circular structures so renderers never need hand-rolled try/catch blocks.
+ */
+export function formatJson(value: unknown): string {
+	if (value === undefined) return "";
+	try {
+		return JSON.stringify(value, null, 2) ?? String(value);
+	} catch {
+		return String(value);
+	}
+}
+
+/**
  * Replace `/Users/<x>` / `/home/<x>` prefix with `~` for display.
  *
  * Folds only the home prefix — never elides path segments (tool cards need

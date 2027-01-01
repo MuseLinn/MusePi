@@ -10,7 +10,16 @@ import { t } from "../i18n/index.js";
 import { diffWords } from "./diff-words.js";
 import { diffLayoutPref } from "./parts-shared";
 import type { ToolRenderHost, ToolResultImage, ToolResultLike } from "./types";
-import { getHljs, homePath, replaceTabs, resultImagesOf, resultTextOf, resultVideosOf, stripAnsi } from "./util";
+import {
+	formatJson,
+	getHljs,
+	homePath,
+	replaceTabs,
+	resultImagesOf,
+	resultTextOf,
+	resultVideosOf,
+	stripAnsi,
+} from "./util";
 
 export type Tone = "accent" | "ok" | "err" | "warn";
 
@@ -170,7 +179,9 @@ export function Output({
 				<button type="button" className="tv-expand" onClick={() => setExpanded(v => !v)}>
 					{expanded
 						? t("tools.collapse")
-						: t("tools.moreLinesWithCount", { count: String(lines.length - maxLines) })}
+						: t("tools.moreLinesWithCount", {
+								count: String(lines.length - maxLines),
+							})}
 				</button>
 			)}
 		</div>
@@ -208,6 +219,25 @@ export function CodeBlock({
 			dataLang={dataLang}
 		/>
 	);
+}
+
+/** Pretty-printed JSON block built on Output. Renders nothing for empty/undefined values. */
+export function JsonBlock({
+	value,
+	title,
+	maxLines = 14,
+	variant = "code",
+	className,
+}: {
+	value: unknown;
+	title?: string;
+	maxLines?: number;
+	variant?: "code" | "plain";
+	className?: string;
+}): ReactNode {
+	const text = formatJson(value);
+	if (!text) return null;
+	return <Output text={text} lang="json" maxLines={maxLines} variant={variant} title={title} className={className} />;
 }
 
 /**
@@ -266,7 +296,9 @@ export function ResultImages({ result }: { result: ToolResultLike | undefined })
 					type="button"
 					style={{ all: "unset", display: "inline-flex" }}
 					onClick={() => openImage(img)}
-					aria-label={t("tools.openToolResultImageWithCount", { count: String(i + 1) })}
+					aria-label={t("tools.openToolResultImageWithCount", {
+						count: String(i + 1),
+					})}
 				>
 					<img
 						className="tv-img"
@@ -388,7 +420,13 @@ function pairDiffRows(lines: string[]): SideRow[] {
 		// misclassify it as a gap and render "…" in both panes.
 		if (line.length === 0) {
 			flush();
-			out.push({ kind: "gap", left: null, right: null, oldNo: null, newNo: null });
+			out.push({
+				kind: "gap",
+				left: null,
+				right: null,
+				oldNo: null,
+				newNo: null,
+			});
 			continue;
 		}
 		const hunk = HUNK_RE.exec(line);
@@ -396,12 +434,24 @@ function pairDiffRows(lines: string[]): SideRow[] {
 			flush();
 			oldLine = Number(hunk[1]);
 			newLine = Number(hunk[2]);
-			out.push({ kind: "hunk", left: line, right: null, oldNo: null, newNo: null });
+			out.push({
+				kind: "hunk",
+				left: line,
+				right: null,
+				oldNo: null,
+				newNo: null,
+			});
 			continue;
 		}
 		if (line.startsWith("---") || line.startsWith("+++")) {
 			flush();
-			out.push({ kind: "header", left: line, right: null, oldNo: null, newNo: null });
+			out.push({
+				kind: "header",
+				left: line,
+				right: null,
+				oldNo: null,
+				newNo: null,
+			});
 			continue;
 		}
 		if (line.startsWith("-")) {
@@ -820,7 +870,11 @@ export function DiffBlock({
 			if (!alive) return;
 			const toLines = (out: string | null): string[] | null =>
 				out == null ? null : highlightToCodeHtml(out).split("\n").slice(0, -1); // drop trailing newline slot
-			setHl({ inline: toLines(inlineOut), left: toLines(leftOut), right: toLines(rightOut) });
+			setHl({
+				inline: toLines(inlineOut),
+				left: toLines(leftOut),
+				right: toLines(rightOut),
+			});
 		})();
 		return () => {
 			alive = false;
@@ -839,7 +893,9 @@ export function DiffBlock({
 				<button type="button" className="tv-expand" onClick={() => setExpanded(v => !v)}>
 					{expanded
 						? t("tools.collapse")
-						: t("tools.moreLinesWithCount", { count: String(lines.length - maxLines) })}
+						: t("tools.moreLinesWithCount", {
+								count: String(lines.length - maxLines),
+							})}
 				</button>
 			)}
 		</div>

@@ -12,11 +12,16 @@ const SHELL_SAFE = /^[\w@%+=:,./-]+$/;
 /** Footer appended by the bash tool when long output was spilled to an artifact. */
 const ARTIFACT_NOTICE = /\[raw output: artifact:\/\/([\w-]+)\]/;
 
+function quoteShellEnvValue(v: string): string {
+	const escaped = v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+	return `"${escaped}"`;
+}
+
 function envPrefix(env: Record<string, unknown>): string {
 	const parts: string[] = [];
 	for (const k in env) {
 		const v = display(env[k]);
-		parts.push(`${k}=${SHELL_SAFE.test(v) ? v : JSON.stringify(v)}`);
+		parts.push(`${k}=${SHELL_SAFE.test(v) ? v : quoteShellEnvValue(v)}`);
 	}
 	return parts.join(" ");
 }

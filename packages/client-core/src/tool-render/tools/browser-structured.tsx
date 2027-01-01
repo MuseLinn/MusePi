@@ -2,9 +2,9 @@ import { Disclosure } from "@musepi/client-ui-primitives/src/client/Disclosure";
 import { Camera, FileText, Globe, ListChecks, MessageSquareWarning, MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.js";
-import { Output } from "../parts";
+import { JsonBlock, Output } from "../parts";
 import type { ToolRenderProps } from "../types";
-import { detailsRecord, homePath, isRecord, str } from "../util";
+import { detailsRecord, display, homePath, isRecord, str } from "../util";
 
 interface StructuredDetails {
 	status?: Record<string, unknown>;
@@ -117,13 +117,7 @@ function WaitCard({ result, raw }: { result: Record<string, unknown>; raw?: stri
 			<div className="tv-browser-structured-head">
 				<span>{t("tools.browserLastObserved")}</span>
 			</div>
-			<Output
-				text={JSON.stringify(result.lastObserved, null, 2)}
-				lang="json"
-				variant="plain"
-				maxLines={24}
-				className="tv-browser-text-content"
-			/>
+			<JsonBlock value={result.lastObserved} variant="plain" maxLines={24} className="tv-browser-text-content" />
 			<RawData value={raw} />
 		</section>
 	);
@@ -284,7 +278,9 @@ function TextCard({ page, raw }: { page: Record<string, unknown>; raw?: string }
 				<Row label={t("tools.browserScope")} value={str(page.scope) ?? "viewport"} mono />
 				<Row
 					label={t("tools.browserPageText")}
-					value={t("tools.browserBlocksWithCount", { count: String(page.blockCount ?? 0) })}
+					value={t("tools.browserBlocksWithCount", {
+						count: String(page.blockCount ?? 0),
+					})}
 				/>
 				<Row label={t("tools.browserTruncated")} value={bool(page.truncated)} />
 				<Row label={t("tools.browserScanTruncated")} value={bool(page.scanTruncated)} />
@@ -313,7 +309,9 @@ function ScreenshotCard({ shot, raw }: { shot: Record<string, unknown>; raw?: st
 				{typeof shot.bytes === "number" && (
 					<Row
 						label={t("tools.browserSize")}
-						value={t("tools.browserBytesWithCount", { count: String(shot.bytes) })}
+						value={t("tools.browserBytesWithCount", {
+							count: String(shot.bytes),
+						})}
 					/>
 				)}
 				{str(shot.capturedAt) && <Row label={t("tools.browserCapturedAt")} value={str(shot.capturedAt)!} mono />}
@@ -751,12 +749,8 @@ function restValue(value: unknown): string | null {
 	if (typeof value === "number") return Number.isFinite(value) ? String(value) : null;
 	if (typeof value === "string") return value.length > 120 ? `${value.slice(0, 117)}…` : value;
 	if (Array.isArray(value) || typeof value === "object") {
-		try {
-			const text = JSON.stringify(value);
-			return text.length <= 160 ? text : null;
-		} catch {
-			return null;
-		}
+		const text = display(value);
+		return text.length > 0 && text.length <= 160 ? text : null;
 	}
 	return null;
 }
