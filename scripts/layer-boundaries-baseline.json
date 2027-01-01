@@ -5,11 +5,7 @@
 	},
 	"reverse-to-tools": {
 		"eval/agent-bridge.ts": 1,
-		"eval/confinement.ts": 3,
-		"eval/js/context-manager.ts": 1,
-		"eval/js/tool-bridge.ts": 1,
-		"task/executor.ts": 1,
-		"task/index.ts": 2,
-		"task/render.ts": 2
+		"task/index.ts": 1,
+		"task/render.ts": 1
 	}
 }

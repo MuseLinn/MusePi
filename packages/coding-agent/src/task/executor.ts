@@ -27,6 +27,7 @@ import { buildServiceTierByFamily, resolveSubagentServiceTier } from "../config/
 import { Settings } from "../config/settings";
 import { type SettingPath, SETTINGS_SCHEMA } from "../config/settings-schema";
 import { connectorServerNameForScope, toolsForConnectorScopes } from "../connectors/scope";
+import { resolveEvalBackends } from "../eval/backends";
 import type { ToolPathWithSource } from "../extensibility/custom-tools";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import { runExtensionCompact, runExtensionSetModel } from "../extensibility/extensions/compact-handler";
@@ -55,7 +56,6 @@ import { SessionManager } from "../session/session-manager";
 import { truncateTail } from "../session/streaming-output";
 import { type ConfiguredThinkingLevel, prewalkWouldBeNoop, resolveTaskEffortLevel, type TaskEffort } from "../thinking";
 import type { ContextFileEntry, ToolSession } from "../tools";
-import { resolveEvalBackends } from "../tools/eval-backends";
 import type { EventBus } from "../utils/event-bus";
 import { resolveVisionCapableModel } from "../utils/image-vision-fallback";
 import { normalizeSchema } from "../utils/jtd-to-json-schema";

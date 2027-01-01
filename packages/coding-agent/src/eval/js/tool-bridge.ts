@@ -4,7 +4,7 @@ import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-ag
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
-import { jsonSchemaToTsType } from "../../tools/run-code-signatures";
+import { jsonSchemaToTsType } from "../../utils/json-schema-ts";
 import { ToolError } from "../../utils/tool-errors";
 import { runEvalAgent } from "../agent-bridge";
 import {

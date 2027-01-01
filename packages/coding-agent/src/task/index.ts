@@ -26,7 +26,7 @@ import taskDescriptionTemplate from "../prompts/tools/task.md" with { type: "tex
 import { formatBytes, formatDuration } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
 import { TASK_EFFORTS, type TaskEffort } from "../thinking";
-import { truncateForPrompt } from "../tools/approval";
+import { truncateForPrompt } from "../utils/prompt-truncate";
 import { isReadOnlyAgent } from "./read-only-policy";
 import { isScoutSpawnable, resolveSpawnPolicy } from "./spawn-policy";
 import {

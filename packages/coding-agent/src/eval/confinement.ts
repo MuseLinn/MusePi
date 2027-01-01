@@ -7,10 +7,10 @@
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import type { SandboxMode, SandboxPolicy } from "@musepi/sandbox";
 import type { ToolSession } from "../tools";
-import { resolveApprovalMode } from "../tools/approval-mode";
 import type { SandboxSurface } from "../tools/context";
-import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../tools/execution/confine";
-import { confineArgv } from "../tools/execution/sandbox-provider";
+import { resolveApprovalMode } from "../utils/approval-mode";
+import { ConfinementRequiredError, needsConfinement, resolveSandboxMode } from "../utils/sandbox-confine";
+import { confineArgv } from "../utils/sandbox-provider";
 
 export interface EvalConfinementSpec {
 	mode: SandboxMode;

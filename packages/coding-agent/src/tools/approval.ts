@@ -13,8 +13,10 @@
  */
 import type { AgentTool, ToolApprovalDecision, ToolTier } from "@musepi/pi-agent-core";
 import { t } from "../i18n";
+import { truncateForPrompt } from "../utils/prompt-truncate";
 
 export type { ToolApproval, ToolApprovalDecision, ToolTier } from "@musepi/pi-agent-core";
+export { truncateForPrompt };
 
 export type ApprovalPolicy = "allow" | "deny" | "prompt";
 
@@ -69,8 +71,6 @@ const APPROVAL_MODE_MAX_TIER: Record<ApprovalMode, ToolTier> = {
 	review: "write",
 	yolo: "exec",
 };
-
-const DEFAULT_PROMPT_TRUNCATE_CHARS = 2000;
 
 /** Best-effort conversion of an arbitrary user-supplied value to a policy. */
 export function normalizeApprovalPolicy(value: unknown): ApprovalPolicy | undefined {
@@ -345,12 +345,6 @@ export function requiresApproval(
 		};
 	}
 	return { required: false };
-}
-
-export function truncateForPrompt(value: string, maxChars = DEFAULT_PROMPT_TRUNCATE_CHARS): string {
-	if (value.length <= maxChars) return value;
-	const omitted = value.length - maxChars;
-	return `${value.slice(0, maxChars)}[…${omitted}ch elided…]`;
 }
 
 /**
