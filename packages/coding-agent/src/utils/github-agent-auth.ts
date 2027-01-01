@@ -25,8 +25,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { activeTokenForHost, type GitAccountRecord, repoBindingAccount } from "../daemon/git-accounts";
-import { canonicalRepoPathKey, canonicalRepoRemoteKey, isRemoteUrl, parseRemoteOrigin } from "../daemon/git-origin";
+import { activeTokenForHost, type GitAccountRecord, repoBindingAccount } from "../git/accounts";
+import { canonicalRepoPathKey, canonicalRepoRemoteKey, isRemoteUrl, parseRemoteOrigin } from "../git/origin";
 import { notifyAgentSecretSaved } from "../secrets/agent-runtime";
 
 export interface AgentGithubAuth {

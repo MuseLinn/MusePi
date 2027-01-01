@@ -28,6 +28,7 @@ const L0_PURE_FILES = new Set([
 	"eval/js/quickjs-core.ts",
 	"eval/js/shared/redaction.ts",
 	"task/budget-guard.ts",
+	"task/review-findings.ts",
 	"bots/record-id.ts",
 	"irc/shared-board.ts",
 	"irc/coordination-names.ts",

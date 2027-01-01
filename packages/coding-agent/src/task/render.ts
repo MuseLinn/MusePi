@@ -25,6 +25,9 @@ import {
 	truncateToWidth,
 } from "../render/render-utils";
 import { getMarkdownTheme, type Theme } from "../render/theme/theme";
+import { framedBlock, renderStatusLine } from "../tui";
+import { stripGeneratedOutputNotice, stripRawOutputArtifactNotice } from "../utils/output-notices";
+import { repairDoubleEncodedJsonString } from "./repair-args";
 import {
 	type FindingDetails,
 	type FindingPriority,
@@ -32,10 +35,7 @@ import {
 	parseFindingDetails,
 	PRIORITY_LABELS,
 	type SubmitReviewDetails,
-} from "../tools/review";
-import { framedBlock, renderStatusLine } from "../tui";
-import { stripGeneratedOutputNotice, stripRawOutputArtifactNotice } from "../utils/output-notices";
-import { repairDoubleEncodedJsonString } from "./repair-args";
+} from "./review-findings";
 import { subprocessToolRegistry } from "./subprocess-tool-registry";
 import type { AgentProgress, SingleResult, TaskItem, TaskParams, TaskToolDetails, YieldItem } from "./types";
 import { assembleYieldResult } from "./yield-assembly";

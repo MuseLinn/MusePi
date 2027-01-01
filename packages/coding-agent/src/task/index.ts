@@ -18,17 +18,34 @@ import type { AgentTool, AgentToolResult, AgentToolUpdateCallback } from "@musep
 import type { Usage } from "@musepi/pi-ai";
 import { $env, logger, prompt } from "@musepi/pi-utils";
 import type { ToolSession } from "..";
+import type { AsyncJobManager } from "../async";
+import { hasResolvableTranscript } from "../internal-urls/registry-helpers";
 import { isIrcEnabled } from "../irc/availability";
 import subagentUserPromptTemplate from "../prompts/system/subagent-user-prompt.md" with { type: "text" };
 import taskAsyncContractTemplate from "../prompts/tools/task-async-contract.md" with { type: "text" };
 import taskSummaryTemplate from "../prompts/tools/task-summary.md" with { type: "text" };
 import taskDescriptionTemplate from "../prompts/tools/task.md" with { type: "text" };
+import { AgentRegistry } from "../registry/agent-registry";
 import { formatBytes, formatDuration } from "../render/render-utils";
 import type { Theme } from "../render/theme/theme";
 import { TASK_EFFORTS, type TaskEffort } from "../thinking";
 import { truncateForPrompt } from "../utils/prompt-truncate";
+import { setAgentDetachHandle } from "./detach-registry";
+import { adoptRunningSpawn, createAdoptedResult, isAdoptedResult } from "./detach-spawn";
+import { discoverAgents, type DiscoveryResult } from "./discovery";
+import { generateTaskName } from "./name-generator";
+import { AgentOutputManager } from "./output-manager";
+import { mapWithConcurrencyLimitAllSettled, Semaphore } from "./parallel";
 import { isReadOnlyAgent } from "./read-only-policy";
+import { renderCall as renderTaskCall, renderResult } from "./render";
+import { repairTaskParams } from "./repair-args";
 import { isScoutSpawnable, resolveSpawnPolicy } from "./spawn-policy";
+import {
+	resolveEffectiveSubagentPolicy,
+	runStructuredSubagent,
+	StructuredSubagentError,
+	type StructuredSubagentResult,
+} from "./structured-subagent";
 import {
 	type AgentDefinition,
 	type AgentProgress,
@@ -40,25 +57,6 @@ import {
 	type TaskToolDetails,
 	type TaskToolSchemaInstance,
 } from "./types";
-// Import review tools for side effects (registers subagent tool handlers)
-import "../tools/review";
-import type { AsyncJobManager } from "../async";
-import { hasResolvableTranscript } from "../internal-urls/registry-helpers";
-import { AgentRegistry } from "../registry/agent-registry";
-import { setAgentDetachHandle } from "./detach-registry";
-import { adoptRunningSpawn, createAdoptedResult, isAdoptedResult } from "./detach-spawn";
-import { discoverAgents, type DiscoveryResult } from "./discovery";
-import { generateTaskName } from "./name-generator";
-import { AgentOutputManager } from "./output-manager";
-import { mapWithConcurrencyLimitAllSettled, Semaphore } from "./parallel";
-import { renderCall as renderTaskCall, renderResult } from "./render";
-import { repairTaskParams } from "./repair-args";
-import {
-	resolveEffectiveSubagentPolicy,
-	runStructuredSubagent,
-	StructuredSubagentError,
-	type StructuredSubagentResult,
-} from "./structured-subagent";
 
 function renderSubagentUserPrompt(assignment: string): string {
 	return prompt.render(subagentUserPromptTemplate, {

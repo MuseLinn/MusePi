@@ -16,7 +16,7 @@ import type {
 	BotActivityStatus,
 } from "@musepi/pi-wire";
 import { BOT_ACTIVITY_DEFAULT_LIMIT, BOT_ACTIVITY_MAX_LIMIT } from "@musepi/pi-wire";
-import { type CronRun, type CronTask, loadCronRuns, targetOf } from "../daemon/crons";
+import { type CronRun, type CronTask, loadCronRuns, targetOf } from "../config/crons-store";
 import { helpersForBot } from "./helpers/store";
 import { readBot } from "./store";
 import { listBotWorks } from "./work";

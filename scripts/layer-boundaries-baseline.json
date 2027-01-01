@@ -1,11 +1,1 @@
-{
-	"reverse-to-daemon": {
-		"bots/activity.ts": 1,
-		"utils/github-agent-auth.ts": 2
-	},
-	"reverse-to-tools": {
-		"eval/agent-bridge.ts": 1,
-		"task/index.ts": 1,
-		"task/render.ts": 1
-	}
-}
+{}

@@ -5,11 +5,9 @@
  * are deliberately separate:
  *
  *   1. **Which mode does this execution run under?** `review` is the interesting one: it
- *      auto-approves up to `write` and hands `exec` calls to the approval model — and up to
- *      now the model's approval was the ONLY thing between a command and the filesystem.
- *      ds-bot pairs that decision with `setSandboxMode(workspace-write)`; this is the same
- *      pairing, so "the model said yes" means "yes inside the workspace" rather than
- *      "yes, everywhere".
+ *      auto-approves up to `write` and hands `exec` calls to the approval model — pairing
+ *      that decision with `workspace-write` confinement so "the model said yes" means
+ *      "yes inside the workspace" rather than "yes, everywhere".
  *   2. **What happens when confinement is unavailable?** It fails closed (see
  *      `SANDBOX_UNAVAILABLE` in @musepi/sandbox): running unconfined because the runner is
  *      missing would silently remove the boundary the mode promised.
@@ -58,9 +56,8 @@ export function sandboxModeFor(approvalMode: ApprovalMode): SandboxMode {
  * mode the approval level implies ({@link sandboxModeFor}). "auto" and
  * unrecognised values fall back to the approval-derived mode, so an older
  * settings file can never widen confinement by typo alone — it can only
- * keep the level's own promise. This is the DSH-style knob split: sandbox
- * and approval resolve independently, and either can be pinned without
- * changing the other.
+ * keep the level's own promise. Sandbox and approval resolve independently,
+ * so either knob can be pinned without changing the other.
  * @param approvalMode - the resolved approval level for this call.
  * @param override - the raw `tools.sandboxMode` setting value, if any.
  * @returns the sandbox mode to enforce.
