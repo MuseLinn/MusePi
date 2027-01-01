@@ -234,13 +234,15 @@ const EXPLORE_TOOLS = new Set([
 	"fetch",
 	"web-search",
 	"web_search",
+	"image_search",
+	"reverse_image_search",
 	"inspect-image",
 	"inspect_image",
 ]);
 
 /** Web research tools — counted as their own segment, not as codebase
  *  exploration (openchamber's "researched" clause). */
-const WEB_TOOLS = new Set(["fetch", "web-search"]);
+const WEB_TOOLS = new Set(["fetch", "web-search", "web_search", "image_search", "reverse_image_search"]);
 
 /** Aggregate file-change stats from one edit/apply_patch toolResult's
  *  details — `details.diff` + `details.path` for single-file results,

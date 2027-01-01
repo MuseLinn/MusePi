@@ -25,6 +25,7 @@ import { githubRenderer } from "./tools/github";
 import { globRenderer } from "./tools/glob";
 import { goalRenderer } from "./tools/goal";
 import { grepRenderer } from "./tools/grep";
+import { imageSearchRenderer, reverseImageSearchRenderer } from "./tools/image-search";
 import { inspectImageRenderer } from "./tools/inspect-image";
 import { ircRenderer } from "./tools/irc";
 import { jobRenderer } from "./tools/job";
@@ -194,6 +195,8 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		vibe_wait: vibeRenderer,
 		vibe_kill: vibeRenderer,
 		vibe_list: vibeRenderer,
+		image_search: imageSearchRenderer,
+		reverse_image_search: reverseImageSearchRenderer,
 		wait_for_script: waitForScriptRenderer,
 		web_search: webSearchRenderer,
 		write: writeRenderer,

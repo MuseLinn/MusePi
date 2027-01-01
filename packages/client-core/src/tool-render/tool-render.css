@@ -3367,3 +3367,235 @@
 	align-self: flex-start;
 	margin-top: 2px;
 }
+
+/* ---- image_search & reverse_image_search thumbnail card grid ---- */
+
+.tv-imgsearch {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.tv-imgsearch-loading {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.tv-imgsearch-loading-label {
+	color: var(--tv-muted);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tv-imgsearch-guess {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 6px 10px;
+	border: 1px solid color-mix(in oklab, var(--tv-accent) 28%, var(--tv-border));
+	border-radius: var(--radius-lg);
+	background: color-mix(in oklab, var(--tv-accent) 7%, transparent);
+	font-size: 12px;
+}
+
+.tv-imgsearch-guess-k {
+	color: var(--tv-muted);
+	font-size: 11px;
+}
+
+.tv-imgsearch-guess-v {
+	color: var(--tv-fg);
+	font-weight: 600;
+}
+
+.tv-imgsearch-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+	gap: 8px;
+	min-width: 0;
+}
+
+.tv-imgsearch-card {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid color-mix(in oklab, var(--tv-border) 88%, transparent);
+	border-radius: var(--radius-lg);
+	background: var(--tv-inset);
+	transition: border-color 140ms ease, transform 140ms ease;
+}
+
+.tv-imgsearch-card:hover {
+	border-color: color-mix(in oklab, var(--tv-accent) 42%, var(--tv-border));
+}
+
+.tv-imgsearch-media {
+	position: relative;
+	display: block;
+	aspect-ratio: 4 / 3;
+	width: 100%;
+	overflow: hidden;
+	background: color-mix(in oklab, var(--tv-fg) 5%, transparent);
+	text-decoration: none;
+}
+
+.tv-imgsearch-thumb {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transition: transform 200ms ease;
+}
+
+.tv-imgsearch-card:hover .tv-imgsearch-thumb {
+	transform: scale(1.03);
+}
+
+.tv-imgsearch-dims {
+	position: absolute;
+	right: 6px;
+	bottom: 6px;
+	padding: 1px 5px;
+	border-radius: var(--radius-sm);
+	background: oklch(0.14 0.01 60 / 74%);
+	color: oklch(0.96 0.01 80);
+	font-family: var(--tv-mono);
+	font-size: 10px;
+	line-height: 1.35;
+	backdrop-filter: blur(4px);
+}
+
+.tv-imgsearch-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	color: var(--tv-faint);
+	font-family: var(--tv-mono);
+	font-size: 11px;
+	letter-spacing: 0.08em;
+}
+
+.tv-imgsearch-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	padding: 7px 8px 8px;
+	min-width: 0;
+}
+
+.tv-imgsearch-title {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: var(--tv-fg);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.35;
+	text-decoration: none;
+}
+
+a.tv-imgsearch-title:hover {
+	color: var(--tv-accent);
+	text-decoration: underline;
+}
+
+.tv-imgsearch-snippet {
+	margin: 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: var(--tv-muted);
+	font-size: 11px;
+	line-height: 1.35;
+}
+
+.tv-imgsearch-sub {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	min-width: 0;
+	margin-top: 1px;
+}
+
+.tv-imgsearch-domain {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--tv-faint);
+	font-size: 10.5px;
+}
+
+.tv-imgsearch-link {
+	flex: none;
+	color: var(--tv-accent);
+	font-size: 10.5px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.tv-imgsearch-link:hover {
+	text-decoration: underline;
+}
+
+.tv-imgsearch-shimmer {
+	background: linear-gradient(
+		90deg,
+		color-mix(in oklab, var(--tv-fg) 5%, transparent) 25%,
+		color-mix(in oklab, var(--tv-fg) 10%, transparent) 50%,
+		color-mix(in oklab, var(--tv-fg) 5%, transparent) 75%
+	);
+	background-size: 200% 100%;
+	animation: tv-imgsearch-shimmer 1.3s ease-in-out infinite;
+}
+
+.tv-imgsearch-skel-line {
+	display: block;
+	height: 9px;
+	width: 84%;
+	border-radius: var(--radius-xs);
+	background: color-mix(in oklab, var(--tv-fg) 9%, transparent);
+}
+
+.tv-imgsearch-skel-line--dim {
+	width: 52%;
+	background: color-mix(in oklab, var(--tv-fg) 6%, transparent);
+}
+
+@keyframes tv-imgsearch-shimmer {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tv-imgsearch-card,
+	.tv-imgsearch-thumb {
+		transition: none;
+	}
+	.tv-imgsearch-shimmer {
+		animation: none;
+	}
+}
+
+.gui-motion-off .tv-imgsearch-card,
+.gui-motion-off .tv-imgsearch-thumb {
+	transition: none;
+}
+
+.gui-motion-off .tv-imgsearch-shimmer {
+	animation: none;
+}
