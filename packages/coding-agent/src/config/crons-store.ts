@@ -32,11 +32,10 @@ export interface CronSchedule {
 	/** cron expression (5 fields) — kind=cron */
 	cron?: string;
 	/**
-	 * Idle-run window (proma activeWindow parity): HH:mm–HH:mm. A due run
-	 * outside the window is deferred to the window's start (today if it
-	 * hasn't opened yet, else tomorrow) — the "闲时任务" pattern where
-	 * heavy jobs only run while the machine is quiet. Crosses midnight
-	 * (22:00–08:00) supported.
+	 * Idle-run window: HH:mm–HH:mm. A due run outside the window is deferred
+	 * to the window's start (today if it hasn't opened yet, else tomorrow) —
+	 * the "闲时任务" pattern where heavy jobs only run while the machine is
+	 * quiet. Crosses midnight (22:00–08:00) supported.
 	 */
 	idleWindow?: { start: string; end: string };
 	/**
@@ -55,10 +54,10 @@ export type CronStatus = "idle" | "running" | "success" | "error" | "skipped";
  * called with fixed literal arguments on a connected server; `http`
  * fingerprints status+body hash of a credential-free HTTPS GET.
  *
- * `track` (command/tool/http only, rakazo parity) narrows a JSON result to
- * its items: objects carrying the first field are items, compared by the
- * listed fields only — so a fetch time or a snippet does not count as a
- * change, and the note names new/updated/gone items.
+ * `track` (command/tool/http only) narrows a JSON result to its items:
+ * objects carrying the first field are items, compared by the listed fields
+ * only — so a fetch time or a snippet does not count as a change, and the
+ * note names new/updated/gone items.
  */
 export type WatchSpec =
 	| { kind: "files"; paths: string[] }
@@ -1769,9 +1768,9 @@ function computeNextRunRaw(s: CronSchedule, from: number): number | null {
 }
 
 /**
- * Defer a due run into the task's idle window (闲时任务, proma
- * activeWindow parity): runs outside the window move to the window's
- * start — today if it hasn't opened yet, otherwise the next occurrence.
+ * Defer a due run into the task's idle window (闲时任务): runs outside the
+ * window move to the window's start — today if it hasn't opened yet,
+ * otherwise the next occurrence.
  * A window crossing midnight (22:00–08:00) is two intervals (start→24:00
  * and 00:00→end). No window → unchanged. Window times are wall-clock in
  * the schedule's timezone (host-local when undefined).

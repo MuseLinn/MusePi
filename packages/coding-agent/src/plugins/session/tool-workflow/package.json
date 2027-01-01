@@ -1,0 +1,44 @@
+{
+	"name": "musepi-tool-workflow",
+	"version": "0.9.3-beta.1",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"description": "Discover and run sandboxed multi-agent workflows (`list_workflows`, `run_workflow`).",
+	"main": "./lib/index.js",
+	"types": "./lib/types/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./lib/types/index.d.ts",
+			"default": "./lib/index.js"
+		},
+		"./package.json": "./package.json",
+		"./*": "./*.ts"
+	},
+	"files": [
+		"lib",
+		"*.ts",
+		"*.tsx",
+		"*.md",
+		"*.json",
+		"locale",
+		"skills"
+	],
+	"peerDependencies": {
+		"@musepi/pi-coding-agent": "workspace:*"
+	},
+	"scripts": {
+		"check": "bun check --no-script -p tsconfig.json"
+	},
+	"musepi": {
+		"label": "Workflows",
+		"description": "Discover and run sandboxed multi-agent workflows (`list_workflows`, `run_workflow`).",
+		"icon": "🔀",
+		"extensions": [
+			"./index.ts"
+		],
+		"host": {
+			"readonly": true
+		}
+	}
+}
