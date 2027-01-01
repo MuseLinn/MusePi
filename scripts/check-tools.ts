@@ -48,6 +48,7 @@ export const TOOL_CHECKS: readonly ToolCheck[] = [
 	{ name: "check-overflow-axis", cmd: ["bun", "scripts/check-overflow-axis.ts"] },
 	{ name: "check-dom-assertions", cmd: ["bun", "scripts/check-dom-assertions.ts"] },
 	{ name: "check-splitter-grip", cmd: ["bun", "scripts/check-splitter-grip.ts"] },
+	{ name: "check-tool-card-carriers", cmd: ["bun", "scripts/check-tool-card-carriers.ts"] },
 	{ name: "check-peer-compat", cmd: ["bun", "scripts/check-peer-compat.ts"] },
 	{ name: "check-cordis-boundary", cmd: ["bun", "scripts/check-cordis-boundary.ts"] },
 	{ name: "check-extension-host-modules", cmd: ["bun", "scripts/check-extension-host-modules.ts"] },

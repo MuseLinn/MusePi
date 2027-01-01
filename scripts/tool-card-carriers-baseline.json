@@ -1,0 +1,52 @@
+{
+	"counts": {
+		"packages/client-core/src/tool-render/tools/bash.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/client-core/src/tool-render/tools/bot-marker.tsx": {
+			"hardcoded-color": 1,
+			"inline-style-chrome": 2,
+			"non-canonical-class": 16
+		},
+		"packages/client-core/src/tool-render/tools/browser-structured.tsx": {
+			"raw-json-dump": 2,
+			"raw-pre-output": 3
+		},
+		"packages/client-core/src/tool-render/tools/computer.tsx": {
+			"summary-block-element": 1
+		},
+		"packages/client-core/src/tool-render/tools/debug.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/client-core/src/tool-render/tools/eval.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/client-core/src/tool-render/tools/plugins.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/client-core/src/tool-render/tools/resolve.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/client-core/src/tool-render/tools/vibe.tsx": {
+			"summary-block-element": 1
+		},
+		"packages/client-core/src/tool-render/tools/widget.tsx": {
+			"raw-pre-output": 1
+		},
+		"packages/client-core/src/tool-render/tools/yield.tsx": {
+			"raw-json-dump": 1
+		},
+		"packages/coding-agent/src/plugins/capabilities/android-emulator/ui/tool-view.tsx": {
+			"inline-style-chrome": 5,
+			"raw-pre-output": 1
+		},
+		"packages/coding-agent/src/plugins/capabilities/blender/ui/tool-view.tsx": {
+			"inline-style-chrome": 5,
+			"raw-pre-output": 1
+		},
+		"packages/coding-agent/src/plugins/capabilities/cad-simulation/ui/tool-view.tsx": {
+			"inline-style-chrome": 5,
+			"raw-pre-output": 1
+		}
+	}
+}

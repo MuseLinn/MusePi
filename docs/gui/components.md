@@ -281,6 +281,28 @@ A backdrop-filter surface only samples its backdrop while nothing between it and
 
 When adding a component, update its row here and record the contract it follows in `docs/gui/design.md`.
 
+## Tool cards (unified carrier contract)
+
+Both built-in tool renderers (`packages/client-core/src/tool-render/tools/*.tsx`) and extension tool views (`packages/coding-agent/src/plugins/**/ui/tool-view.tsx`, loaded via `clientExtensionLoader`) share **one dispatch plane** (`tool.call.toolview` Cordis keyed slot) and **one carrier surface** (`ToolView` + `tool-render.css` `.tv-*` tokens). Extensions never build a parallel card shell or bypass `ToolView` chrome.
+
+### Carrier modes
+
+| Mode | Contract fields | Owns chrome | When to use |
+| --- | --- | --- | --- |
+| **Standard collapsible card** (default) | `Summary` + optional `Body`, `Icon`, `HeadActions` | `ToolView` (`.tv-card`, `.tv-head`, status dot/spinner, live elapsed timer, intent head, `useCollapseHeight`, `.tr-stream`) | Every process or data tool call (built-in and extension) |
+| **Standalone deliverable card** | `Card` + `static: true` | Renderer (must mount inside `.tv-scope` / `.tv-card` token bridge) | Deliverables with no folded form (e.g. `library` app cards) |
+| **Additive swarm surface** | `SwarmCard` alongside `Summary`/`Body` | Host (gated by `taskCardStyle`) | Companion floating summary (e.g. `task` swarm avatar grid) |
+
+### Authoring rules (built-in & extension)
+
+1. **Inline-only `Summary`.** `Summary` renders inside `<button class="tv-head"><span class="tv-sum">…</span></button>`; never emit block HTML tags (`div`, `pre`, `p`, `ul`, `ol`, `li`, `table`, `section`, `article`, `header`, `footer`, `h1`–`h6`) inside it.
+2. **Canonical primitives & `.tv-*` classes.** Built-in renderers compose `packages/client-core/src/tool-render/parts.tsx` (`Badge`, `Badges`, `PathText`, `KvGrid`, `Kv`, `Row`, `Note`, `Output`, `CodeBlock`, `ResultText`, `ResultImages`, `ResultVideos`, `DiffBlock`, `AgentLink`). Isolated extension `tool-view.tsx` modules (which cannot import `parts.tsx`) use the host's `.tv-*` CSS classes (`tv-list`, `tv-row`, `tv-row-key`, `tv-row-val`, `tv-kv`, `tv-badges`, `tv-badge`, `tv-out`, `tv-out-pre`, `tv-out-pre--err`, `tv-note`, `tv-prose`, `tv-faint`, `tv-err-text`) instead of hand-written inline styles.
+3. **No inline style chrome or literal colours.** `style={{ ... }}` in tool renderers is restricted to dynamic runtime values that cannot be static classes: CSS custom properties (`--*`) and `aspectRatio`. All colours, spacing, borders, and typography resolve through `--tv-*` tokens (`tool-render.css`).
+4. **Structured results, not raw `<pre>` / `JSON.stringify` dumps.** Parse `result.details` and text blocks into structured rows/key-value grids/badges/notes or `<ResultText>` (built-in) / `.tv-out-pre` (extension). Raw `JSON.stringify(...)` belongs only in the unknown-tool fallback (`generic.tsx`).
+5. **Host-agnostic boundary.** Tool renderers run in desktop, mobile, browser, and HTML session exports; never import `node:*`, `@musepi/pi-coding-agent`, or `apps/desktop/*`.
+
+Existing legacy debt is frozen per file and per rule in `scripts/tool-card-carriers-baseline.json` and enforced by `scripts/check-tool-card-carriers.ts` (ratchet-down only: growth fails CI, debt reduction prompts `--write` to tighten the baseline).
+
 ## Guards (code beats prose)
 
 A prose rule is advisory; a check is a contract. Where a standard can be verified mechanically, it has a guard wired into `bun run check:tools`, so breaking it fails CI rather than review:
@@ -292,6 +314,7 @@ A prose rule is advisory; a check is a contract. Where a standard can be verifie
 | `scripts/check-changelog-i18n.ts` | A released bullet has exactly one `- EN:` child; every `[Unreleased]` line is a category heading, a bullet, or an indented child of one — an untitled paragraph fails with its line |
 | `scripts/check-disabled-hover.ts` | A class with a `:disabled` rule excludes the pointer in `:hover` (`:hover:not(:disabled)`) or resets it (`:disabled:hover`); generated asset bundles are exempt |
 | `scripts/check-splitter-grip.ts` | Only `SplitterGrip.tsx` may emit the grip class; the drag state keys off the pill's own `data-resizing`, never the global `body.gui-resizing`; the retired `.gui-resize-grip` stays gone |
+| `scripts/check-tool-card-carriers.ts` | Ratchet-down architecture & style guard across built-in and extension tool renderers: host-agnostic imports, inline-only `Summary`, `.tv-*`/`.tr-*` namespace, no inline style chrome (only `--*` / `aspectRatio`), no literal colours, no raw `<pre>` or `JSON.stringify` dumps (`scripts/tool-card-carriers-baseline.json`) |
 | `test/splitter-grip.test.ts` | The grip primitive's tokens, three states, and seam geometry |
 | `test/slider-tokens.test.ts` | The shared slider token family, the one `SliderTrack`, the native range colours and the model disclosure's focus contract |
 | `test/thinking-ladder-geometry.test.ts` | Real-cascade geometry: the one-line head at the narrowest Agent pane, the absent caption row, the 28px pill with its inset groove, the fill/knob relationship, and that capped and `off` rungs stay named |

@@ -254,6 +254,28 @@ backdrop-filter 表面只有在它与合成器之间没有东西动错时才采�
 3. **可接受的例外很窄**：*正在离开*的元素可以淡出（玻璃随它一起消失看不出来）；遮罩只能在首个已合成帧之后淡入（两阶段入场）；整视图过渡可以交叉淡入整个世界。其余一切——到达、折叠、祖先上的成员入场——只动 transform。减动效时长一律塌缩为 **0s，而非 0.01ms**：非零的全局时长会给每个可动画属性制造过渡（默认 `all`），首帧采样旧值——在虚拟化列表上这一帧滞后就是实测过的 `scrollHeight` 跳变加滚动锚定推移（参考中心因此遇过 160–2288px 的跳动）。引擎根本没有 `backdrop-filter` 时玻璃改为固化（`tokens.css` 与 `liquid-glass.css` 的 `@supports not` 块）：不透明主题填充走同一批令牌、warp 层隐藏、玻璃按钮的焦点环走 `--gui-lg-focus-offset`。
 4. **外溢绘制需要容器留宽。** 玻璃面的外层阴影与描边发丝线画在盒子之外；裁剪滚动容器承载这些玻璃面时，内距要留足辉光伸展，否则辉光会在裁剪边缘被方形切掉（参考中心每张列表卡都保留同一条 `0 0 18px` 辉光，侧栏内距 12px、页面列表 16px 就是为此留的；选中态是叠在同一辉光上的色调台阶，从不改阴影）。契约：`apps/desktop/test/action-toast.test.ts` 与 `packages/client-core/test/toasts.test.tsx`（外盒/玻璃面结构、纯 transform 到达）、`apps/desktop/test/update-toast.test.tsx`、`apps/desktop/test/notification-feed-fold.test.tsx`（折叠行程无 opacity 关键帧）。
 
+## 工具卡片（统一载体规范）
+
+内置工具渲染器（`packages/client-core/src/tool-render/tools/*.tsx`）与扩展工具视图（`packages/coding-agent/src/plugins/**/ui/tool-view.tsx`，由 `clientExtensionLoader` 加载）共享**同一分发平面**（`tool.call.toolview` Cordis 键值槽位）和**同一载体外观**（`ToolView` + `tool-render.css` 的 `.tv-*` 令牌体系）。扩展不得自建平行卡片外壳或绕过 `ToolView` 统一框架。
+
+### 载体模式
+
+| 模式 | 契约字段 | 外壳归属 | 适用场景 |
+| --- | --- | --- | --- |
+| **标准折叠卡**（默认） | `Summary` + 可选 `Body`、`Icon`、`HeadActions` | `ToolView`（`.tv-card`、`.tv-head`、状态点/旋转器、实时耗时、意图标题、`useCollapseHeight`、`.tr-stream`） | 所有过程类与数据类工具调用（内置与扩展） |
+| **独立产物卡** | `Card` + `static: true` | 渲染器自身（必须挂载在 `.tv-scope` / `.tv-card` 令牌桥接内） | 没有折叠态的交付物卡片（如 `library` 应用卡） |
+| **附加蜂群视图** | `SwarmCard`（与 `Summary`/`Body` 并存） | 宿主（受 `taskCardStyle` 控制） | 伴随工具卡的悬浮摘要视图（如 `task` 蜂群头像网格） |
+
+### 编写约束（内置与扩展通用）
+
+1. **`Summary` 必须纯行内。** `Summary` 渲染在 `<button class="tv-head"><span class="tv-sum">…</span></button>` 内部，严禁输出块级 HTML 标签（`div`、`pre`、`p`、`ul`、`ol`、`li`、`table`、`section`、`article`、`header`、`footer`、`h1`–`h6`）。
+2. **复用标准原语与 `.tv-*` 类名。** 内置渲染器组合使用 `packages/client-core/src/tool-render/parts.tsx`（`Badge`、`Badges`、`PathText`、`KvGrid`、`Kv`、`Row`、`Note`、`Output`、`CodeBlock`、`ResultText`、`ResultImages`、`ResultVideos`、`DiffBlock`、`AgentLink`）。独立编译的扩展 `tool-view.tsx`（无法直接 import `parts.tsx`）复用宿主 `.tv-*` 类族（`tv-list`、`tv-row`、`tv-row-key`、`tv-row-val`、`tv-kv`、`tv-badges`、`tv-badge`、`tv-out`、`tv-out-pre`、`tv-out-pre--err`、`tv-note`、`tv-prose`、`tv-faint`、`tv-err-text`），不再手写大段内联样式。
+3. **禁止内联样式外壳与字面量色值。** 工具渲染器中的 `style={{ ... }}` 仅允许无法静态表达的运行时动态值：CSS 自定义属性（`--*`）和 `aspectRatio`。所有颜色、间距、边框和字号一律通过 `--tv-*` 令牌（`tool-render.css`）解析。
+4. **结构化呈现结果，禁止裸 `<pre>` 与 `JSON.stringify` 倾倒。** 将 `result.details` 与文本块解析为结构化行/键值表/徽章/提示或 `<ResultText>`（内置）/ `.tv-out-pre`（扩展）；原始 `JSON.stringify(...)` 仅限未知工具兜底渲染器（`generic.tsx`）。
+5. **保持宿主无关边界。** 工具渲染器同时运行于桌面端、移动端、浏览器和 HTML 会话导出，禁止引入 `node:*`、`@musepi/pi-coding-agent` 或 `apps/desktop/*`。
+
+存量历史债务按「文件 × 规则」冻结在 `scripts/tool-card-carriers-baseline.json`，由 `scripts/check-tool-card-carriers.ts` 执行**只降不升（棘轮式）**门禁：任意新增或超基线即阻塞 CI，债务清零后提示运行 `--write` 收紧基线。
+
 ## 护栏(代码胜于文字)
 
 文字规则只是建议,检查才是契约。能被机械验证的标准都配了护栏并接进 `bun run check:tools`,破坏它会让 CI 失败,而不是靠评审发现:
@@ -264,6 +286,7 @@ backdrop-filter 表面只有在它与合成器之间没有东西动错时才采�
 | `scripts/check-overflow-axis.ts` | 样式规则必须同时声明两个溢出轴(或用简写);横向滚动容器要在护栏的白名单里带理由登记;不得留下过期白名单项;git 忽略的构建产物不扫描,每次跳过都打印跳过它的规则。它自己的测试在 CI 里跑 |
 | `scripts/check-changelog-i18n.ts` | 已发布条目的 `- EN:` 子行有且只有一条;`[Unreleased]` 的每一行都是分类标题、条目或其缩进子行——没有条目的段落会带行号失败 |
 | `scripts/check-splitter-grip.ts` | 只有 `SplitterGrip.tsx` 能输出握柄类名;拖动态挂在胶囊自身的 `data-resizing` 上,绝不用全局 `body.gui-resizing`;已退役的 `.gui-resize-grip` 不得回归 |
+| `scripts/check-tool-card-carriers.ts` | 内置与扩展工具卡片的棘轮式架构/样式债务门禁: 宿主无关边界、纯行内 `Summary`、`.tv-*`/`.tr-*` 类名规范、禁止内联样式外壳(仅放行 `--*` / `aspectRatio`)、禁止字面量色值、禁止裸 `<pre>` 与 `JSON.stringify` 倾倒(`scripts/tool-card-carriers-baseline.json`) |
 | `test/splitter-grip.test.ts` | 握柄原语的 token、三态与接缝几何 |
 | `test/slider-tokens.test.ts` | 共享滑块 token 族、两套阶梯、原生 range 配色与模型折叠卡片的焦点契约 |
 
