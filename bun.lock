@@ -727,6 +727,13 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/capabilities/tool-run-code": {
+      "name": "musepi-tool-run-code",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/capabilities/tool-security-scan": {
       "name": "musepi-tool-security-scan",
       "version": "0.9.3-beta.1",
@@ -740,6 +747,13 @@
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/delegate/tool-coordination": {
+      "name": "musepi-tool-coordination",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/delegate/tool-process": {
@@ -776,6 +790,13 @@
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
         "@musepi/pi-utils": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/fs/tool-ast": {
+      "name": "musepi-tool-ast",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
       },
     },
     "packages/coding-agent/src/plugins/host/desktop-shell": {
@@ -820,6 +841,13 @@
         "@musepi/pi-utils": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/interaction/tool-request-forms": {
+      "name": "musepi-tool-request-forms",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/io/computer": {
       "name": "musepi-computer",
       "version": "0.9.3-beta.1",
@@ -830,6 +858,20 @@
     },
     "packages/coding-agent/src/plugins/io/stt": {
       "name": "musepi-stt",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/io/tool-handoff": {
+      "name": "musepi-tool-handoff",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/io/tool-mail": {
+      "name": "musepi-tool-mail",
       "version": "0.9.3-beta.1",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
@@ -1040,6 +1082,13 @@
         "@musepi/pi-coding-agent": "workspace:*",
       },
     },
+    "packages/coding-agent/src/plugins/session/tool-host-meta": {
+      "name": "musepi-tool-host-meta",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
     "packages/coding-agent/src/plugins/session/tool-list-secrets": {
       "name": "musepi-tool-list-secrets",
       "version": "0.9.3-beta.1",
@@ -1063,6 +1112,13 @@
     },
     "packages/coding-agent/src/plugins/session/tool-request-secret": {
       "name": "musepi-tool-request-secret",
+      "version": "0.9.3-beta.1",
+      "peerDependencies": {
+        "@musepi/pi-coding-agent": "workspace:*",
+      },
+    },
+    "packages/coding-agent/src/plugins/session/tool-workflow": {
+      "name": "musepi-tool-workflow",
       "version": "0.9.3-beta.1",
       "peerDependencies": {
         "@musepi/pi-coding-agent": "workspace:*",
@@ -1523,7 +1579,7 @@
     "@babel/types": "^7.29.7",
     "@bufbuild/protobuf": "^2.12.1",
     "@bufbuild/protoc-gen-es": "^2.12.1",
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "4.3.0",
     "@lobehub/icons": "^6.16.0",
     "@musepi/hashline": "0.9.3-beta.1",
     "@musepi/musepi-stats": "0.9.3-beta.1",
@@ -1734,9 +1790,9 @@
 
     "@codemirror/view": ["@codemirror/view@6.43.14", "", { "dependencies": { "@codemirror/state": "^6.7.0", "crelt": "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" } }, "sha512-hC45YnmJNR1rz42OF57BLoQNFMV12/13drnvibDsR2quNDmldcb4WvYVV81hFQg56i9lcqQMEDqilhX2QDcGQQ=="],
 
-    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.1.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.9.0", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.1.0", "@deepseek-ai/cordis-plugin-loader": "~1.1.0" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-CJrjNyBkKn1SfvBQUcgFYKFnLjS+uKrhdMsbHU60xabvi12d+xQ+IQSNlME5Z+B+4Zi6n4BDknKY94tEPeo47w=="],
+    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.3.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.11.0", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.3.0", "@deepseek-ai/cordis-plugin-loader": "~1.3.0" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-oVKaSWrYDQ3W/KBWOXI7cdr4fBOODBP1liIwLc7QsXP1iJ4otXBGinqWgq/dHy5FmaTqkiZ2XjNYNBzg/fivNw=="],
 
-    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.9.0", "", {}, "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="],
+    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.11.0", "", {}, "sha512-rknJba2sYuNTcLDb3GPAXctgCLjxvvzFRyRzIZBWBCfIcOstcS6qBtoCUdK6/aCueosGb5OLQylggwvvyIwjSg=="],
 
     "@deepseek-ai/node-addon-system": ["@deepseek-ai/node-addon-system@0.1.2", "", { "optionalDependencies": { "@deepseek-ai/node-addon-system-darwin-arm64": "0.1.2", "@deepseek-ai/node-addon-system-darwin-x64": "0.1.2", "@deepseek-ai/node-addon-system-linux-arm64": "0.1.2", "@deepseek-ai/node-addon-system-linux-x64": "0.1.2" } }, "sha512-EFn8K+mXIXiw6s3rxX+cgp2hZTEAQdVIsURhrXnBxycSXvtQ1EQpsSVzoNKtKAQI0I0VqkEcVEjHzS/PeaGsvw=="],
 
@@ -4200,6 +4256,8 @@
 
     "musepi-tool-ask-user": ["musepi-tool-ask-user@workspace:packages/coding-agent/src/plugins/interaction/tool-ask-user"],
 
+    "musepi-tool-ast": ["musepi-tool-ast@workspace:packages/coding-agent/src/plugins/fs/tool-ast"],
+
     "musepi-tool-bash": ["musepi-tool-bash@workspace:packages/coding-agent/src/plugins/shell/tool-bash"],
 
     "musepi-tool-cards": ["musepi-tool-cards@workspace:packages/coding-agent/src/plugins/media/tool-cards"],
@@ -4208,17 +4266,25 @@
 
     "musepi-tool-connector-catalog": ["musepi-tool-connector-catalog@workspace:packages/coding-agent/src/plugins/web/tool-connector-catalog"],
 
+    "musepi-tool-coordination": ["musepi-tool-coordination@workspace:packages/coding-agent/src/plugins/delegate/tool-coordination"],
+
     "musepi-tool-debug": ["musepi-tool-debug@workspace:packages/coding-agent/src/plugins/capabilities/tool-debug"],
 
     "musepi-tool-eval": ["musepi-tool-eval@workspace:packages/coding-agent/src/plugins/capabilities/tool-eval"],
 
     "musepi-tool-github": ["musepi-tool-github@workspace:packages/coding-agent/src/plugins/capabilities/tool-github"],
 
+    "musepi-tool-handoff": ["musepi-tool-handoff@workspace:packages/coding-agent/src/plugins/io/tool-handoff"],
+
+    "musepi-tool-host-meta": ["musepi-tool-host-meta@workspace:packages/coding-agent/src/plugins/session/tool-host-meta"],
+
     "musepi-tool-inspect-image": ["musepi-tool-inspect-image@workspace:packages/coding-agent/src/plugins/media/tool-inspect-image"],
 
     "musepi-tool-knowledge": ["musepi-tool-knowledge@workspace:packages/coding-agent/src/plugins/workspace/tool-knowledge"],
 
     "musepi-tool-list-secrets": ["musepi-tool-list-secrets@workspace:packages/coding-agent/src/plugins/session/tool-list-secrets"],
+
+    "musepi-tool-mail": ["musepi-tool-mail@workspace:packages/coding-agent/src/plugins/io/tool-mail"],
 
     "musepi-tool-manage-skill": ["musepi-tool-manage-skill@workspace:packages/coding-agent/src/plugins/prompt/tool-manage-skill"],
 
@@ -4230,11 +4296,15 @@
 
     "musepi-tool-process": ["musepi-tool-process@workspace:packages/coding-agent/src/plugins/delegate/tool-process"],
 
+    "musepi-tool-request-forms": ["musepi-tool-request-forms@workspace:packages/coding-agent/src/plugins/interaction/tool-request-forms"],
+
     "musepi-tool-request-login": ["musepi-tool-request-login@workspace:packages/coding-agent/src/plugins/session/tool-request-login"],
 
     "musepi-tool-request-secret": ["musepi-tool-request-secret@workspace:packages/coding-agent/src/plugins/session/tool-request-secret"],
 
     "musepi-tool-rewind": ["musepi-tool-rewind@workspace:packages/coding-agent/src/plugins/workspace/tool-rewind"],
+
+    "musepi-tool-run-code": ["musepi-tool-run-code@workspace:packages/coding-agent/src/plugins/capabilities/tool-run-code"],
 
     "musepi-tool-run-subagent": ["musepi-tool-run-subagent@workspace:packages/coding-agent/src/plugins/delegate/tool-run-subagent"],
 
@@ -4247,6 +4317,8 @@
     "musepi-tool-todo": ["musepi-tool-todo@workspace:packages/coding-agent/src/plugins/workspace/tool-todo"],
 
     "musepi-tool-web": ["musepi-tool-web@workspace:packages/coding-agent/src/plugins/web/tool-web"],
+
+    "musepi-tool-workflow": ["musepi-tool-workflow@workspace:packages/coding-agent/src/plugins/session/tool-workflow"],
 
     "musepi-tts": ["musepi-tts@workspace:packages/coding-agent/src/plugins/io/tts"],
 
@@ -4905,6 +4977,8 @@
     "@capacitor/cli/commander": ["commander@12.1.0", "", {}, "sha512-Vw8qHK3bZM9y/P10u3Vib8o/DdkvA2OtPtZvD871QKjy74Wj1WSKFILMPRPSdUSx5RFK1arlJzEtA4PkFgnbuA=="],
 
     "@capacitor/cli/fs-extra": ["fs-extra@11.4.1", "", { "dependencies": { "graceful-fs": "^4.2.0", "jsonfile": "^6.0.1", "universalify": "^2.0.0" } }, "sha512-KYAb4c9BJQI6QqGKthV68OHe0badztdXJWKo0WtBA9IuCFPTKvE5ZdUBglP833aMjhaSPNO4A5j/EkzZtGlKjA=="],
+
+    "@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.9.0", "", {}, "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="],
 
     "@electron/asar/commander": ["commander@5.1.0", "", {}, "sha512-P0CysNDQ7rtVw4QIQtm+MRxV66vKFSvlsQvGYXZWR3qFU0jlMKHZZZgw8e+8DSah4UDKMqnknRDQz+xuQXQ/Zg=="],
 
