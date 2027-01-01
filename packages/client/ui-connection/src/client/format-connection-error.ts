@@ -55,8 +55,8 @@ export function formatConnectionError(raw: string, platform?: string): Formatted
 			summary: `端口 ${endpoint} 已被其他进程占用 (EADDRINUSE)`,
 			detail: decoded,
 			guidance: [
-				`先点击下方「重试连接」或「重启应用」，或结束占用 ${port} 端口的残留进程后再试。`,
-				"若急需继续工作，可直接点击上方可用的 WSL / 远程实例「连接」。",
+				`端口 ${port} 正被非本应用托管的进程占用（直接重试或重启应用无法释放该端口）。`,
+				"请先在终端用下方命令查出占用该端口的 PID，确认无误后结束对应进程，再点击「重试」；或先连接上方可用的 WSL / 远程实例。",
 			],
 			command: portCheckCommand(port, platform),
 		};
@@ -66,8 +66,8 @@ export function formatConnectionError(raw: string, platform?: string): Formatted
 			summary: "本地守护进程端口已被其他进程占用 (EADDRINUSE)",
 			detail: decoded,
 			guidance: [
-				"请先结束占用本地端口的旧守护进程，再点击「重试连接」或「重启应用」。",
-				"也可以先点击上方可用的 WSL / 远程实例「连接」。",
+				"本地端口正被外部进程或残留守护进程占用（直接重试或重启应用无法释放）。",
+				"请先在终端查明并结束占用端口的进程后再点击「重试」，或先连接上方可用的 WSL / 远程实例。",
 			],
 			command: portCheckCommand("8300", platform),
 		};

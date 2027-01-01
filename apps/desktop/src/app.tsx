@@ -47,8 +47,8 @@ import {
 	activeCompanionArt,
 	aggregateCompanionMood,
 	aggregateCompanionState,
-	type CompanionBotIdentity,
 	companionBotFor,
+	type CompanionBotIdentity,
 	companionCapsuleStyle,
 	companionEnabled,
 	companionMoodOfState,
@@ -6259,7 +6259,9 @@ function AppInner(): ReactNode {
 								return;
 							}
 						} catch (err) {
-							setConnectError(err instanceof Error ? err.message : String(err));
+							const msg = err instanceof Error ? err.message : String(err);
+							connectErrorRef.current = msg;
+							setConnectError(msg);
 						}
 					}
 					// Every path above settled on success: getting here means the boot
@@ -6397,6 +6399,45 @@ function AppInner(): ReactNode {
 		const timer = setInterval(readRtt, 5_000);
 		return () => clearInterval(timer);
 	}, [status]);
+
+	// Route transient connection health notices (offline, reconnecting, high latency)
+	// into the unified corner ActionToastStack instead of full-width top banners that
+	// shift the workspace layout.
+	useEffect(() => {
+		if (!browserOnline) {
+			dismissActionToastSource("conn:reconnecting");
+			dismissActionToastSource("conn:high-latency");
+			pushActionToast({
+				kind: "error",
+				sourceKey: "conn:offline",
+				dedupeKey: "conn:offline",
+				message: t("shell.webGatewayOffline"),
+			});
+			return;
+		}
+		dismissActionToastSource("conn:offline");
+		if ((status === "connecting" || status === "closed") && !booting) {
+			dismissActionToastSource("conn:high-latency");
+			pushActionToast({
+				kind: "info",
+				sourceKey: "conn:reconnecting",
+				dedupeKey: "conn:reconnecting",
+				message: t("shell.webGatewayReconnecting"),
+			});
+			return;
+		}
+		dismissActionToastSource("conn:reconnecting");
+		if (status === "open" && typeof linkRttMs === "number" && linkRttMs >= 800) {
+			pushActionToast({
+				kind: "info",
+				sourceKey: "conn:high-latency",
+				dedupeKey: "conn:high-latency",
+				message: t("shell.webGatewayHighLatency", { ms: linkRttMs }),
+			});
+			return;
+		}
+		dismissActionToastSource("conn:high-latency");
+	}, [browserOnline, status, booting, linkRttMs]);
 
 	// Lid-closed sleep prevention is a machine-side effect (assertion, lid
 	// action, inhibitor) the daemon cannot own, so the shell mirrors the
@@ -12320,28 +12361,8 @@ function AppInner(): ReactNode {
 			<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayViewerBanner")}</span>
 		</div>
 	) : null;
-	const offlineBanner = !browserOnline ? (
-		<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="error">
-			<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayOffline")}</span>
-		</div>
-	) : null;
-	const reconnectingBanner =
-		browserOnline && (status === "connecting" || status === "closed") && !booting ? (
-			<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="ready">
-				<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayReconnecting")}</span>
-			</div>
-		) : null;
-	const highLatencyBanner =
-		browserOnline && status === "open" && typeof linkRttMs === "number" && linkRttMs >= 800 ? (
-			<div className="gui-target-host-banner" role="status" aria-live="polite" data-tone="ready">
-				<span className="min-w-0 flex-1 truncate">{t("shell.webGatewayHighLatency", { ms: linkRttMs })}</span>
-			</div>
-		) : null;
 	const connectionBanners = (
 		<>
-			{offlineBanner}
-			{reconnectingBanner}
-			{highLatencyBanner}
 			{webGatewayViewerBanner}
 			{targetHostBanner}
 		</>
