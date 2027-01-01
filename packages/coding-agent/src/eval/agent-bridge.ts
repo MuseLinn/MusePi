@@ -2,6 +2,7 @@
  * Host-side handler for the eval `agent()` helper.
  */
 import { type } from "@musepi/musepi-type";
+import { acquireHardBudgetLease, HardBudgetExhaustedError } from "../task/budget-guard";
 import {
 	buildStructuredSubagentRecoveryHint,
 	runStructuredSubagent,
@@ -118,64 +119,17 @@ function buildSubagentFailureMessage(agentName: string, result: SingleResult): s
 	);
 }
 
-const activeHardBudgetControllers = new WeakMap<ToolSession, Set<AbortController>>();
-
-function checkHardBudgetExhausted(session: ToolSession): { spent: number; total: number } | undefined {
-	const turnBudget = session.getTurnBudget?.();
-	if (turnBudget?.hard && turnBudget.total !== null && turnBudget.spent >= turnBudget.total) {
-		return { spent: turnBudget.spent, total: turnBudget.total };
-	}
-	const goalState = session.getGoalModeState?.();
-	if (
-		goalState?.enabled &&
-		typeof goalState.goal.tokenBudget === "number" &&
-		goalState.goal.tokensUsed >= goalState.goal.tokenBudget
-	) {
-		return { spent: goalState.goal.tokensUsed, total: goalState.goal.tokenBudget };
-	}
-	return undefined;
-}
-
-function registerHardBudgetController(session: ToolSession, controller: AbortController): void {
-	let set = activeHardBudgetControllers.get(session);
-	if (!set) {
-		set = new Set();
-		activeHardBudgetControllers.set(session, set);
-	}
-	set.add(controller);
-}
-
-function unregisterHardBudgetController(session: ToolSession, controller: AbortController): void {
-	const set = activeHardBudgetControllers.get(session);
-	if (!set) return;
-	set.delete(controller);
-	if (set.size === 0) activeHardBudgetControllers.delete(session);
-}
-
-function abortActiveHardBudgetSiblings(session: ToolSession, reason: string): void {
-	const set = activeHardBudgetControllers.get(session);
-	if (!set) return;
-	for (const controller of set) {
-		if (!controller.signal.aborted) {
-			controller.abort(reason);
-		}
-	}
-}
-
 /**
  * Run a single subagent on behalf of an eval cell's `agent()` call.
  */
 export async function runEvalAgent(args: unknown, options: EvalAgentBridgeOptions): Promise<EvalAgentResult> {
 	const parsed = parseAgentArgs(args);
-	const exhausted = checkHardBudgetExhausted(options.session);
-	if (exhausted) {
-		abortActiveHardBudgetSiblings(
-			options.session,
-			`turn token budget exhausted (${exhausted.spent}/${exhausted.total} output tokens)`,
-		);
-		throw new ToolError(
-			`agent() blocked: turn token budget exhausted (${exhausted.spent}/${exhausted.total} output tokens). Raise or drop the +Nk! ceiling to continue.`,
-		);
+	let budgetLease: ReturnType<typeof acquireHardBudgetLease>;
+	try {
+		budgetLease = acquireHardBudgetLease(options.session, { caller: "agent()", signal: options.signal });
+	} catch (error) {
+		if (error instanceof HardBudgetExhaustedError) throw new ToolError(error.message);
+		throw error;
 	}
 	const isolation =
 		Object.hasOwn(parsed, "isolated") || Object.hasOwn(parsed, "apply") || Object.hasOwn(parsed, "merge")
@@ -185,21 +139,6 @@ export async function runEvalAgent(args: unknown, options: EvalAgentBridgeOption
 					...(parsed.apply !== undefined ? { apply: parsed.apply } : {}),
 				}
 			: undefined;
-
-	const budgetController = new AbortController();
-	const onOuterAbort = () => {
-		if (!budgetController.signal.aborted) {
-			budgetController.abort(options.signal?.reason);
-		}
-	};
-	if (options.signal) {
-		if (options.signal.aborted) {
-			budgetController.abort(options.signal.reason);
-		} else {
-			options.signal.addEventListener("abort", onOuterAbort, { once: true });
-		}
-	}
-	registerHardBudgetController(options.session, budgetController);
 
 	try {
 		const execution = await withBridgeTimeoutPause(
@@ -220,16 +159,10 @@ export async function runEvalAgent(args: unknown, options: EvalAgentBridgeOption
 					// `task.maxRuntimeMs`, matching the task tool. Pinning it to 0 here
 					// silently overrode the user's wall-clock cap for eval fan-outs.
 					shareEvalSession: false,
-					signal: budgetController.signal,
+					...(budgetLease.signal !== undefined ? { signal: budgetLease.signal } : {}),
 					onProgress: (progress: AgentProgress) => {
 						emitProgressStatus(options.emitStatus, progress);
-						const midFlightExhausted = checkHardBudgetExhausted(options.session);
-						if (midFlightExhausted) {
-							abortActiveHardBudgetSiblings(
-								options.session,
-								`turn token budget exhausted (${midFlightExhausted.spent}/${midFlightExhausted.total} output tokens)`,
-							);
-						}
+						budgetLease.checkMidFlight();
 					},
 				}),
 			{ deferExternalAbort: true },
@@ -291,7 +224,6 @@ export async function runEvalAgent(args: unknown, options: EvalAgentBridgeOption
 		if (error instanceof StructuredSubagentError) throw new ToolError(error.message);
 		throw error;
 	} finally {
-		unregisterHardBudgetController(options.session, budgetController);
-		options.signal?.removeEventListener("abort", onOuterAbort);
+		budgetLease.release();
 	}
 }

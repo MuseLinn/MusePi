@@ -18,25 +18,39 @@ export interface EvalConfinementSpec {
 	sessionId: string;
 }
 
-/** Resolve the effective sandbox mode for an eval execution.
- *  Hosts without a mounted `sandbox` plugin keep `"danger-full-access"` so
- *  standalone SDK/test callers continue to run unchanged. */
-export function resolveEvalConfinementMode(session: ToolSession | undefined, context?: AgentToolContext): SandboxMode {
-	if (!context?.sandbox) return "danger-full-access";
+/**
+ * Resolve the effective sandbox mode for an eval execution.
+ *
+ * Mirrors `bash`/`terminal`: when a session carries settings, resolves from
+ * `tools.approvalMode` / `tools.sandboxMode` without silently downgrading to
+ * `"danger-full-access"` if the sandbox plugin is missing. Standalone SDK/test
+ * callers without a `settings` object stay `"danger-full-access"`.
+ */
+export function resolveEvalConfinementMode(session: ToolSession | undefined, _context?: AgentToolContext): SandboxMode {
+	if (!session?.settings) return "danger-full-access";
 	return resolveSandboxMode(
-		resolveApprovalMode(session?.settings).mode,
-		session?.settings?.get("tools.sandboxMode") as string | undefined,
+		resolveApprovalMode(session.settings).mode,
+		session.settings.get("tools.sandboxMode") as string | undefined,
 	);
 }
 
-/** Build an optional confinement spec for non-JS eval kernels when needed. */
+/**
+ * Build an optional confinement spec for non-JS eval kernels when needed.
+ *
+ * Fails closed with {@link ConfinementRequiredError} when the resolved mode
+ * demands OS confinement (`read-only` / `workspace-write`) and no sandbox
+ * plugin is mounted on the host.
+ */
 export function resolveEvalConfinementSpec(
 	session: ToolSession | undefined,
 	context: AgentToolContext | undefined,
 	sessionId: string,
 ): EvalConfinementSpec | undefined {
 	const mode = resolveEvalConfinementMode(session, context);
-	if (!needsConfinement(mode) || !context?.sandbox) return undefined;
+	if (!needsConfinement(mode)) return undefined;
+	if (!context?.sandbox) {
+		throw new ConfinementRequiredError(mode, "the musepi-sandbox plugin is not mounted on this host");
+	}
 	return { mode, sandbox: context.sandbox, sessionId };
 }
 
