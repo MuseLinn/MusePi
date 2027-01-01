@@ -22,7 +22,7 @@
 
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { t } from "../../i18n/index.js";
 import { botFace } from "../../lib/bot-face";
 import { tintFromText } from "../../lib/bot-tints";
@@ -46,7 +46,7 @@ function botFaceIds(): readonly string[] {
 export const BOT_MARKER_TRANSITION = "bot-marker-capsule";
 
 /** Neutral muted tint used when a peer bot has been deleted from the roster. */
-const DELETED_BOT_TINT = "#8a8f98";
+const DELETED_BOT_TINT = "var(--tv-faint, var(--fg-faint))";
 
 export function BotMessageMarker({
 	peerId,
@@ -84,9 +84,9 @@ export function BotMessageMarker({
 	const inner = (
 		<>
 			{received ? (
-				<span className="bot-marker-prefix">{t("tools.botReceivedPrefix")}</span>
+				<span className="tv-bot-marker-prefix">{t("tools.botReceivedPrefix")}</span>
 			) : (
-				<span className="bot-marker-prefix">{t("tools.botMessagedPrefix")}</span>
+				<span className="tv-bot-marker-prefix">{t("tools.botMessagedPrefix")}</span>
 			)}
 			<AgentAvatar
 				state="listening"
@@ -96,21 +96,21 @@ export function BotMessageMarker({
 				style={face.style}
 				tint={tint}
 			/>
-			<span className="bot-marker-name" style={{ color: tint }}>
+			<span className="tv-bot-marker-name" style={{ ["--tv-bot-tint" as string]: tint } as CSSProperties}>
 				{displayName}
 			</span>
-			{isDeleted ? <span className="bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
-			{received ? <span className="bot-marker-suffix">{t("tools.botReceivedSuffix")}</span> : null}
+			{isDeleted ? <span className="tv-bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
+			{received ? <span className="tv-bot-marker-suffix">{t("tools.botReceivedSuffix")}</span> : null}
 		</>
 	);
-	const deletedClass = isDeleted ? " bot-marker--deleted" : "";
+	const deletedClass = isDeleted ? " tv-bot-marker--deleted" : "";
 	const titleText = isDeleted ? `${displayName} (${t("tools.botDeletedMark")})` : displayName;
 	return (
-		<div className="bot-marker-row">
+		<div className="tv-bot-marker-row">
 			{canOpen ? (
 				<button
 					type="button"
-					className="bot-marker bot-marker--button"
+					className="tv-bot-marker tv-bot-marker--button"
 					data-bot-marker=""
 					data-bot-marker-peer={peerId}
 					title={titleText}
@@ -120,7 +120,7 @@ export function BotMessageMarker({
 				</button>
 			) : (
 				<span
-					className={`bot-marker${deletedClass}`}
+					className={`tv-bot-marker${deletedClass}`}
 					data-bot-marker=""
 					data-bot-marker-peer={peerId}
 					data-bot-marker-deleted={isDeleted ? "" : undefined}
@@ -158,9 +158,9 @@ export function BotExchangeGroupMarker({
 	const suffix = t("tools.botExchangesCount", { count: String(count) });
 	const joiner = t("tools.botExchangesJoiner");
 	return (
-		<div className="bot-marker-row">
-			<span className="bot-marker bot-marker--group" data-bot-marker="" data-bot-marker-count={String(count)}>
-				{prefix ? <span className="bot-marker-prefix">{prefix}</span> : null}
+		<div className="tv-bot-marker-row">
+			<span className="tv-bot-marker tv-bot-marker--group" data-bot-marker="" data-bot-marker-count={String(count)}>
+				{prefix ? <span className="tv-bot-marker-prefix">{prefix}</span> : null}
 				{peers.map((peer, idx) => {
 					const info = host?.botFaceInfo?.(peer.id);
 					const isDeleted = selfKnown && peer.id.length > 0 && info === undefined;
@@ -184,19 +184,22 @@ export function BotExchangeGroupMarker({
 								style={face.style}
 								tint={tint}
 							/>
-							<span className="bot-marker-name" style={{ color: tint }}>
+							<span
+								className="tv-bot-marker-name"
+								style={{ ["--tv-bot-tint" as string]: tint } as CSSProperties}
+							>
 								{displayName}
 							</span>
-							{isDeleted ? <span className="bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
+							{isDeleted ? <span className="tv-bot-marker-deleted">({t("tools.botDeletedMark")})</span> : null}
 						</>
 					);
 					return (
-						<span key={peer.id || `${peer.name}-${idx}`} className="bot-marker-peer-wrap">
-							{idx > 0 ? <span className="bot-marker-joiner">{joiner}</span> : null}
+						<span key={peer.id || `${peer.name}-${idx}`} className="tv-bot-marker-peer-wrap">
+							{idx > 0 ? <span className="tv-bot-marker-joiner">{joiner}</span> : null}
 							{canOpen ? (
 								<button
 									type="button"
-									className="bot-marker-peer bot-marker-peer--button"
+									className="tv-bot-marker-peer tv-bot-marker-peer--button"
 									data-bot-marker-peer={peer.id}
 									title={titleText}
 									onClick={() => void host!.openBotDm!(selfId!, peer.id)}
@@ -205,7 +208,7 @@ export function BotExchangeGroupMarker({
 								</button>
 							) : (
 								<span
-									className={`bot-marker-peer${isDeleted ? " bot-marker--deleted" : ""}`}
+									className={`tv-bot-marker-peer${isDeleted ? " tv-bot-marker--deleted" : ""}`}
 									data-bot-marker-peer={peer.id}
 									data-bot-marker-deleted={isDeleted ? "" : undefined}
 									title={titleText}
@@ -216,7 +219,7 @@ export function BotExchangeGroupMarker({
 						</span>
 					);
 				})}
-				{suffix ? <span className="bot-marker-suffix">{suffix}</span> : null}
+				{suffix ? <span className="tv-bot-marker-suffix">{suffix}</span> : null}
 			</span>
 		</div>
 	);

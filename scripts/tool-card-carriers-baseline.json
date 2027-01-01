@@ -3,11 +3,6 @@
 		"packages/client-core/src/tool-render/tools/bash.tsx": {
 			"raw-json-dump": 1
 		},
-		"packages/client-core/src/tool-render/tools/bot-marker.tsx": {
-			"hardcoded-color": 1,
-			"inline-style-chrome": 2,
-			"non-canonical-class": 16
-		},
 		"packages/client-core/src/tool-render/tools/browser-structured.tsx": {
 			"raw-json-dump": 2
 		},

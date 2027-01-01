@@ -7150,12 +7150,12 @@ button.presence-pop-row:focus-visible {
  * selector could never match there). A marker capsule row is not a bubble:
  * capped at the bubble width and left-aligned in its spanned track, its
  * pill landed ~68px off the column centre. */
-.tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body,
-.tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.bot-marker-row) .tr-body {
+.tr-root[data-message-layout="bubble"] .tr-row--custom:has(.tv-bot-marker-row) .tr-body,
+.tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.tv-bot-marker-row) .tr-body {
 	max-width: none;
 }
 .tr-root[data-message-layout="bubble"]
-	.tr-row--assistant:has(.bot-marker-row)
+	.tr-row--assistant:has(.tv-bot-marker-row)
 	.tr-body
 	> :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
 	max-width: calc(var(--message-w, 78) * 1%);
@@ -8902,7 +8902,7 @@ button.presence-pop-row:focus-visible {
  * EventLine parity) — quiet 12px ink, the peer's face carrying its tint.
  * Whole-pill clickable (the button IS the hit area); static hosts get the
  * same pill as inert text. */
-.bot-marker-row {
+.tv-bot-marker-row {
 	display: flex;
 	justify-content: center;
 	/* The body column is flex-start on the cross axis, so without stretch
@@ -8918,19 +8918,19 @@ button.presence-pop-row:focus-visible {
  * row's body spans the full row width so the pill lands on the root centre.
  * The double :has keeps this above the empty-gutter placement rules
  * (`:has(> .tr-gutter:empty) … grid-column: 2`) that would otherwise win. */
-.tr-row--custom:has(> .tr-gutter:empty):has(.bot-marker-row) .tr-body,
-.tr-row--assistant:has(.bot-marker-row):not(
+.tr-row--custom:has(> .tr-gutter:empty):has(.tv-bot-marker-row) .tr-body,
+.tr-row--assistant:has(.tv-bot-marker-row):not(
 		:has(.tr-md, .tr-prose, .tr-markdown, .tr-text, .tr-think, .tv-card, .tr-secret-line, .tr-widget, .tr-file-card, .tr-img-stack)
 	)
 	.tr-body {
 	grid-column: 1 / -1;
 	max-width: none;
 }
-.tr-row--assistant:has(.bot-marker-row) .tr-tools:has(.bot-marker-row) {
+.tr-row--assistant:has(.tv-bot-marker-row) .tr-tools:has(.tv-bot-marker-row) {
 	align-self: stretch;
 	width: 100%;
 }
-.bot-marker {
+.tv-bot-marker {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
@@ -8945,61 +8945,62 @@ button.presence-pop-row:focus-visible {
 /* The avatar's own inline box sat on the text baseline and read high
  * against the 16px text (#W220): pin it to a centered flex box with no
  * line-height of its own so its centre meets the text centre. */
-.bot-marker .gui-agent-avatar {
+.tv-bot-marker .gui-agent-avatar {
 	display: inline-flex;
 	align-items: center;
 	line-height: 0;
 }
-.bot-marker--button {
+.tv-bot-marker--button {
 	border: 0;
 	background: transparent;
 	cursor: pointer;
 	font: inherit;
 	transition: background 120ms ease-out;
 }
-.bot-marker--button:hover {
+.tv-bot-marker--button:hover {
 	background: color-mix(in oklab, var(--fg) 7%, transparent);
 }
-.bot-marker--button:focus-visible {
+.tv-bot-marker--button:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
 }
-.bot-marker-name {
+.tv-bot-marker-name {
+	color: var(--tv-bot-tint, var(--tv-muted, var(--fg-muted)));
 	font-weight: 500;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.bot-marker--deleted {
+.tv-bot-marker--deleted {
 	opacity: 0.72;
 }
-.bot-marker--deleted .gui-agent-avatar {
+.tv-bot-marker--deleted .gui-agent-avatar {
 	filter: grayscale(0.95);
 	opacity: 0.75;
 }
-.bot-marker-deleted {
+.tv-bot-marker-deleted {
 	font-size: 11px;
 	color: var(--fg-muted);
 	opacity: 0.8;
 }
-.bot-marker--group {
+.tv-bot-marker--group {
 	flex-wrap: wrap;
 	justify-content: center;
 	row-gap: 2px;
 }
-.bot-marker-peer-wrap {
+.tv-bot-marker-peer-wrap {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
 }
-.bot-marker-peer {
+.tv-bot-marker-peer {
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
 	padding: 1px 5px;
 	border-radius: var(--radius-full);
 }
-.bot-marker-peer--button {
+.tv-bot-marker-peer--button {
 	border: 0;
 	background: transparent;
 	cursor: pointer;
@@ -9007,14 +9008,14 @@ button.presence-pop-row:focus-visible {
 	color: inherit;
 	transition: background 120ms ease-out;
 }
-.bot-marker-peer--button:hover {
+.tv-bot-marker-peer--button:hover {
 	background: color-mix(in oklab, var(--fg) 7%, transparent);
 }
-.bot-marker-peer--button:focus-visible {
+.tv-bot-marker-peer--button:focus-visible {
 	outline: 2px solid var(--ring);
 	outline-offset: 2px;
 }
-.bot-marker-joiner {
+.tv-bot-marker-joiner {
 	color: var(--fg-muted);
 }
 

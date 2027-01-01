@@ -179,7 +179,7 @@ describe("user body attachment references", () => {
 		// provenance hanging over the message, never a replacement for it.
 		expect(div.textContent).toContain("hello there");
 		expect(div.textContent).toContain("[Hagen]");
-		const button = div.querySelector<HTMLButtonElement>(".bot-marker--button");
+		const button = div.querySelector<HTMLButtonElement>(".tv-bot-marker--button");
 		expect(button).toBeTruthy();
 		await act(async () => button?.click());
 		await act(async () => {
@@ -207,7 +207,7 @@ describe("user body attachment references", () => {
 		// [Sender] header line the model read.
 		expect(div.textContent).not.toContain("hello there");
 		expect(div.textContent).not.toContain("[Hagen]");
-		const button = div.querySelector<HTMLButtonElement>(".bot-marker--button");
+		const button = div.querySelector<HTMLButtonElement>(".tv-bot-marker--button");
 		await act(async () => button?.click());
 		await act(async () => {
 			await Bun.sleep(30);

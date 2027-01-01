@@ -14710,13 +14710,13 @@ body.gui-window-resizing .gui-scenes .gui-composer-wrap--floating {
  * left-aligned in its spanned track, its pill landed ~68px off the column
  * centre (#W230). The marker row's own centering (transcript.css) needs the
  * full row width. */
-.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--custom:has(.bot-marker-row) .tr-body,
-.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.bot-marker-row) .tr-body {
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--custom:has(.tv-bot-marker-row) .tr-body,
+.gui-transcript .tr-root[data-message-layout="bubble"] .tr-row--assistant:has(.tv-bot-marker-row) .tr-body {
 	max-width: none;
 }
 .gui-transcript
 	.tr-root[data-message-layout="bubble"]
-	.tr-row--assistant:has(.bot-marker-row)
+	.tr-row--assistant:has(.tv-bot-marker-row)
 	.tr-body
 	> :where(.tr-prose, .tr-markdown, .tr-text, .tr-md) {
 	max-width: calc(var(--message-w, 78) * 1%);
