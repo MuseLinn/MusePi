@@ -743,11 +743,18 @@ describe("agent-facing workflow tools", () => {
 			);
 			const fakeSession = { cwd: tempDir } as unknown as ToolSession;
 			const runTool = new RunWorkflowTool(fakeSession);
-			const details = runTool.formatApprovalDetails({ name: "preview-demo", args: { x: 1 }, timeoutMs: 5000 });
-			const joined = details.join("\n");
-			expect(joined).toContain("Workflow: preview-demo");
-			expect(joined).toContain("host runtime");
-			expect(joined).toContain("SENTINEL_CODE");
+			const defaultDetails = runTool.formatApprovalDetails({
+				name: "preview-demo",
+				args: { x: 1 },
+				timeoutMs: 5000,
+			});
+			const defaultJoined = defaultDetails.join("\n");
+			expect(defaultJoined).toContain("Workflow: preview-demo");
+			expect(defaultJoined).toContain("QuickJS-ng WASM sandbox");
+			expect(defaultJoined).toContain("SENTINEL_CODE");
+
+			const hostDetails = runTool.formatApprovalDetails({ name: "preview-demo", sandbox: "host" });
+			expect(hostDetails.join("\n")).toContain("host runtime (unsandboxed)");
 		});
 	});
 });

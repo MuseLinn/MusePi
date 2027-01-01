@@ -11,6 +11,7 @@ import * as path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "@babel/parser";
 import { isEnoent, isRecord } from "@musepi/pi-utils";
+import { loadSandboxedWorkflowFromFile } from "./sandbox";
 import { compileWorkflowSchema } from "./schema";
 import type {
 	WorkflowDefinition,
@@ -18,6 +19,7 @@ import type {
 	WorkflowDiscoveryWarning,
 	WorkflowJsonSchema,
 	WorkflowMetadata,
+	WorkflowSandboxMode,
 } from "./types";
 
 /** Workspace-relative directory scanned for reusable project dynamic workflows. */
@@ -348,7 +350,16 @@ export async function discoverWorkflows(cwd: string): Promise<WorkflowDiscoveryR
  * file resolves inside `allowedRootDir` so symlinks or traversal paths cannot
  * escape `.musepi/workflows/`.
  */
-export async function loadWorkflow(filePath: string, allowedRootDir?: string): Promise<WorkflowDefinition> {
+export interface LoadWorkflowOptions {
+	/** Execution sandbox mode: `"quickjs"` runs inside QuickJS-ng WASM; `"host"` (default) uses native `import()`. */
+	sandbox?: WorkflowSandboxMode;
+}
+
+export async function loadWorkflow(
+	filePath: string,
+	allowedRootDir?: string,
+	options: LoadWorkflowOptions = {},
+): Promise<WorkflowDefinition> {
 	const resolvedPath = path.resolve(filePath);
 	let importTarget = resolvedPath;
 	if (allowedRootDir !== undefined) {
@@ -364,6 +375,13 @@ export async function loadWorkflow(filePath: string, allowedRootDir?: string): P
 	}
 	const stat = await fs.stat(importTarget);
 	const stem = path.basename(importTarget, path.extname(importTarget));
+
+	if (options.sandbox === "quickjs") {
+		const source = await Bun.file(importTarget).text();
+		const metadata = extractWorkflowMetadataFromSource(source, importTarget, stem);
+		return loadSandboxedWorkflowFromFile(importTarget, metadata);
+	}
+
 	const moduleUrl = `${pathToFileURL(importTarget).href}?mtime=${Math.trunc(stat.mtimeMs)}`;
 	const loaded = (await import(moduleUrl)) as Record<string, unknown>;
 
@@ -394,11 +412,15 @@ export async function loadWorkflow(filePath: string, allowedRootDir?: string): P
 /**
  * Find and load a discovered project workflow by declared `name` or filename `stem`.
  */
-export async function findWorkflowByName(cwd: string, name: string): Promise<WorkflowDefinition | undefined> {
+export async function findWorkflowByName(
+	cwd: string,
+	name: string,
+	options: LoadWorkflowOptions = {},
+): Promise<WorkflowDefinition | undefined> {
 	const target = name.trim();
 	if (!target) return undefined;
 	const { dir, workflows } = await discoverWorkflows(cwd);
 	const matched = workflows.find(w => w.name === target) ?? workflows.find(w => w.stem === target);
 	if (!matched) return undefined;
-	return loadWorkflow(matched.filePath, dir);
+	return loadWorkflow(matched.filePath, dir, options);
 }

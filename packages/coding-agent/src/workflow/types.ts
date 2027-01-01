@@ -5,6 +5,9 @@
 /** Lifecycle status of a workflow run. */
 export type WorkflowStatus = "running" | "done" | "failed" | "aborted";
 
+/** Execution isolation mode for loading project `.musepi/workflows/*.ts` modules. */
+export type WorkflowSandboxMode = "quickjs" | "host";
+
 /** Lifecycle status of a single workflow execution phase. */
 export type WorkflowPhaseStatus = "running" | "done" | "failed" | "aborted";
 
@@ -574,6 +577,8 @@ export interface RunWorkflowOptions<TArgs = Record<string, unknown>> {
 	timeoutMs?: number;
 	initialState?: Record<string, unknown>;
 	runId?: string;
+	/** Sandbox mode used by `runWorkflowByName()` (defaults to `"host"` for direct SDK calls; `RunWorkflowTool` defaults to `"quickjs"`). */
+	sandbox?: WorkflowSandboxMode;
 }
 
 /** Structured outcome returned by `runWorkflow()`. */

@@ -181,7 +181,7 @@ export async function runWorkflowByName<TArgs = Record<string, unknown>, TOutput
 	name: string,
 	options: RunWorkflowOptions<TArgs> = {},
 ): Promise<WorkflowRunResult<TOutput>> {
-	const definition = await findWorkflowByName(cwd, name);
+	const definition = await findWorkflowByName(cwd, name, { sandbox: options.sandbox });
 	if (!definition) {
 		throw new Error(`Unknown workflow "${name}". Place workflow modules in .musepi/workflows/*.ts.`);
 	}

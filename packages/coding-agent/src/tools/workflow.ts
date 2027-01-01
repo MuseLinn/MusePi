@@ -67,6 +67,9 @@ export const runWorkflowSchema = type({
 	name: type("string").describe("Workflow name (or filename stem) from list_workflows"),
 	"args?": type("object").describe("Arguments object validated against the workflow's argsSchema"),
 	"timeoutMs?": type("number").describe("Optional wall-clock timeout in milliseconds"),
+	"sandbox?": type("'quickjs' | 'host'").describe(
+		"Execution isolation mode: 'quickjs' (default, QuickJS-ng WASM sandbox with no host fs/process/network) or 'host' (unsandboxed host runtime for workflows importing Node/Bun modules)",
+	),
 });
 export type RunWorkflowParams = typeof runWorkflowSchema.infer;
 
@@ -331,7 +334,12 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 		if (workflowName) {
 			lines.push(`Workflow: ${truncateForPrompt(workflowName)}`);
 		}
-		lines.push("Execution: imports and runs TypeScript directly in the host runtime (unsandboxed)");
+		const sandboxMode = rawArgs.sandbox === "host" ? "host" : "quickjs";
+		lines.push(
+			sandboxMode === "host"
+				? "Execution: imports and runs TypeScript directly in the host runtime (unsandboxed)"
+				: "Execution: QuickJS-ng WASM sandbox (isolated, no host fs/process/network access)",
+		);
 		if (rawArgs.args !== undefined) {
 			try {
 				lines.push(`Args:\n${truncateForPrompt(JSON.stringify(rawArgs.args, null, 2))}`);
@@ -394,7 +402,18 @@ export class RunWorkflowTool implements AgentTool<typeof runWorkflowSchema, RunW
 			};
 		}
 
-		const definition = await findWorkflowByName(this.session.cwd, name);
+		const sandboxMode = params.sandbox === "host" ? "host" : "quickjs";
+		let definition: Awaited<ReturnType<typeof findWorkflowByName>>;
+		try {
+			definition = await findWorkflowByName(this.session.cwd, name, { sandbox: sandboxMode });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			return {
+				content: [{ type: "text", text: message }],
+				details: { runId: "", workflowName: name, status: "failed", durationMs: 0, phases: [], error: message },
+				isError: true,
+			};
+		}
 		if (!definition) {
 			const available = (await discoverWorkflows(this.session.cwd)).workflows.map(w => w.name);
 			const hint =
