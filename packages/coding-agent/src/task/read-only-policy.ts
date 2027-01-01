@@ -1,4 +1,4 @@
-import { COORDINATION_READ_TOOL_NAMES } from "../tools/coordination/names";
+import { COORDINATION_READ_TOOL_NAMES } from "../irc/coordination-names";
 import type { AgentDefinition } from "./types";
 
 // Built-in tools whose approval tier is "read" (see tool classes' `approval`).

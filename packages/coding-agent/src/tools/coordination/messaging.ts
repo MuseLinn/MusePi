@@ -27,25 +27,12 @@ import {
 	type ToolUIColor,
 } from "../../render/render-utils";
 import type { Theme } from "../../render/theme/theme";
-import { canSpawnAtDepth } from "../../task/types";
 import { Ellipsis, renderStatusLine, renderTreeList, truncateToWidth } from "../../tui";
 import { type CoordinationDetails, type CoordinationRenderArgs, hubErrorResult } from "./types";
 
-export const DEFAULT_IRC_TIMEOUT_MS = 120_000;
+export { isIrcEnabled } from "../../irc/availability";
 
-/**
- * Messaging availability: there must be someone to chat with. True for every
- * subagent (it always has a parent, and possibly siblings) and for any
- * session that can still spawn subagents through the task tool. Only a
- * top-level session with task spawning unavailable has no peers.
- */
-export function isIrcEnabled(settings: Settings, taskDepth: number): boolean {
-	if (taskDepth > 0) return true;
-	// Top-level session: peers exist only if it can still spawn subagents — the
-	// same capacity gate the task tool uses, reused here to avoid drift.
-	const maxDepth = settings.get("task.maxRecursionDepth") ?? 2;
-	return canSpawnAtDepth(maxDepth, taskDepth);
-}
+export const DEFAULT_IRC_TIMEOUT_MS = 120_000;
 
 export function formatIncoming(msg: IrcMessage): string {
 	const replyTag = msg.replyTo ? ` (reply to ${msg.replyTo})` : "";

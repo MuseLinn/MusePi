@@ -4,7 +4,6 @@ import type { AgentTool, AgentToolContext, AgentToolResult } from "@musepi/pi-ag
 import { toolWireSchema } from "@musepi/pi-ai/utils/schema";
 import { INTENT_FIELD } from "@musepi/pi-wire";
 import type { ToolSession } from "../../tools";
-import { redactInlineBase64 } from "../../tools/run-code-output";
 import { jsonSchemaToTsType } from "../../tools/run-code-signatures";
 import { ToolError } from "../../utils/tool-errors";
 import { runEvalAgent } from "../agent-bridge";
@@ -19,6 +18,7 @@ import { withBridgeTimeoutPause } from "../bridge-timeout";
 import { type EvalBudgetResult, runEvalBudget } from "../budget-bridge";
 import { runEvalCompletion } from "../completion-bridge";
 import { type EvalConcurrencyResult, runEvalConcurrency } from "../concurrency-bridge";
+import { redactInlineBase64 } from "./shared/redaction";
 import type { JsStatusEvent } from "./shared/types";
 
 export type { JsStatusEvent } from "./shared/types";

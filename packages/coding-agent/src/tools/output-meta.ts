@@ -623,14 +623,7 @@ function getSpillConfig(s: Settings | undefined) {
 	};
 }
 
-/**
- * Resolve the OutputSink `headBytes` budget from session settings.
- * Exposed so streaming executors (bash/python/ssh/eval) can opt into
- * middle elision with the same per-user configuration.
- */
-export function resolveOutputSinkHeadBytes(s: Settings | undefined): number {
-	return getSpillConfig(s).headBytes;
-}
+export { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../utils/output-limits";
 
 /**
  * Slack on top of the configured spill threshold before the final-defense
@@ -650,15 +643,6 @@ const INLINE_CAP_SLACK_BYTES = 2 * 1024;
  */
 export function resolveInlineByteCapBudget(s: Settings | undefined): number {
 	return getSpillConfig(s).threshold + INLINE_CAP_SLACK_BYTES;
-}
-
-/**
- * Resolve the per-line column cap from session settings. Shared by streaming
- * executors (bash/python/ssh/eval via OutputSink) and the `read` tool's
- * line-buffer post-processing, so one setting controls both surfaces.
- */
-export function resolveOutputMaxColumns(s: Settings | undefined): number {
-	return s?.get("tools.outputMaxColumns") ?? getDefault("tools.outputMaxColumns");
 }
 
 /**

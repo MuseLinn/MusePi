@@ -1,7 +1,7 @@
 import type { AgentToolContext } from "@musepi/pi-agent-core";
 import { DEFAULT_MAX_BYTES, OutputSink } from "../../session/streaming-output";
 import type { ToolSession } from "../../tools";
-import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../../tools/output-meta";
+import { resolveOutputMaxColumns, resolveOutputSinkHeadBytes } from "../../utils/output-limits";
 import { isEvalTimeoutControlEvent } from "../bridge-timeout";
 import { executeInVmContext, type JsDisplayOutput } from "./context-manager";
 import type { JsStatusEvent } from "./shared/types";

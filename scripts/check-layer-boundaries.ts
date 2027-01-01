@@ -6,13 +6,15 @@
  * primitives from introducing new reverse runtime imports into `tools/`, `daemon/`,
  * or `slash-commands/`.
  *
- * Pure `import type` / `export type` statements are erased at runtime and are
- * intentionally ignored. Existing reverse runtime imports are recorded in
+ * Uses TypeScript's AST parser so comments, fixture strings, and pure
+ * `import type` / `export type` declarations never trigger false positives.
+ * Existing reverse runtime imports are recorded in
  * `scripts/layer-boundaries-baseline.json` per file so the codebase can be
  * cleaned incrementally with zero new regressions.
  */
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { ts } from "ts-morph";
 
 const DEFAULT_ROOT = join(import.meta.dir, "..");
 const SRC_ROOT_REL = "packages/coding-agent/src";
@@ -24,9 +26,11 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "lib", ".git"]);
 const LOWER_LAYER_DIRS = new Set(["eval", "irc", "task", "workflow", "utils", "bots"]);
 const L0_PURE_FILES = new Set([
 	"eval/js/quickjs-core.ts",
+	"eval/js/shared/redaction.ts",
 	"task/budget-guard.ts",
 	"bots/record-id.ts",
 	"irc/shared-board.ts",
+	"irc/coordination-names.ts",
 	"utils/tool-errors.ts",
 	"utils/jtd-utils.ts",
 	"utils/jtd-to-json-schema.ts",
@@ -67,36 +71,65 @@ function* walkSources(dir: string): Generator<string> {
 }
 
 /**
- * Extract relative runtime (value) import/export specifiers from TypeScript source.
- * Ignores `import type ...` and `export type ...` statements as well as imports
- * where every named specifier is prefixed with `type `.
+ * Extract relative runtime (value) import/export specifiers from TypeScript source
+ * using the TypeScript AST parser. Ignores `import type`, `export type`, and
+ * named imports/exports where every binding is `type`-only.
  */
-export function extractRuntimeRelativeSpecifiers(source: string): string[] {
+export function extractRuntimeRelativeSpecifiers(source: string, fileName = "file.ts"): string[] {
+	const scriptKind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+	const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false, scriptKind);
 	const specifiers = new Set<string>();
-	// Strip block comments and line comments to avoid matching examples in JSDoc
-	const cleaned = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-	const statements = cleaned.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[\s\S]*?\bfrom\s*)?["'](\.[^"']+)["']/gm);
-	for (const match of statements) {
-		const full = match[0].trim();
-		const spec = match[1];
-		if (!spec) continue;
-		// Skip `import { type Foo, type Bar } from "..."` where every named binding is type-only
-		const braceMatch = full.match(/\{([\s\S]*?)\}/);
-		if (braceMatch && !/^import\s+[A-Za-z0-9_$*]+\s*,/.test(full)) {
-			const items = braceMatch[1]!
-				.split(",")
-				.map(item => item.trim())
-				.filter(Boolean);
-			if (items.length > 0 && items.every(item => /^type\s+/.test(item))) {
-				continue;
+
+	const record = (spec: string): void => {
+		if (spec.startsWith(".")) specifiers.add(spec);
+	};
+
+	const visit = (node: ts.Node): void => {
+		if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+			const clause = node.importClause;
+			if (!clause) {
+				// Side-effect import: `import "./side-effect"`
+				record(node.moduleSpecifier.text);
+			} else if (!clause.isTypeOnly) {
+				const hasDefault = Boolean(clause.name);
+				const bindings = clause.namedBindings;
+				const hasRuntimeNamed =
+					bindings && ts.isNamespaceImport(bindings)
+						? true
+						: bindings && ts.isNamedImports(bindings)
+							? bindings.elements.some(el => !el.isTypeOnly)
+							: false;
+				if (hasDefault || hasRuntimeNamed) {
+					record(node.moduleSpecifier.text);
+				}
+			}
+			return;
+		}
+		if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+			if (!node.isTypeOnly) {
+				const clause = node.exportClause;
+				const hasRuntimeExport =
+					!clause || ts.isNamespaceExport(clause) || clause.elements.some(el => !el.isTypeOnly);
+				if (hasRuntimeExport) {
+					record(node.moduleSpecifier.text);
+				}
+			}
+			return;
+		}
+		if (ts.isCallExpression(node) && node.arguments.length >= 1) {
+			const firstArg = node.arguments[0];
+			if (firstArg && ts.isStringLiteral(firstArg)) {
+				const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+				const isRequire = ts.isIdentifier(node.expression) && node.expression.text === "require";
+				if (isDynamicImport || isRequire) {
+					record(firstArg.text);
+				}
 			}
 		}
-		specifiers.add(spec);
-	}
-	// Also capture dynamic `import("./...")` and `require("./...")`
-	for (const match of cleaned.matchAll(/\b(?:import|require)\(\s*["'](\.[^"']+)["']\s*\)/g)) {
-		if (match[1]) specifiers.add(match[1]);
-	}
+		ts.forEachChild(node, visit);
+	};
+
+	visit(sf);
 	return [...specifiers];
 }
 
@@ -117,7 +150,7 @@ function scanLayerViolations(rootDir: string = DEFAULT_ROOT): LayerViolation[] {
 		if (!LOWER_LAYER_DIRS.has(topDir)) continue;
 
 		const source = readFileSync(fileAbs, "utf8");
-		const specifiers = extractRuntimeRelativeSpecifiers(source);
+		const specifiers = extractRuntimeRelativeSpecifiers(source, fileRel);
 		const isL0Pure = L0_PURE_FILES.has(fileRel);
 
 		for (const specifier of specifiers) {

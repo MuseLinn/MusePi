@@ -6,8 +6,11 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isEnoent, logger } from "@musepi/pi-utils";
+import { redactInlineBase64 } from "../eval/js/shared/redaction";
 import { defaultEvalSessionId } from "../eval/session-id";
 import type { ToolSession } from "./contract";
+
+export { redactInlineBase64 };
 
 /** Model-facing result cap, in Unicode code points (not UTF-16 units or bytes). */
 export const RUN_CODE_MAX_CODEPOINTS = 8000;
@@ -15,14 +18,6 @@ export const RUN_CODE_MAX_CODEPOINTS = 8000;
 export const RUN_CODE_LOG_MAX_FILES = 32;
 /** Default max total bytes retained per session log directory. */
 export const RUN_CODE_LOG_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
-
-/** Collapse long inline base64 image payloads so output/preview logs stay bounded. */
-export function redactInlineBase64(text: string): string {
-	if (text.length < 140) return text;
-	return text
-		.replace(/("data"\s*:\s*")[A-Za-z0-9+/=]{120,}("?)/g, "$1[base64 omitted]$2")
-		.replace(/(data:image\/[a-zA-Z0-9.+-]+;base64,)[A-Za-z0-9+/=]{120,}/g, "$1[base64 omitted]");
-}
 
 /** Redact inline base64 payloads and common credential literals before writing spill logs. */
 export function redactRunCodeOutput(text: string): string {

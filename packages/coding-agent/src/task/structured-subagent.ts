@@ -11,6 +11,7 @@ import { $env, prompt, Snowflake } from "@musepi/pi-utils";
 import { resolveAgentModelSelection } from "../config/model-resolver";
 import type { LocalProtocolOptions } from "../internal-urls";
 import { registerArtifactsDir } from "../internal-urls/registry-helpers";
+import { isIrcEnabled } from "../irc/availability";
 import { MCPManager } from "../mcp/manager";
 import { loadOverallPlanReference } from "../plan-mode/plan-handoff";
 import planModeSubagentPrompt from "../prompts/system/plan-mode-subagent.md" with { type: "text" };
@@ -18,7 +19,6 @@ import subagentUserPromptTemplate from "../prompts/system/subagent-user-prompt.m
 import { MAIN_AGENT_ID } from "../registry/agent-registry";
 import type { TaskEffort } from "../thinking";
 import type { ToolSession } from "../tools";
-import { isIrcEnabled } from "../tools/coordination";
 import { trackLateCleanup } from "../utils/late-cleanup";
 import { buildOutputValidator } from "../utils/output-schema-validator";
 import { discoverAgents, type DiscoveryResult, getAgent } from "./discovery";
