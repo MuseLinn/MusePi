@@ -41,7 +41,9 @@ import type {
 	SlotConfigForm,
 } from "@musepi/client-core/src/lib/slot-host-engine";
 import {
+	clientExtensionLoader,
 	ConfigFormSlotMount,
+	enterClientPluginPage,
 	ERROR_FALLBACK_SLOT,
 	GUI_SLOT_HOSTS,
 	hostReactBindings,
@@ -50,8 +52,13 @@ import {
 	preloadSlotComponent,
 	publishSlotHost,
 	resolveManagedBrowserPanelTab,
+	retryClientExtension,
 	SlotComponentHost as EngineSlotComponentHost,
 	SlotComponentMount,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
 	useExtensionDestinations,
 	useExtensionToolViews,
 	useExtensionWidgets,
@@ -148,6 +155,21 @@ export interface SlotComponentProps extends SlotComponentBaseProps {
 	panelShell?: PanelShellProps;
 }
 
+/**
+ * Map a mounted desktop slot seat to its lazy plugin-activation page id.
+ *
+ * Every top-level desktop view (`conversation`, `board`, `capability`,
+ * `scheduled`, `prboard`, `artifacts`, `notifications`, and future main
+ * destinations) mounts through `MAIN_SLOT` with `entryKey`, while the settings
+ * surface mounts through `SETTINGS_SHELL_SLOT` (`"settings"`). Non-page seats
+ * return `null` and do not affect active page state.
+ */
+export function resolveDesktopPluginPage(slot: string, entryKey?: string): string | null {
+	if (slot === MAIN_SLOT && entryKey) return entryKey;
+	if (slot === SETTINGS_SHELL_SLOT) return "settings";
+	return null;
+}
+
 /** Desktop-typed `SlotComponentHost`: the engine's host with the three
  *  desktop-owned channels (`chatView` / `composer` / `panelShell`) typed
  *  concretely, so callers' inline channel objects keep their contextual
@@ -194,6 +216,7 @@ export function SlotComponentHost({
 	/** hoc 席位的宿主内容:有贡献时交给组件包装,无贡献时直接渲染。 */
 	children?: ReactNode;
 }): ReactNode {
+	useClientPluginPage(resolveDesktopPluginPage(slot, entryKey));
 	return (
 		<EngineSlotComponentHost
 			rpc={rpc}
@@ -310,6 +333,13 @@ export {
 	selectPanelTabComponent,
 	selectSidebarPanelComponent,
 	selectTranscriptNodeComponents,
+	clientExtensionLoader,
+	enterClientPluginPage,
+	retryClientExtension,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
 	useExtensionDestinations,
 	useExtensionNav,
 	useExtensionRegistry,
@@ -408,6 +438,14 @@ const slotHostBindings = {
 	useExtensionScrollbarSkins,
 	useExtensionDestinations,
 	useExtensionWidgets,
+	clientExtensionLoader,
+	enterClientPluginPage,
+	retryClientExtension,
+	syncClientExtensions,
+	useClientExtensionLoader,
+	useClientExtensionStatus,
+	useClientPluginPage,
+	resolveDesktopPluginPage,
 	preloadSlotModules,
 	preloadSlotComponent,
 	prefetchExtensionRegistry,

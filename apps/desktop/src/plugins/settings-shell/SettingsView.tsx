@@ -10,6 +10,7 @@ import {
 	SETTINGS_SECTION_SLOT,
 	SlotComponentMount,
 	type SlotComponentProps,
+	useClientPluginPage,
 	useExtensionRegistry,
 	useSlotComponents,
 } from "../../lib/slot-host";
@@ -124,6 +125,8 @@ export function SettingsView({
 	// a retired id) falls back to the default section instead of rendering an
 	// empty content pane. Contract + tests: lib/settings-nav.ts.
 	const activeSection = resolveActiveSection(section, navSectionIds);
+	useClientPluginPage("settings");
+	useClientPluginPage(activeSection ? `settings:${activeSection}` : null);
 	/** The section's name, shown as the page's own large title inside its
 	 *  content pane (#W456). It is no longer portaled into the shared GuiHeader:
 	 *  every settings tab carries its own h2 at the top of the scrolling content
