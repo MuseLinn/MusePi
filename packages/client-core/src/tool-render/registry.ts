@@ -13,7 +13,7 @@ import { askRenderer } from "./tools/ask";
 import { astEditRenderer } from "./tools/ast-edit";
 import { astGrepRenderer } from "./tools/ast-grep";
 import { bashRenderer } from "./tools/bash";
-import { boardRenderer } from "./tools/board";
+import { boardToolviewPlugin } from "./tools/board";
 import { botTeamRenderer } from "./tools/bot-team";
 import { browserRenderer } from "./tools/browser";
 import { computerRenderer } from "./tools/computer";
@@ -83,7 +83,6 @@ function makeBuiltinToolViews(): Readonly<Record<string, ToolRenderer>> {
 		ast_edit: astEditRenderer,
 		ast_grep: astGrepRenderer,
 		bash: bashRenderer,
-		board: boardRenderer,
 		browser: browserRenderer,
 		puppeteer: browserRenderer,
 		computer: computerRenderer,
@@ -222,22 +221,29 @@ function builtinToolViews(): Readonly<Record<string, ToolRenderer>> {
 	builtinToolViewsCache ??= makeBuiltinToolViews();
 	return builtinToolViewsCache;
 }
+const builtinToolviewsPlugin: ClientToolViewPlugin = {
+	name: "toolviews-builtin",
+	inject: ["slots"],
+	apply(ctx): void {
+		ctx.slots.inject("tool.call.toolview", function* () {
+			for (const [key, renderer] of Object.entries(builtinToolViews())) {
+				yield ctx.slots.register({ name: "tool.call.toolview", key }, renderer);
+			}
+		});
+	},
+};
 function builtinClientPlugins(): readonly ClientToolViewPlugin[] {
-	return [imageGallerySlotPlugin, imageSearchToolviewPlugin];
+	return [builtinToolviewsPlugin, imageGallerySlotPlugin, imageSearchToolviewPlugin, boardToolviewPlugin];
 }
 function ensureBuiltins(): void {
 	if (builtinsInstalled) return;
 	builtinsInstalled = true;
-	for (const [key, renderer] of Object.entries(builtinToolViews())) {
-		if (!toolViewSlots.has(key)) toolViewSlots.set(key, { renderer, owner: 0 });
-	}
 	bindToolViewSlotRegistrar(registerToolViewSlot);
-	const before = new Set(toolViewSlots.keys());
 	for (const plugin of builtinClientPlugins()) {
 		mountClientToolViewPlugin(plugin);
 	}
 	for (const key of toolViewSlots.keys()) {
-		if (!before.has(key)) builtinPluginToolNames.add(key);
+		builtinPluginToolNames.add(key);
 	}
 }
 

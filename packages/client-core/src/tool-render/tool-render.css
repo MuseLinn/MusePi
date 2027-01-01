@@ -2099,6 +2099,58 @@
 .tv-board-open-arrow {
 	opacity: 0.7;
 }
+.tv-board-open--compact {
+	margin-top: 0;
+	margin-left: auto;
+	padding: 2px 8px;
+}
+.tv-board-widgets {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.tv-board-widget {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--ui-font-size-xs);
+	min-width: 0;
+}
+.tv-board-widget-type {
+	font-size: 10px;
+	font-family: var(--font-mono, monospace);
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--tv-chip-bg, rgba(128, 128, 128, 0.12));
+	color: var(--tv-muted, inherit);
+	flex-shrink: 0;
+}
+.tv-board-widget-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tv-board-widget-dim {
+	margin-left: auto;
+	font-size: 10px;
+	font-family: var(--font-mono, monospace);
+	opacity: 0.55;
+	flex-shrink: 0;
+}
+.tv-board-list-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.tv-board-pills {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.tv-board-error {
+	font-size: var(--ui-font-size-xs);
+	color: var(--tv-error, #c44);
+}
 
 /* library deliverable card (W475; visual upgrade W487) — a complete app card
  * with an optional 16:10 real page preview, title/status/version capsules and
