@@ -15,6 +15,7 @@
  * 一条 transcript 里。成员在自己的会话里跑，房间只做汇总，两边都干净。
  */
 import { logger } from "@musepi/pi-utils";
+import type { ImageContent } from "@musepi/pi-wire";
 import type { RouteResult } from "../groups/routing";
 
 /** 一条要写进房间时间线的消息。 */
@@ -22,6 +23,7 @@ export interface RoomMessage {
 	/** 谁说的：一个人，或一个成员 bot。 */
 	speaker: { kind: "person" } | { kind: "bot"; botId: string };
 	text: string;
+	images?: ImageContent[];
 }
 
 /** 房间轮次要的宿主能力。结构化的，编排器本身可以单测。 */
@@ -32,6 +34,7 @@ export interface RoomTurnDeps {
 	runMemberTurn(input: {
 		botId: string;
 		text: string;
+		images?: ImageContent[];
 		groupId: string;
 		roomSessionId: string;
 		/** Why this member: named, picked, everyone, or the room's default. */
@@ -70,6 +73,7 @@ export async function runRoomTurn(
 	input: {
 		groupId: string;
 		text: string;
+		images?: readonly ImageContent[];
 		picked?: readonly string[];
 		/** A member bot posting into its own room, instead of the person speaking.
 		 *  The line is attributed to that bot, and the poster is never routed back
@@ -78,13 +82,14 @@ export async function runRoomTurn(
 	},
 ): Promise<RoomTurnResult> {
 	const roomSessionId = await deps.roomSession(input.groupId);
+	const images = input.images && input.images.length > 0 ? [...input.images] : undefined;
 	// The triggering line lands first: the members should read the room as it now
 	// stands, including the message that just arrived. Whoever triggered the turn
 	// — the person, or a member bot posting through `post_to_group` — is its
 	// speaker; attributing a bot's post to the person would put words in the
 	// wrong mouth in the one timeline everyone reads.
 	const speaker = input.postedBy ?? ({ kind: "person" } as const);
-	await deps.appendRoomMessage(roomSessionId, { speaker, text: input.text });
+	await deps.appendRoomMessage(roomSessionId, { speaker, text: input.text, ...(images ? { images } : {}) });
 
 	const routed = await deps.route(input.groupId, input.text);
 	const routedTargets = routed.kind === "everyone" ? await deps.memberIds(input.groupId) : routeTargets(routed);
@@ -116,6 +121,7 @@ export async function runRoomTurn(
 			const text = await deps.runMemberTurn({
 				botId,
 				text: input.text,
+				...(images ? { images } : {}),
 				groupId: input.groupId,
 				roomSessionId,
 				addressed,

@@ -18,6 +18,7 @@
  * `bots/` 目录的地方。
  */
 import { getAgentDir } from "@musepi/pi-utils";
+import type { ImageContent } from "@musepi/pi-wire";
 import { type BotIdentity, listBots, readBot } from "../../bots/store";
 import { type RoomTurnResult, runRoomTurn } from "../../groups/room-turn";
 import { resolveAutoChoice, type RouteMember, routeMessage, type RouteResult } from "../../groups/routing";
@@ -73,12 +74,17 @@ export interface GroupServiceDeps {
 		groupId: string;
 		roomSessionId: string;
 		text: string;
+		images?: ImageContent[];
 		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null>;
 	/** 把一条消息写进房间时间线。 */
 	appendRoomMessage?(
 		roomSessionId: string,
-		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+		message: {
+			speaker: { kind: "person" } | { kind: "bot"; botId: string };
+			text: string;
+			images?: ImageContent[];
+		},
 	): Promise<void>;
 	/** Kick the autonomous goal loop after a write that left an active goal
 	 *  with a working run (upsert, send). Absent = identity-only mode. */
@@ -95,6 +101,20 @@ const IDENTITY_ONLY: GroupServiceDeps = {
 	groupSession: () => null,
 	deleteSession: async () => {},
 };
+
+function sanitizeGroupImages(raw: unknown): ImageContent[] {
+	if (!Array.isArray(raw)) return [];
+	const out: ImageContent[] = [];
+	for (const item of raw) {
+		if (!item || typeof item !== "object") continue;
+		const candidate = item as { type?: unknown; data?: unknown; mimeType?: unknown };
+		if (candidate.type !== "image") continue;
+		if (typeof candidate.data !== "string" || !candidate.data) continue;
+		if (typeof candidate.mimeType !== "string" || !candidate.mimeType) continue;
+		out.push({ type: "image", data: candidate.data, mimeType: candidate.mimeType });
+	}
+	return out;
+}
 
 /** 面板的一行：房间身份加上它现在的状态。 */
 export interface GroupListView extends GroupIdentity {
@@ -381,9 +401,13 @@ export class GroupService implements DaemonService {
 	 * 能力接上。没有接线时明确报错而不是静默返回空——一个「什么都没发生」的
 	 * 房间比一个报错的房间更难查。
 	 */
-	async send(params: { id?: unknown; text?: unknown; picked?: unknown } = {}): Promise<RoomTurnResult> {
+	async send(
+		params: { id?: unknown; text?: unknown; picked?: unknown; images?: unknown } = {},
+	): Promise<RoomTurnResult> {
 		const groupId = assertGroupId("group.send", params.id);
-		if (typeof params.text !== "string" || !params.text.trim()) throw new Error("group.send: text required");
+		const text = typeof params.text === "string" ? params.text : "";
+		const images = sanitizeGroupImages(params.images);
+		if (!text.trim() && images.length === 0) throw new Error("group.send: text or images required");
 		const { roomSession, runMemberTurn, appendRoomMessage } = this.#deps;
 		if (!roomSession || !runMemberTurn || !appendRoomMessage) {
 			throw new Error("group.send: this host cannot run room turns");
@@ -410,13 +434,14 @@ export class GroupService implements DaemonService {
 					}
 				},
 				appendRoomMessage,
-				route: (id, text) => this.route({ id, text, picked: params.picked }),
+				route: (id, routeText) => this.route({ id, text: routeText, picked: params.picked }),
 				memberIds: async id => readGroup(id, agentDir)?.memberIds ?? [],
 				memberName: (id, botId) => readBot(botId, agentDir)?.name ?? null,
 			},
 			{
 				groupId,
-				text: params.text,
+				text,
+				...(images.length > 0 ? { images } : {}),
 				...(Array.isArray(params.picked)
 					? { picked: params.picked.filter((e): e is string => typeof e === "string") }
 					: {}),

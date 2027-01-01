@@ -361,6 +361,38 @@ describe("GroupService hold + goal runs", () => {
 		expect(result.spoke).toHaveLength(1);
 	});
 
+	it("sanitizes images and allows image-only group.send", async () => {
+		const agentDir = seeded();
+		const appended: Array<{ text: string; images?: unknown[] }> = [];
+		const turned: Array<{ text: string; images?: unknown[] }> = [];
+		const service = new GroupService(
+			agentDir,
+			fakeDeps({
+				roomSession: async () => "room-session",
+				runMemberTurn: async input => {
+					turned.push({ text: input.text, images: input.images });
+					return "收到图";
+				},
+				appendRoomMessage: async (_id, message) => {
+					appended.push({ text: message.text, images: message.images });
+				},
+			}),
+		);
+		service.upsert({ id: "design", name: "Design", memberIds: ["hagen", "leo"] });
+		await expect(
+			service.send({ id: "design", text: "  ", images: [{ type: "image", data: "", mimeType: "image/png" }] }),
+		).rejects.toThrow(/text or images required/);
+		const valid = { type: "image" as const, data: "aGVsbG8=", mimeType: "image/png" };
+		const result = await service.send({
+			id: "design",
+			text: "",
+			images: [valid, { type: "text", text: "skip" }, { type: "image", data: "x", mimeType: "" }],
+		});
+		expect(result.spoke).toHaveLength(1);
+		expect(appended[0]).toEqual({ text: "", images: [valid] });
+		expect(turned).toEqual([{ text: "", images: [valid] }]);
+	});
+
 	it("an active-goal upsert starts a run and kicks the loop; done closes it", () => {
 		const kicks: string[] = [];
 		const service = new GroupService(

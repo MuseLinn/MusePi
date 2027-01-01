@@ -432,7 +432,11 @@ export class HostClient implements SessionClient {
 		}
 		const owner = this.#header?.owner ?? this.#workspace?.find(s => s.id === this.#sessionId)?.owner;
 		if (owner?.kind === "group") {
-			await this.#rpc("group.send", { id: owner.id, text }, { timeoutMs: 60_000 });
+			await this.#rpc(
+				"group.send",
+				{ id: owner.id, text, ...(images && images.length > 0 ? { images } : {}) },
+				{ timeoutMs: 60_000 },
+			);
 			return;
 		}
 		const trimmed = text.trim();

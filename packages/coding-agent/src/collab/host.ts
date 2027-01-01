@@ -1221,10 +1221,12 @@ export class CollabHost {
 		}
 		const owner = this.#ctx.workspace?.getFocusedSessionOwner?.();
 		if (owner?.kind === "group" && owner.id && this.#ctx.workspace?.sendGroup) {
-			void this.#ctx.workspace.sendGroup({ id: owner.id, text }).catch(err => {
-				logger.warn("collab group prompt failed", { groupId: owner.id, error: String(err) });
-				this.#socket?.send({ t: "error", message: `group prompt failed: ${String(err)}` }, fromPeer);
-			});
+			void this.#ctx.workspace
+				.sendGroup({ id: owner.id, text, ...(images && images.length > 0 ? { images } : {}) })
+				.catch(err => {
+					logger.warn("collab group prompt failed", { groupId: owner.id, error: String(err) });
+					this.#socket?.send({ t: "error", message: `group prompt failed: ${String(err)}` }, fromPeer);
+				});
 			return;
 		}
 		const name = peer.name;

@@ -110,4 +110,21 @@ describe("runRoomTurn", () => {
 		expect(result.spoke).toEqual([]);
 		expect(written).toHaveLength(1);
 	});
+
+	it("forwards images on the triggering message and member turns only", async () => {
+		const received: Array<{ botId: string; text: string; images?: unknown[] }> = [];
+		const { deps, written } = room({});
+		const baseRunMemberTurn = deps.runMemberTurn;
+		deps.runMemberTurn = async input => {
+			received.push({ botId: input.botId, text: input.text, images: input.images });
+			return baseRunMemberTurn(input);
+		};
+		const img = { type: "image" as const, data: "aGVsbG8=", mimeType: "image/png" };
+		await runRoomTurn(deps, { groupId: "design", text: "", images: [img] });
+		expect(written).toEqual([
+			{ speaker: { kind: "person" }, text: "", images: [img] },
+			{ speaker: { kind: "bot", botId: "hagen" }, text: "hagen said something" },
+		]);
+		expect(received).toEqual([{ botId: "hagen", text: "", images: [img] }]);
+	});
 });

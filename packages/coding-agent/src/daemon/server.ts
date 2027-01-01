@@ -10730,7 +10730,7 @@ export class DaemonServer {
 			case "group.send": {
 				return this.#services
 					.get<GroupService>("groups")
-					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown });
+					.send((params ?? {}) as { id?: unknown; text?: unknown; picked?: unknown; images?: unknown });
 			}
 			case "group.todo": {
 				return this.#services.get<GroupService>("groups").todo(

@@ -6975,11 +6975,18 @@ export class DaemonSessionHost {
 		groupId: string;
 		roomSessionId: string;
 		text: string;
+		images?: ImageContent[];
 		/** Why this member is answering: it was named, picked, or the room's
 		 *  default rule reached it. */
 		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null> {
-		const key = `${input.botId}\u0000${input.groupId}\u0000${input.text}`;
+		const imageSig =
+			input.images && input.images.length > 0
+				? `\u0000${createHash("sha256")
+						.update(JSON.stringify(input.images.map(image => [image.mimeType, image.data])))
+						.digest("hex")}`
+				: "";
+		const key = `${input.botId}\u0000${input.groupId}\u0000${input.text}${imageSig}`;
 		const pending = this.#roomMemberTurnDeliveries.get(key);
 		if (pending) return pending;
 		const previous = this.#roomMemberTurnTails.get(input.botId) ?? Promise.resolve();
@@ -7035,6 +7042,7 @@ export class DaemonSessionHost {
 		groupId: string;
 		roomSessionId: string;
 		text: string;
+		images?: ImageContent[];
 		addressed?: "mentioned" | "picked" | "default" | "all";
 	}): Promise<string | null> {
 		// The member's own session, created on first use — same idempotent
@@ -7115,7 +7123,11 @@ export class DaemonSessionHost {
 				// steer/interrupt the member's current work. Idle prompts await the
 				// full turn here, so the newest assistant text after baseline is
 				// this turn's answer.
-				await live.agentSession.prompt(promptText, { expandPromptTemplates: false, synthetic: true });
+				await live.agentSession.prompt(promptText, {
+					expandPromptTemplates: false,
+					synthetic: true,
+					...(input.images && input.images.length > 0 ? { images: input.images } : {}),
+				});
 				reply = this.#lastAssistantReplyAfter(sessionId, baseline);
 				break;
 			} catch (error) {
@@ -7137,7 +7149,11 @@ export class DaemonSessionHost {
 	 */
 	async appendRoomMessage(
 		roomSessionId: string,
-		message: { speaker: { kind: "person" } | { kind: "bot"; botId: string }; text: string },
+		message: {
+			speaker: { kind: "person" } | { kind: "bot"; botId: string };
+			text: string;
+			images?: ImageContent[];
+		},
 		options?: { history?: boolean },
 	): Promise<void> {
 		const live = this.get(roomSessionId) ?? (await this.activate(roomSessionId));
@@ -7146,6 +7162,10 @@ export class DaemonSessionHost {
 			message.speaker.kind === "bot"
 				? (botNameForListing(message.speaker.botId, this.agentDir()) ?? message.speaker.botId)
 				: "";
+		const content =
+			message.images && message.images.length > 0
+				? [...(message.text ? [{ type: "text" as const, text: message.text }] : []), ...message.images]
+				: message.text;
 		// `sendCustomMessage` persists the entry and emits message_start/_end as
 		// external events; the host's session event handler applies those to the
 		// live view and the journal exactly once. Projecting a second custom
@@ -7154,7 +7174,7 @@ export class DaemonSessionHost {
 		await live.agentSession.sendCustomMessage(
 			{
 				customType: "room-message",
-				content: message.text,
+				content,
 				display: true,
 				details: {
 					speakerKind: message.speaker.kind,

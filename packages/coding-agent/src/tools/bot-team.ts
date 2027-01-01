@@ -412,7 +412,7 @@ export function createCreateBotTool(handle: BotTeamHandle): CustomTool<typeof cr
 	return {
 		name: "create_bot",
 		label: "Create a bot",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: createBotDescription.trim(),
 		parameters: createBotSchema,
 		approval: () => ({ tier: "write" }),
@@ -483,7 +483,7 @@ export function createCreateGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 	return {
 		name: "create_group",
 		label: "Create a group",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: createGroupDescription.trim(),
 		parameters: createGroupSchema,
 		approval: () => ({ tier: "write", policy: "allow" }),
@@ -905,7 +905,7 @@ export function createDeleteBotTool(handle: BotTeamHandle): CustomTool<typeof de
 	return {
 		name: "delete_bot",
 		label: "Delete a bot",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: deleteBotDescription.trim(),
 		parameters: deleteBotSchema,
 		approval: () => ({ tier: "write" }),
@@ -943,7 +943,7 @@ export function createDeleteGroupTool(handle: BotTeamHandle): CustomTool<typeof 
 	return {
 		name: "delete_group",
 		label: "Delete a group",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: deleteGroupDescription.trim(),
 		parameters: deleteGroupSchema,
 		approval: () => ({ tier: "write" }),
@@ -1009,7 +1009,7 @@ export function createListBotTemplatesTool(handle: BotTeamHandle): CustomTool<ty
 	return {
 		name: "list_bot_templates",
 		label: "List bot templates",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: listBotTemplatesDescription.trim(),
 		parameters: listBotTemplatesSchema,
 		approval: () => "read",
@@ -1107,7 +1107,7 @@ export function createListBotModelsTool(handle: BotTeamHandle): CustomTool<typeo
 	return {
 		name: "list_bot_models",
 		label: "List bot models",
-		loadMode: "essential",
+		loadMode: "discoverable",
 		description: listBotModelsDescription.trim(),
 		parameters: listBotModelsSchema,
 		approval: () => "read",

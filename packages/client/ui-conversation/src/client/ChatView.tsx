@@ -2894,10 +2894,14 @@ export function ChatView({
 	 * nothing to echo optimistically here.
 	 */
 	const sendToRoom = useCallback(
-		async (text: string): Promise<boolean> => {
+		async (text: string, images?: { type: "image"; data: string; mimeType: string }[]): Promise<boolean> => {
 			if (!rpc || !roomId) return false;
 			try {
-				await rpc.request("group.send", { id: roomId, text });
+				await rpc.request("group.send", {
+					id: roomId,
+					text,
+					...(images && images.length > 0 ? { images } : {}),
+				});
 				return true;
 			} catch {
 				// Fall through to the normal send: a room whose route failed must
@@ -2958,7 +2962,7 @@ export function ChatView({
 			// plain prompt: a steer or follow-up is aimed at the turn already
 			// running, which a room does not have.
 			if (roomId && (deliverAs === undefined || deliverAs === "prompt")) {
-				void sendToRoom(outboundText).then(handled => {
+				void sendToRoom(outboundText, images).then(handled => {
 					if (!handled) onSend(outboundText, images, deliverAs, displayContext, videos, parentId, correlation);
 				});
 				return;
