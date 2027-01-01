@@ -3064,6 +3064,11 @@
 	min-width: 0;
 }
 
+.tv-sum .tv-kv-line {
+	display: inline-flex;
+	flex-wrap: nowrap;
+}
+
 /* notify_user — a progress update reads as chat prose, not a log line. The
  * model writes it with its own line breaks; nothing in it is markdown. */
 .tv-progress-update {

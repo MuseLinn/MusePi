@@ -82,12 +82,12 @@ function Summary(props: ToolRenderProps): ReactNode {
 		if (wait.timedOut === true) extra.push(t("tools.vibeTimedOut"));
 	}
 	return (
-		<div className="tv-kv-line">
+		<span className="tv-kv-line">
 			<StatusIcon pending={pending} />
 			<span>vibe {describe(props.args, props.result)}</span>
 			<Badge>{status}</Badge>
 			{extra.length > 0 && <Badges items={extra} />}
-		</div>
+		</span>
 	);
 }
 

@@ -55,7 +55,12 @@ function Summary({ args, result }: ToolRenderProps): ReactNode {
 	return (
 		<>
 			<Badges items={parts} />
-			{code && <div className="tv-kv-line">{code}</div>}
+			{code && (
+				<>
+					{" "}
+					<span className="tv-kv-line">{code}</span>
+				</>
+			)}
 		</>
 	);
 }
