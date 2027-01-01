@@ -8,6 +8,8 @@ import {
 	classifyAcpReportedPermissionMode,
 	createDaemonPermissionBridge,
 	matchAcpPermissionOptionValue,
+	pickAllowOutcome,
+	pickRejectOutcome,
 } from "../../src/local-agents/permission-bridge";
 
 const MOCK_PERMISSION_ACP = `
@@ -158,6 +160,62 @@ describe("ACP permission-mode helpers", () => {
 			optionId: "allow",
 			kind: "allow_once",
 		});
+	});
+
+	it("supports allow_always / reject_always preference and session-scoped caching", async () => {
+		const opts = [
+			{ optionId: "allow_once", name: "Allow once", kind: "allow_once" as const },
+			{ optionId: "allow_always", name: "Always allow", kind: "allow_always" as const },
+			{ optionId: "reject_once", name: "Deny", kind: "reject_once" as const },
+			{ optionId: "reject_always", name: "Always deny", kind: "reject_always" as const },
+		];
+		expect(pickAllowOutcome(opts)).toEqual({ outcome: "selected", optionId: "allow_once", kind: "allow_once" });
+		expect(pickAllowOutcome(opts, true)).toEqual({
+			outcome: "selected",
+			optionId: "allow_always",
+			kind: "allow_always",
+		});
+		expect(pickRejectOutcome(opts)).toEqual({ outcome: "selected", optionId: "reject_once", kind: "reject_once" });
+		expect(pickRejectOutcome(opts, true)).toEqual({
+			outcome: "selected",
+			optionId: "reject_always",
+			kind: "reject_always",
+		});
+
+		let prompts = 0;
+		const answers = ["Always Allow", "Always Deny"];
+		const bridge = createDaemonPermissionBridge({
+			getApprovalMode: () => "always-ask",
+			approvals: {
+				uiContext: {
+					select: async () => answers[prompts++],
+				},
+			} as never,
+		});
+		const bashCall = { toolCallId: "t1", toolName: "bash", title: "run shell", kind: "execute" };
+		const deleteCall = { toolCallId: "t2", toolName: "rm", title: "delete", kind: "delete" };
+
+		expect(await bridge.requestPermission!(bashCall, opts)).toEqual({
+			outcome: "selected",
+			optionId: "allow_always",
+			kind: "allow_always",
+		});
+		expect(await bridge.requestPermission!(bashCall, opts)).toEqual({
+			outcome: "selected",
+			optionId: "allow_always",
+			kind: "allow_always",
+		});
+		expect(await bridge.requestPermission!(deleteCall, opts)).toEqual({
+			outcome: "selected",
+			optionId: "reject_always",
+			kind: "reject_always",
+		});
+		expect(await bridge.requestPermission!(deleteCall, opts)).toEqual({
+			outcome: "selected",
+			optionId: "reject_always",
+			kind: "reject_always",
+		});
+		expect(prompts).toBe(2);
 	});
 });
 

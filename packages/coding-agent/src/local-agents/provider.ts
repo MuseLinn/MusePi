@@ -22,7 +22,10 @@ import {
 	type Model,
 	registerCustomApi,
 	type SimpleStreamOptions,
+	type ToolCall as AiToolCall,
+	type ToolResultMessage,
 } from "@musepi/pi-ai";
+import { kCursorExecResolved } from "@musepi/pi-ai/utils/block-symbols";
 import type { PlanEntry, SessionNotification, ToolCall, ToolCallContent, ToolCallUpdate } from "@musepi/pi-utils/acp";
 import { generateDiffString } from "../edit/diff";
 import type { ClientBridge } from "../session/client-bridge";
@@ -721,9 +724,13 @@ function streamLocalAcp(
 			options?.signal?.addEventListener("abort", onAbort, { once: true });
 			const turnDialect = resolveAcpDialect(engineId);
 			const accounting: TurnAccounting = {
+				assistant,
+				stream,
+				onToolResult: options?.cursorOnToolResult,
 				toolCalls: new Map(),
 				planCallId: `acp-plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
 				planStarted: false,
+				planSettled: false,
 				onRemoteEvent: deps.onRemoteEvent,
 				dialect: turnDialect,
 				subagentBridge: live.subagentBridge,
@@ -758,8 +765,13 @@ function streamLocalAcp(
 				if (accounting.firstContentAt !== undefined) {
 					assistant.ttft = Math.max(0, Math.min(durationMs, Math.round(accounting.firstContentAt - startedAt)));
 				}
-				if (result.stopReason === "cancelled" || options?.signal?.aborted) {
-					turnAborted = true;
+				const isTurnAborted = result.stopReason === "cancelled" || options?.signal?.aborted === true;
+				if (isTurnAborted) turnAborted = true;
+				// Settle open remote tools & plan BEFORE pushing `done`/`error` so
+				// `Agent.#cursorToolResultBuffer` has every paired ToolResultMessage
+				// buffered before `message_end` triggers history persistence.
+				settleOpenRemoteToolCalls(accounting, isTurnAborted);
+				if (isTurnAborted) {
 					assistant.stopReason = "aborted";
 					assistant.errorMessage = "aborted";
 					stream.push({
@@ -830,14 +842,22 @@ interface TrackedRemoteToolCall {
 	ended: boolean;
 	lastText: string;
 	lastDetails?: Record<string, unknown>;
+	callBlock?: AiToolCall & { [kCursorExecResolved]?: true; intent?: string };
+	contentIndex?: number;
 }
 
 interface TurnAccounting {
 	/** `performance.now()` when the first content-bearing update arrived. */
 	firstContentAt?: number;
+	assistant?: AssistantMessage;
+	stream?: ReturnType<typeof createAssistantMessageEventStream>;
+	onToolResult?: SimpleStreamOptions["cursorOnToolResult"];
 	toolCalls?: Map<string, TrackedRemoteToolCall>;
 	planCallId?: string;
+	planCallBlock?: AiToolCall & { [kCursorExecResolved]?: true; intent?: string };
+	planContentIndex?: number;
 	planStarted?: boolean;
+	planSettled?: boolean;
 	lastPlanText?: string;
 	lastPlanDetails?: Record<string, unknown>;
 	onRemoteEvent?: (event: RemoteLocalAgentEvent) => void;
@@ -951,10 +971,31 @@ function formatRemoteToolResult(update: ToolCall | ToolCallUpdate): {
 	return { text, ...(details ? { details } : {}) };
 }
 
+function emitPersistedToolResult(
+	accounting: TurnAccounting,
+	toolCallId: string,
+	toolName: string,
+	text: string,
+	details: Record<string, unknown> | undefined,
+	isError: boolean,
+): void {
+	if (!accounting.onToolResult) return;
+	const message: ToolResultMessage = {
+		role: "toolResult",
+		toolCallId,
+		toolName,
+		content: text ? [{ type: "text", text }] : [],
+		...(details ? { details } : {}),
+		isError,
+		timestamp: Date.now(),
+	};
+	void accounting.onToolResult(message);
+}
+
 function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: TurnAccounting): void {
 	const emit = accounting.onRemoteEvent;
 	const map = accounting.toolCalls;
-	if (!emit || !map) return;
+	if ((!emit && !accounting.onToolResult) || !map) return;
 	const normalized = accounting.dialect?.normalizeToolUpdate ? accounting.dialect.normalizeToolUpdate(raw) : raw;
 	const toolCallId = typeof normalized.toolCallId === "string" ? normalized.toolCallId.trim() : "";
 	if (!toolCallId) return;
@@ -966,8 +1007,28 @@ function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: Tur
 		const intent =
 			typeof normalized.title === "string" && normalized.title.trim() ? normalized.title.trim() : undefined;
 		tracked = { toolCallId, toolName, args, ...(intent ? { intent } : {}), ended: false, lastText: "" };
+		if (accounting.assistant && accounting.onToolResult) {
+			const callBlock: AiToolCall & { [kCursorExecResolved]?: true; intent?: string } = {
+				type: "toolCall",
+				id: toolCallId,
+				name: toolName,
+				arguments: args,
+				...(intent ? { intent } : {}),
+				[kCursorExecResolved]: true,
+			};
+			accounting.assistant.content.push(callBlock);
+			const contentIndex = accounting.assistant.content.length - 1;
+			tracked.callBlock = callBlock;
+			tracked.contentIndex = contentIndex;
+			// Emit toolcall_start so LeakedThinkingProjector preserves this block in done.message.content.
+			accounting.stream?.push({
+				type: "toolcall_start",
+				contentIndex,
+				partial: accounting.assistant,
+			} as AssistantMessageEvent);
+		}
 		map.set(toolCallId, tracked);
-		emit({
+		emit?.({
 			type: "tool_execution_start",
 			toolCallId,
 			toolName,
@@ -986,7 +1047,7 @@ function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: Tur
 	if (status === "completed" || status === "failed") {
 		if (tracked.ended) return;
 		tracked.ended = true;
-		emit({
+		emit?.({
 			type: "tool_execution_end",
 			toolCallId,
 			toolName: tracked.toolName,
@@ -996,8 +1057,26 @@ function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: Tur
 			},
 			isError: status === "failed",
 		});
+		if (tracked.callBlock) {
+			if (tracked.contentIndex !== undefined && accounting.assistant) {
+				accounting.stream?.push({
+					type: "toolcall_end",
+					contentIndex: tracked.contentIndex,
+					toolCall: tracked.callBlock,
+					partial: accounting.assistant,
+				} as AssistantMessageEvent);
+			}
+			emitPersistedToolResult(
+				accounting,
+				toolCallId,
+				tracked.toolName,
+				tracked.lastText,
+				tracked.lastDetails,
+				status === "failed",
+			);
+		}
 	} else if (text || details) {
-		emit({
+		emit?.({
 			type: "tool_execution_update",
 			toolCallId,
 			toolName: tracked.toolName,
@@ -1013,7 +1092,7 @@ function forwardRemoteToolUpdate(raw: ToolCall | ToolCallUpdate, accounting: Tur
 function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccounting): void {
 	const emit = accounting.onRemoteEvent;
 	const planCallId = accounting.planCallId;
-	if (!emit || !planCallId || !Array.isArray(entries) || entries.length === 0) return;
+	if ((!emit && !accounting.onToolResult) || !planCallId || !Array.isArray(entries) || entries.length === 0) return;
 	const tasks = entries.map((entry, idx) => ({
 		id: `plan-${idx + 1}`,
 		content: entry.content,
@@ -1033,7 +1112,26 @@ function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccoun
 	accounting.lastPlanDetails = details;
 	if (!accounting.planStarted) {
 		accounting.planStarted = true;
-		emit({
+		if (accounting.assistant && accounting.onToolResult) {
+			const callBlock: AiToolCall & { [kCursorExecResolved]?: true; intent?: string } = {
+				type: "toolCall",
+				id: planCallId,
+				name: "todo_write",
+				arguments: { ops: [] },
+				intent: "Plan",
+				[kCursorExecResolved]: true,
+			};
+			accounting.assistant.content.push(callBlock);
+			const contentIndex = accounting.assistant.content.length - 1;
+			accounting.planCallBlock = callBlock;
+			accounting.planContentIndex = contentIndex;
+			accounting.stream?.push({
+				type: "toolcall_start",
+				contentIndex,
+				partial: accounting.assistant,
+			} as AssistantMessageEvent);
+		}
+		emit?.({
 			type: "tool_execution_start",
 			toolCallId: planCallId,
 			toolName: "todo_write",
@@ -1041,7 +1139,7 @@ function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccoun
 			intent: "Plan",
 		});
 	}
-	emit({
+	emit?.({
 		type: "tool_execution_update",
 		toolCallId: planCallId,
 		toolName: "todo_write",
@@ -1056,12 +1154,12 @@ function forwardRemotePlan(entries: readonly PlanEntry[], accounting: TurnAccoun
 function settleOpenRemoteToolCalls(accounting: TurnAccounting, isAborted: boolean): void {
 	accounting.subagentBridge?.settleActive(isAborted ? "aborted" : "completed");
 	const emit = accounting.onRemoteEvent;
-	if (!emit) return;
+	if (!emit && !accounting.onToolResult) return;
 	if (accounting.toolCalls) {
 		for (const tracked of accounting.toolCalls.values()) {
 			if (tracked.ended) continue;
 			tracked.ended = true;
-			emit({
+			emit?.({
 				type: "tool_execution_end",
 				toolCallId: tracked.toolCallId,
 				toolName: tracked.toolName,
@@ -1071,11 +1169,29 @@ function settleOpenRemoteToolCalls(accounting: TurnAccounting, isAborted: boolea
 				},
 				isError: isAborted,
 			});
+			if (tracked.callBlock) {
+				if (tracked.contentIndex !== undefined && accounting.assistant) {
+					accounting.stream?.push({
+						type: "toolcall_end",
+						contentIndex: tracked.contentIndex,
+						toolCall: tracked.callBlock,
+						partial: accounting.assistant,
+					} as AssistantMessageEvent);
+				}
+				emitPersistedToolResult(
+					accounting,
+					tracked.toolCallId,
+					tracked.toolName,
+					tracked.lastText,
+					tracked.lastDetails,
+					isAborted,
+				);
+			}
 		}
 	}
-	if (accounting.planStarted && accounting.planCallId) {
-		accounting.planStarted = false;
-		emit({
+	if (accounting.planStarted && !accounting.planSettled && accounting.planCallId) {
+		accounting.planSettled = true;
+		emit?.({
 			type: "tool_execution_end",
 			toolCallId: accounting.planCallId,
 			toolName: "todo_write",
@@ -1085,6 +1201,24 @@ function settleOpenRemoteToolCalls(accounting: TurnAccounting, isAborted: boolea
 			},
 			isError: isAborted,
 		});
+		if (accounting.assistant && accounting.onToolResult) {
+			if (accounting.planCallBlock && accounting.planContentIndex !== undefined) {
+				accounting.stream?.push({
+					type: "toolcall_end",
+					contentIndex: accounting.planContentIndex,
+					toolCall: accounting.planCallBlock,
+					partial: accounting.assistant,
+				} as AssistantMessageEvent);
+			}
+			emitPersistedToolResult(
+				accounting,
+				accounting.planCallId,
+				"todo_write",
+				accounting.lastPlanText ?? "",
+				accounting.lastPlanDetails,
+				isAborted,
+			);
+		}
 	}
 }
 

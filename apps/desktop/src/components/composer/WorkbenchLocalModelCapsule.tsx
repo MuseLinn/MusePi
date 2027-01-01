@@ -305,9 +305,31 @@ export function WorkbenchLocalModelCapsule({
 		],
 	);
 
+	const handleModeSelect = useCallback(
+		async (modeId: string): Promise<void> => {
+			if (!sessionId || !localAgent || busy || modeId === localAgent.currentModeId) return;
+			setBusy(true);
+			try {
+				await rpc.request("session.setMode", { sessionId, modeId });
+				setLocalAgent({ ...localAgent, currentModeId: modeId });
+			} catch (error) {
+				pushActionToast({
+					kind: "error",
+					message: t("agents.workbenchEngineSwitchFailed"),
+					details: error instanceof Error ? error.message : String(error),
+				});
+			} finally {
+				setBusy(false);
+			}
+		},
+		[busy, localAgent, rpc, sessionId, setLocalAgent],
+	);
+
 	if (!parts) return null;
 	const defaultRoute = `local:${parts.engineId}`;
 	const isDefaultSelected = !selectedModelId;
+	const availableModes = localAgent?.availableModes ?? [];
+	const showModeSelector = Boolean(sessionId && availableModes.length > 1);
 
 	return (
 		<div className="gui-acp-switcher" data-workbench-local-model-capsule="" data-locked="false">
@@ -471,6 +493,33 @@ export function WorkbenchLocalModelCapsule({
 							);
 						})}
 					</div>
+
+					{showModeSelector ? (
+						<div className="gui-model-menu-think" data-workbench-local-mode="">
+							<div className="gui-acp-popover-head">
+								<span className="gui-acp-popover-title">{t("agents.workbenchEngineModeLabel")}</span>
+							</div>
+							<div className="gui-acp-effort-row" role="group" aria-label={t("agents.workbenchEngineModeLabel")}>
+								{availableModes.map(mode => {
+									const active = localAgent?.currentModeId === mode.id;
+									return (
+										<button
+											key={mode.id}
+											type="button"
+											className="gui-acp-effort-pill"
+											data-active={active ? "true" : "false"}
+											data-workbench-local-mode-option={mode.id}
+											title={mode.description ?? mode.label}
+											disabled={busy}
+											onClick={() => void handleModeSelect(mode.id)}
+										>
+											{mode.label}
+										</button>
+									);
+								})}
+							</div>
+						</div>
+					) : null}
 
 					{showThinkingSlider ? (
 						<div className="gui-model-menu-think" data-workbench-local-thinking="">

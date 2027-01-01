@@ -138,18 +138,30 @@ function classifyToolTier(toolCall: ClientBridgePermissionToolCall): ToolTier {
 	return "exec";
 }
 
-function pickAllowOutcome(options: readonly ClientBridgePermissionOption[]): ClientBridgePermissionOutcome {
-	const preferred =
-		options.find(option => option.kind === "allow_once") ??
-		options.find(option => option.kind === "allow_always") ??
-		options[0];
+export function pickAllowOutcome(
+	options: readonly ClientBridgePermissionOption[],
+	preferAlways = false,
+): ClientBridgePermissionOutcome {
+	const preferred = preferAlways
+		? (options.find(option => option.kind === "allow_always") ??
+			options.find(option => option.kind === "allow_once") ??
+			options[0])
+		: (options.find(option => option.kind === "allow_once") ??
+			options.find(option => option.kind === "allow_always") ??
+			options[0]);
 	if (!preferred) return { outcome: "cancelled" };
 	return { outcome: "selected", optionId: preferred.optionId, kind: preferred.kind };
 }
 
-function pickRejectOutcome(options: readonly ClientBridgePermissionOption[]): ClientBridgePermissionOutcome {
-	const preferred =
-		options.find(option => option.kind === "reject_once") ?? options.find(option => option.kind === "reject_always");
+export function pickRejectOutcome(
+	options: readonly ClientBridgePermissionOption[],
+	preferAlways = false,
+): ClientBridgePermissionOutcome {
+	const preferred = preferAlways
+		? (options.find(option => option.kind === "reject_always") ??
+			options.find(option => option.kind === "reject_once"))
+		: (options.find(option => option.kind === "reject_once") ??
+			options.find(option => option.kind === "reject_always"));
 	if (!preferred) return { outcome: "cancelled" };
 	return { outcome: "selected", optionId: preferred.optionId, kind: preferred.kind };
 }
@@ -295,6 +307,7 @@ function raceWithAbort<T>(work: Promise<T>, signal: AbortSignal | undefined): Pr
 }
 
 export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions): ClientBridge {
+	const alwaysDecisions = new Map<string, "allow" | "reject">();
 	const hasElicitationUi = Boolean(
 		opts.externalBridge?.requestElicitation ||
 		opts.approvals?.uiContext?.askDialog ||
@@ -335,6 +348,9 @@ export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions
 			}
 			const prompt = formatPermissionPrompt(toolCall);
 			const toolToken = sanitizeToolToken(toolCall.toolName || toolCall.title || toolCall.toolCallId);
+			const remembered = alwaysDecisions.get(toolToken);
+			if (remembered === "allow") return pickAllowOutcome(options, true);
+			if (remembered === "reject") return pickRejectOutcome(options, true);
 			let reviewSummary:
 				| {
 						decision: "manual" | "reject";
@@ -390,6 +406,14 @@ export function createDaemonPermissionBridge(opts: DaemonPermissionBridgeOptions
 			try {
 				const answer = await answerPromise;
 				if (signal?.aborted) return { outcome: "cancelled" };
+				if (answer === "Always Allow") {
+					alwaysDecisions.set(toolToken, "allow");
+					return pickAllowOutcome(options, true);
+				}
+				if (answer === "Always Deny") {
+					alwaysDecisions.set(toolToken, "reject");
+					return pickRejectOutcome(options, true);
+				}
 				if (answer === "Approve") return pickAllowOutcome(options);
 				if (answer === "Deny") return pickRejectOutcome(options);
 				return { outcome: "cancelled" };

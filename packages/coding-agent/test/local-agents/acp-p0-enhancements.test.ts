@@ -98,6 +98,75 @@ describe("ACP P0-1: dialect normalization + remote tool/plan forwarding", () => 
 			await disposeLocalDriversForSession(sessionId);
 		}
 	});
+
+	it("persists remote ACP tool calls and plans in Agent history without re-executing locally", async () => {
+		const { Agent } = await import("@musepi/pi-agent-core");
+		const { type } = await import("@musepi/musepi-type");
+		const sessionId = `p0-agent-history-${Date.now()}`;
+		let localBashRuns = 0;
+
+		registerLocalAcpDriver({
+			resolveSpec: id => ({
+				...fakeSpec("tool-and-plan"),
+				id,
+			}),
+			resolveKind: () => "acp",
+			session: { getSessionId: () => sessionId } as never,
+			sessionId,
+		});
+
+		try {
+			const agent = new Agent({
+				sessionId,
+				initialState: {
+					model: localAgentModel("opencode"),
+					systemPrompt: ["Test"],
+					tools: [
+						{
+							name: "bash",
+							label: "bash",
+							description: "Should never run locally for ACP tool calls",
+							parameters: type({ "command?": "string" }),
+							async execute() {
+								localBashRuns += 1;
+								return { content: [{ type: "text" as const, text: "local" }] };
+							},
+						},
+					],
+					messages: [],
+				},
+			});
+
+			await agent.prompt("run tests");
+
+			expect(localBashRuns).toBe(0);
+			const assistant = agent.state.messages.find(m => m.role === "assistant");
+			expect(assistant).toBeDefined();
+			const toolCalls = (assistant?.role === "assistant" ? assistant.content : []).filter(
+				c => c.type === "toolCall",
+			);
+			expect(toolCalls.some(c => c.type === "toolCall" && c.id === "tc-1" && c.name === "bash")).toBe(true);
+			expect(toolCalls.some(c => c.type === "toolCall" && c.name === "todo_write")).toBe(true);
+
+			const toolResults = agent.state.messages.filter(m => m.role === "toolResult");
+			const bashResult = toolResults.find(m => m.role === "toolResult" && m.toolCallId === "tc-1");
+			const planResult = toolResults.find(m => m.role === "toolResult" && m.toolName === "todo_write");
+			expect(bashResult).toBeDefined();
+			expect(
+				bashResult?.role === "toolResult" && bashResult.content[0]?.type === "text" && bashResult.content[0].text,
+			).toBe("29 pass, 0 fail");
+			expect(
+				bashResult?.role === "toolResult" && (bashResult.details as { exitCode?: number } | undefined)?.exitCode,
+			).toBe(0);
+			expect(planResult).toBeDefined();
+			expect(
+				planResult?.role === "toolResult" &&
+					Array.isArray((planResult.details as { phases?: unknown[] } | undefined)?.phases),
+			).toBe(true);
+		} finally {
+			await disposeLocalDriversForSession(sessionId);
+		}
+	});
 });
 
 describe("ACP P0-2: session/load resume with replay suppression and fallback", () => {
