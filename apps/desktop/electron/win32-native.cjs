@@ -41,14 +41,32 @@ const IS_WIN = process.platform === "win32";
 // ── Win32 constants ─────────────────────────────────────────────────────
 const MONITOR_DEFAULTTONEAREST = 2;
 const GWL_STYLE = -16;
+const GWL_EXSTYLE = -20;
 const WS_MAXIMIZE = 0x01000000;
 const WS_POPUP = 0x80000000;
 const WS_CAPTION = 0x00c00000;
+const WS_EX_TOOLWINDOW = 0x00000080;
+const GW_HWNDNEXT = 2;
 
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const DWMWA_CLOAK = 13;
 const DWMWA_CLOAKED = 14;
 const CLOAK_NONE = 0;
 const CLOAK_APP = 1;
+
+const PICKER_EXCLUDED_CLASSES = new Set([
+	"progman",
+	"workerw",
+	"shell_traywnd",
+	"shell_secondarytraywnd",
+	"xamlexplorerhostislandwindow",
+	"windows.ui.core.corewindow",
+	"dv2controlhost",
+	"windows.ui.input.inputsite.windowclass",
+]);
+
+const MAX_ENUM_WINDOWS = 512;
+const TITLE_BUF_LEN = 512;
 
 // Geometry slack: covers the DPI rounding of a flush edge.
 const FULLSCREEN_TOLERANCE_PX = 2;
@@ -135,6 +153,44 @@ function classifyFullscreen({ rect, monitorRect, workRect, style, className }) {
 	return true;
 }
 
+/**
+ * Pure filter for Z-ordered visible desktop windows (exported for unit tests).
+ * Skips cloaked, hidden, minimized, shell/tool windows, untitled windows,
+ * tiny windows, and explicitly excluded HWNDs (our own overlay/pet windows).
+ */
+function filterVisibleWindows(entries, options = {}) {
+	if (!Array.isArray(entries)) return [];
+	const excludeSet = new Set(
+		Array.isArray(options.excludeHwnds) ? options.excludeHwnds.map(h => String(h).toLowerCase()) : [],
+	);
+	const minWidth = Number.isFinite(options.minWidth) ? options.minWidth : 48;
+	const minHeight = Number.isFinite(options.minHeight) ? options.minHeight : 32;
+	const out = [];
+	for (const entry of entries) {
+		if (!entry || !entry.rect) continue;
+		if (entry.visible === false || entry.minimized === true) continue;
+		if (Number.isFinite(entry.cloaked) && entry.cloaked !== CLOAK_NONE) continue;
+		if (Number.isFinite(entry.exStyle) && (entry.exStyle & WS_EX_TOOLWINDOW) !== 0) continue;
+		const key = String(entry.hwnd ?? "").toLowerCase();
+		if (key && excludeSet.has(key)) continue;
+		const cls = typeof entry.className === "string" ? entry.className.toLowerCase() : "";
+		if (PICKER_EXCLUDED_CLASSES.has(cls)) continue;
+		const title = typeof entry.title === "string" ? entry.title.trim() : "";
+		if (!title) continue;
+		const { x, y, width, height } = entry.rect;
+		if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height)) continue;
+		if (width < minWidth || height < minHeight) continue;
+		out.push({
+			hwnd: key,
+			title,
+			className: typeof entry.className === "string" ? entry.className : "",
+			pid: Number.isFinite(entry.pid) ? entry.pid : 0,
+			rect: { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) },
+		});
+	}
+	return out;
+}
+
 /** Build the no-op module used off Windows or when koffi is unavailable. */
 function stubModule(reason) {
 	return {
@@ -144,6 +200,8 @@ function stubModule(reason) {
 		dpiForWindow: () => null,
 		readCloakState: () => CLOAK_NONE,
 		uncloak: () => false,
+		listVisibleWindows: () => [],
+		hwndKeyForWindow: () => null,
 		dispose: () => {},
 	};
 }
@@ -164,7 +222,14 @@ function createWindowsNative(options = {}) {
 		dwmapi = koffi.load("dwmapi.dll");
 		api = {
 			GetForegroundWindow: user32.func("void* __stdcall GetForegroundWindow(void)"),
+			GetTopWindow: user32.func("void* __stdcall GetTopWindow(void* hwnd)"),
+			GetWindow: user32.func("void* __stdcall GetWindow(void* hwnd, uint cmd)"),
+			IsWindowVisible: user32.func("int __stdcall IsWindowVisible(void* hwnd)"),
+			IsIconic: user32.func("int __stdcall IsIconic(void* hwnd)"),
 			GetWindowRect: user32.func("int __stdcall GetWindowRect(void* hwnd, _Out_ int* rect)"),
+			GetWindowTextLengthW: user32.func("int __stdcall GetWindowTextLengthW(void* hwnd)"),
+			GetWindowTextW: user32.func("int __stdcall GetWindowTextW(void* hwnd, _Out_ void* buf, int n)"),
+			GetWindowThreadProcessId: user32.func("uint __stdcall GetWindowThreadProcessId(void* hwnd, _Out_ uint* pid)"),
 			MonitorFromWindow: user32.func("void* __stdcall MonitorFromWindow(void* hwnd, uint flags)"),
 			GetMonitorInfoW: user32.func("int __stdcall GetMonitorInfoW(void* hmon, _Inout_ void* mi)"),
 			GetWindowLongW: user32.func("long __stdcall GetWindowLongW(void* hwnd, int index)"),
@@ -284,6 +349,101 @@ function createWindowsNative(options = {}) {
 		}
 	}
 
+	function hwndKeyOfPtr(hwnd) {
+		try {
+			if (!hwnd) return null;
+			const addr = koffi.address(hwnd);
+			return `0x${BigInt(addr).toString(16)}`;
+		} catch {
+			return null;
+		}
+	}
+
+	function hwndKeyForWindow(win) {
+		try {
+			if (!win || typeof win.isDestroyed !== "function" || win.isDestroyed()) return null;
+			const buf = win.getNativeWindowHandle();
+			if (!buf || buf.length < ptrSize) return null;
+			const val = ptrSize === 8 ? buf.readBigUInt64LE(0) : BigInt(buf.readUInt32LE(0));
+			return `0x${val.toString(16)}`;
+		} catch {
+			return null;
+		}
+	}
+
+	function readNullTermWide(buf) {
+		const str = buf.toString("ucs2");
+		const nul = str.indexOf("\0");
+		return nul >= 0 ? str.slice(0, nul) : str;
+	}
+
+	/** Enumerate visible top-level windows in Z-order (topmost first) using
+	 *  GetTopWindow + GetWindow(GW_HWNDNEXT) — zero JS-to-C callbacks needed. */
+	function listVisibleWindows(excludeHwnds = []) {
+		try {
+			const raw = [];
+			const visited = new Set();
+			const rectBuf = Buffer.alloc(16);
+			const cloakBuf = Buffer.alloc(4);
+			const pidBuf = Buffer.alloc(4);
+			const clsBuf = Buffer.alloc(CLASS_NAME_BUF_LEN * 2);
+			const titleBuf = Buffer.alloc(TITLE_BUF_LEN * 2);
+			let hwnd = api.GetTopWindow(null);
+			let count = 0;
+			while (hwnd && count < MAX_ENUM_WINDOWS) {
+				count++;
+				const key = hwndKeyOfPtr(hwnd);
+				if (!key || visited.has(key)) break;
+				visited.add(key);
+				const visible = api.IsWindowVisible(hwnd) !== 0;
+				const minimized = visible ? api.IsIconic(hwnd) !== 0 : false;
+				if (visible && !minimized) {
+					const exStyle = api.GetWindowLongW(hwnd, GWL_EXSTYLE);
+					const titleLen = api.GetWindowTextLengthW(hwnd);
+					if ((exStyle & WS_EX_TOOLWINDOW) === 0 && titleLen > 0) {
+						let cloaked = CLOAK_NONE;
+						if (api.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloakBuf, 4) === 0) {
+							cloaked = cloakBuf.readUInt32LE(0);
+						}
+						if (cloaked === CLOAK_NONE) {
+							const gotDwm = api.DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, rectBuf, 16) === 0;
+							const gotRect = gotDwm || api.GetWindowRect(hwnd, rectBuf) !== 0;
+							if (gotRect) {
+								const rect = readRect(rectBuf, 0);
+								let className = "";
+								if (api.GetClassNameW(hwnd, clsBuf, CLASS_NAME_BUF_LEN) > 0) {
+									className = readNullTermWide(clsBuf);
+								}
+								let title = "";
+								const readLen = api.GetWindowTextW(hwnd, titleBuf, TITLE_BUF_LEN);
+								if (readLen > 0) {
+									title = readNullTermWide(titleBuf.subarray(0, Math.min(readLen, TITLE_BUF_LEN) * 2));
+								}
+								api.GetWindowThreadProcessId(hwnd, pidBuf);
+								raw.push({
+									hwnd: key,
+									title,
+									className,
+									pid: pidBuf.readUInt32LE(0),
+									visible,
+									minimized,
+									cloaked,
+									exStyle,
+									rect,
+								});
+							}
+						}
+					}
+				}
+				hwnd = api.GetWindow(hwnd, GW_HWNDNEXT);
+			}
+			return filterVisibleWindows(raw, { excludeHwnds });
+		} catch (err) {
+			log(`win32-native listVisibleWindows threw: ${err && err.message}`);
+			return [];
+		}
+	}
+
 	return {
 		available: true,
 		reason: "ok",
@@ -291,6 +451,8 @@ function createWindowsNative(options = {}) {
 		dpiForWindow,
 		readCloakState,
 		uncloak,
+		listVisibleWindows,
+		hwndKeyForWindow,
 		dispose: () => {},
 	};
 }
@@ -298,8 +460,10 @@ function createWindowsNative(options = {}) {
 module.exports = {
 	createWindowsNative,
 	classifyFullscreen,
+	filterVisibleWindows,
 	CLOAK_NONE,
 	CLOAK_APP,
 	SHELL_WINDOW_CLASSES,
+	PICKER_EXCLUDED_CLASSES,
 	FULLSCREEN_TOLERANCE_PX,
 };

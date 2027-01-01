@@ -30,10 +30,25 @@
 	 * overriding text + these three flips the panel/bubbles/transcript.
 	 * Direct oklch+alpha (no color-mix with transparent — Chromium
 	 * serializes that form back as rgba(0,0,0,0)). */
-	--pet-panel-bg: oklch(0.135 0.005 60 / 0.68);
-	--pet-surface: oklch(0.24 0.012 60 / 0.66);
-	--pet-chip-bg: oklch(0.28 0.014 60);
-	--pet-chip-bg-hover: oklch(0.36 0.016 60);
+	--pet-panel-bg: oklch(0.16 0.006 72 / 0.9);
+	--pet-surface: oklch(0.21 0.008 74 / 0.92);
+	--pet-chip-bg: oklch(0.28 0.012 70 / 0.94);
+	--pet-chip-bg-hover: oklch(0.35 0.014 70 / 0.98);
+	/* Dedicated high-contrast frosted-ink overlay tokens. Chromium's
+	 * backdrop-filter inside a per-pixel transparent Electron BrowserWindow
+	 * only blurs in-window layers (not OS desktop windows behind it), so
+	 * these surfaces stay near-opaque with crisp rim hairlines and ink. */
+	--pet-bubble-bg: oklch(0.205 0.008 75 / 0.9);
+	--pet-bubble-bg-hover: oklch(0.245 0.01 75 / 0.94);
+	--pet-bubble-fg: oklch(0.955 0.008 85);
+	--pet-bubble-fg-muted: oklch(0.75 0.01 80);
+	--pet-bubble-border: oklch(1 0 0 / 0.16);
+	--pet-bubble-edge-hi: oklch(1 0 0 / 0.14);
+	--pet-bubble-edge-lo: oklch(0 0 0 / 0.28);
+	--pet-control-bg: oklch(0.22 0.009 75 / 0.9);
+	--pet-control-bg-hover: oklch(0.27 0.01 75 / 0.95);
+	--pet-text-shadow: 0 1px 2px oklch(0 0 0 / 0.35);
+	--pet-stack-layer-bg: oklch(0.185 0.007 75 / 0.82);
 	/* W480 desktop capsule pills (pure / muse): ink-glass in dark, a
 	 * near-white glass card in light. Set here (not in gui-pet.css) so the
 	 * shared pill styles can also run in the settings preview on the app's
@@ -71,15 +86,28 @@
 	--pet-kind-subtask: color-mix(in oklab, var(--color-text) 42%, transparent);
 }
 
-/* Light scheme (main window writes data-theme="light" — the pet window
- * mirrors it in pet-main.tsx). Text flips dark; the glass surfaces become
- * near-white so bubbles and the panel read as frosted light glass. */
-[data-theme="light"] {
-	--color-text: oklch(0.24 0.012 60);
-	--pet-panel-bg: oklch(0.99 0.002 60 / 0.72);
-	--pet-surface: oklch(0.99 0.002 60 / 0.78);
-	--pet-chip-bg: oklch(0.92 0.006 60);
-	--pet-chip-bg-hover: oklch(0.86 0.008 60);
+/* Light scheme (main window pushes theme — pet/bubbles mirror both
+ * data-theme="light" and data-color-scheme="light" via overlay-theme.ts).
+ * Text flips dark; the glass surfaces become near-white frosted ink so
+ * bubbles, badges, and the quick bar stay legible over any wallpaper. */
+[data-theme="light"],
+[data-color-scheme="light"] {
+	--color-text: oklch(0.22 0.014 65);
+	--pet-panel-bg: oklch(0.985 0.004 82 / 0.94);
+	--pet-surface: oklch(0.985 0.004 82 / 0.94);
+	--pet-chip-bg: oklch(0.92 0.006 60 / 0.96);
+	--pet-chip-bg-hover: oklch(0.86 0.008 60 / 0.98);
+	--pet-bubble-bg: oklch(0.985 0.004 82 / 0.94);
+	--pet-bubble-bg-hover: oklch(0.996 0.003 82 / 0.97);
+	--pet-bubble-fg: oklch(0.22 0.014 65);
+	--pet-bubble-fg-muted: oklch(0.46 0.015 65);
+	--pet-bubble-border: oklch(0.28 0.012 70 / 0.15);
+	--pet-bubble-edge-hi: oklch(1 0 0 / 0.9);
+	--pet-bubble-edge-lo: oklch(0.3 0.01 70 / 0.08);
+	--pet-control-bg: oklch(0.985 0.004 82 / 0.94);
+	--pet-control-bg-hover: oklch(0.96 0.006 82 / 0.98);
+	--pet-text-shadow: none;
+	--pet-stack-layer-bg: oklch(0.96 0.005 82 / 0.86);
 	--pet-capsule-bg: oklch(0.995 0.002 85 / 0.94);
 	--pet-capsule-fg: oklch(0.25 0.012 70);
 	--pet-capsule-border: oklch(0.3 0.012 70 / 0.1);
@@ -89,6 +117,36 @@
 		inset 0 1px 0 oklch(1 0 0 / 0.9);
 	--pet-capsule-avatar-bg: oklch(0.955 0.008 85);
 	--pet-capsule-avatar-border: oklch(0.3 0.012 70 / 0.08);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not([data-theme]):not([data-color-scheme]) {
+		--color-text: oklch(0.22 0.014 65);
+		--pet-panel-bg: oklch(0.985 0.004 82 / 0.94);
+		--pet-surface: oklch(0.985 0.004 82 / 0.94);
+		--pet-chip-bg: oklch(0.92 0.006 60 / 0.96);
+		--pet-chip-bg-hover: oklch(0.86 0.008 60 / 0.98);
+		--pet-bubble-bg: oklch(0.985 0.004 82 / 0.94);
+		--pet-bubble-bg-hover: oklch(0.996 0.003 82 / 0.97);
+		--pet-bubble-fg: oklch(0.22 0.014 65);
+		--pet-bubble-fg-muted: oklch(0.46 0.015 65);
+		--pet-bubble-border: oklch(0.28 0.012 70 / 0.15);
+		--pet-bubble-edge-hi: oklch(1 0 0 / 0.9);
+		--pet-bubble-edge-lo: oklch(0.3 0.01 70 / 0.08);
+		--pet-control-bg: oklch(0.985 0.004 82 / 0.94);
+		--pet-control-bg-hover: oklch(0.96 0.006 82 / 0.98);
+		--pet-text-shadow: none;
+		--pet-stack-layer-bg: oklch(0.96 0.005 82 / 0.86);
+		--pet-capsule-bg: oklch(0.995 0.002 85 / 0.94);
+		--pet-capsule-fg: oklch(0.25 0.012 70);
+		--pet-capsule-border: oklch(0.3 0.012 70 / 0.1);
+		--pet-capsule-shadow:
+			0 8px 22px oklch(0 0 0 / 16%),
+			0 1px 3px oklch(0 0 0 / 10%),
+			inset 0 1px 0 oklch(1 0 0 / 0.9);
+		--pet-capsule-avatar-bg: oklch(0.955 0.008 85);
+		--pet-capsule-avatar-border: oklch(0.3 0.012 70 / 0.08);
+	}
 }
 
 .pet-window {
@@ -319,16 +377,21 @@
  * PET_CAPSULE_WINDOW_PAD in pet-capsule-frame.ts and covers the full pill /
  * quick-bar / menu shadows, not just the border boxes. */
 .pet-window--capsule {
-	--pet-capsule-pad-x: 36px;
-	--pet-capsule-pad-top: 32px;
-	--pet-capsule-pad-bottom: 44px;
-	--pet-quickbar-slot-height: 200px;
+	--pet-capsule-pad-x: 32px;
+	--pet-capsule-pad-top: 24px;
+	--pet-capsule-pad-bottom: 34px;
+	--pet-quickbar-slot-height: 32px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: flex-end;
 	padding: var(--pet-capsule-pad-top) var(--pet-capsule-pad-x) var(--pet-capsule-pad-bottom);
 	box-sizing: border-box;
+}
+
+.pet-window--capsule.pet-window--capsule-composing .pet-window__quickbar-slot {
+	height: auto;
+	min-height: 36px;
 }
 
 .pet-window--capsule .pet-window__stage {
@@ -527,8 +590,8 @@
 	--pet-bubble-shadow:
 		0 4px 12px oklch(0 0 0 / 24%),
 		0 1px 3px oklch(0 0 0 / 18%),
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 1px 0 var(--pet-bubble-edge-hi),
+		inset 0 -1px 0 var(--pet-bubble-edge-lo);
 	position: absolute;
 	/* Anchored to the stage: horizontally centred on the sprite, clear of its
 	 * feet and of the rest shadow. `bottom: -18px` put the row's top edge
@@ -548,10 +611,12 @@
 	 * The pane tint is the darkest translucent step of the glass ladder in
 	 * dark scheme and near-white in light scheme, matching the icon ink in
 	 * both; the hairline keeps the pill edge on busy backgrounds. */
-	border: 1px solid var(--glass-pane-hairline);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: var(--radius-full);
 	height: var(--pet-quickbar-control, 24px);
-	background: var(--glass-pane-tint-ultrathick);
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
 	box-shadow: var(--pet-bubble-shadow);
 	overflow: hidden;
 	pointer-events: auto;
@@ -645,7 +710,7 @@
 	border: 0;
 	border-radius: var(--radius-full);
 	background: transparent;
-	color: var(--color-text);
+	color: var(--pet-bubble-fg);
 	cursor: pointer;
 	/* The buttons leave the surface when it becomes a composer: they fade out
 	 * and blur slightly, so the row reads as having emptied itself rather
@@ -704,7 +769,7 @@
 	outline: none;
 	resize: none;
 	background: transparent;
-	color: var(--color-text);
+	color: var(--pet-bubble-fg);
 	font: inherit;
 	font-size: 12.5px;
 	line-height: 18px;
@@ -732,7 +797,7 @@
 .pet-window__quickbar-btn--send {
 	width: 24px;
 	height: 24px;
-	color: color-mix(in oklab, var(--color-text) 78%, transparent);
+	color: color-mix(in oklab, var(--pet-bubble-fg) 82%, transparent);
 }
 
 .pet-window__quickbar-btn--send:not(:disabled) {
@@ -1037,9 +1102,12 @@
 	gap: 2px;
 	min-width: 156px;
 	padding: 4px;
-	border: 1px solid var(--border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: var(--radius-lg);
-	background: var(--color-surface-raised);
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
+	color: var(--pet-bubble-fg);
 	box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / 0.18));
 	/* Enter only (the app menu pattern): the surface is solid, so the fade
 	 * is safe; origin at the pill edge it grows from. */
@@ -1066,7 +1134,7 @@
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
-	color: var(--color-text);
+	color: var(--pet-bubble-fg);
 	font: inherit;
 	font-size: 12px;
 	text-align: left;
@@ -1251,8 +1319,8 @@
 	--pet-bubble-shadow:
 		0 4px 12px oklch(0 0 0 / 24%),
 		0 1px 3px oklch(0 0 0 / 18%),
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 1px 0 var(--pet-bubble-edge-hi),
+		inset 0 -1px 0 var(--pet-bubble-edge-lo);
 	position: absolute;
 	bottom: 174px;
 	left: 50%;
@@ -1283,15 +1351,16 @@
 	max-width: 320px;
 	box-sizing: border-box;
 	padding: 10px 12px;
-	border: 1px solid var(--pet-package-bubble-border, var(--glass-border));
+	border: 1px solid var(--pet-package-bubble-border, var(--pet-bubble-border));
 	border-radius: var(--radius-xl);
-	/* Transparent desktop windows cannot reliably sample the OS wallpaper.
-	 * The base stays near-opaque so message text reads over whatever is behind
-	 * the pet; the flat fill keeps the glass edge without washing the content
-	 * out. A package theme replaces only the base and border; the geometry,
-	 * semantic status colors and default glass recipe remain
-	 * application-owned. */
-	background: var(--pet-package-bubble-bg, color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface)));
+	/* High-opacity frosted-ink surface: transparent Electron windows cannot
+	 * blur OS desktop windows behind them, so a near-opaque themed base with
+	 * internal backdrop blur + rim hairlines guarantees readability over any
+	 * light or dark wallpaper. A package theme replaces base/border/fg. */
+	background: var(--pet-package-bubble-bg, var(--pet-bubble-bg));
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
+	color: var(--pet-package-bubble-fg, var(--pet-bubble-fg));
 	box-shadow: var(--pet-bubble-shadow);
 	pointer-events: auto;
 	transition:
@@ -1302,7 +1371,7 @@
 
 .pet-bubble:hover,
 .pet-bubble:focus-within {
-	background: color-mix(in oklab, var(--pet-package-bubble-bg, var(--glass-bg-strong)) 97%, var(--color-text) 3%);
+	background: var(--pet-package-bubble-bg, var(--pet-bubble-bg-hover));
 }
 
 /* How many quick actions the card renders — the card reserves exactly that
@@ -1323,7 +1392,8 @@
  * --pet-stack-width box), so the window never resizes horizontally on
  * expand/collapse. A tighter text cap so a single bubble fits the room
  * above the pet. */
-.pet-bubble--stacked .pet-bubble__text {
+.pet-bubble--stacked .pet-bubble__text,
+.pet-bubbles--stacked .pet-bubble__text {
 	max-height: 96px;
 }
 
@@ -1331,8 +1401,9 @@
  * to hang 9px above the card, where a transparent window clipped it the moment
  * the stack animated past the top edge; the extra top padding keeps the title
  * clear of the badge. */
-.pet-bubble--stacked {
-	padding-top: 22px;
+.pet-bubble--stacked,
+.pet-bubbles--stacked:has(> .pet-bubble__more) > .pet-bubble {
+	padding-top: 28px;
 }
 
 .pet-bubble__more {
@@ -1342,13 +1413,15 @@
 	left: 50%;
 	transform: translateX(-50%);
 	padding: 1px 8px;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--glass-bg-strong) 72%, var(--pet-chip-bg));
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
-	color: var(--color-text);
+		inset 0 1px 0 var(--pet-bubble-edge-hi),
+		inset 0 -1px 0 var(--pet-bubble-edge-lo);
+	color: var(--pet-bubble-fg);
 	font-size: 10.5px;
 	font-weight: 600;
 	line-height: 1.6;
@@ -1364,12 +1437,14 @@
 	right: 12px;
 	top: 0;
 	bottom: 0;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: var(--radius-xl);
-	background: color-mix(in oklab, var(--glass-bg) 76%, var(--pet-surface));
+	background: var(--pet-stack-layer-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 1px 0 var(--pet-bubble-edge-hi),
+		inset 0 -1px 0 var(--pet-bubble-edge-lo);
 	transform-origin: 50% 100%;
 	pointer-events: none;
 }
@@ -1532,11 +1607,13 @@
 
 .pet-bubbles__clear {
 	padding: 3px 9px;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-panel-bg));
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
 	box-shadow: var(--pet-bubble-shadow);
-	color: color-mix(in oklab, var(--color-text) 72%, transparent);
+	color: var(--pet-bubble-fg-muted);
 	font-size: 11px;
 	font-weight: 600;
 	cursor: pointer;
@@ -1547,8 +1624,8 @@
 }
 
 .pet-bubbles__clear:hover {
-	background: var(--glass-bg-strong);
-	color: var(--color-text);
+	background: var(--pet-control-bg-hover);
+	color: var(--pet-bubble-fg);
 }
 
 .pet-bubble__ask-options {
@@ -1606,6 +1683,7 @@
 .pet-bubble:hover .pet-bubble__actions,
 .pet-bubble:has(:focus-visible) .pet-bubble__actions {
 	width: max-content;
+	overflow: visible;
 	opacity: 1;
 	pointer-events: auto;
 }
@@ -1686,12 +1764,14 @@
 	 * its box still inflated scrollHeight, and the reveal animation targets
 	 * scrollHeight: the row expanded ~24px too far and snapped back. */
 	overflow: hidden;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--glass-bg) 60%, var(--pet-panel-bg));
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
 	box-shadow:
-		inset 0 1px 0 var(--glass-edge-hi),
-		inset 0 -1px 0 var(--glass-edge-lo);
+		inset 0 1px 0 var(--pet-bubble-edge-hi),
+		inset 0 -1px 0 var(--pet-bubble-edge-lo);
 }
 
 .pet-bubble__reply-input {
@@ -1700,13 +1780,13 @@
 	border: none;
 	outline: none;
 	background: transparent;
-	color: var(--color-text);
+	color: var(--pet-bubble-fg);
 	font-size: 12px;
 	line-height: 1.4;
 }
 
 .pet-bubble__reply-input::placeholder {
-	color: color-mix(in oklab, var(--color-text) 45%, transparent);
+	color: var(--pet-bubble-fg-muted);
 }
 
 .pet-bubble__reply-send {
@@ -1804,12 +1884,10 @@
 .pet-bubble__text {
 	font-size: 12.5px;
 	line-height: 1.45;
-	color: var(--color-text);
+	color: var(--pet-package-bubble-fg, var(--pet-bubble-fg));
 	white-space: pre-wrap;
 	word-break: break-word;
-	/* The translucent surface shows the desktop through — a soft shadow
-	 * keeps the copy legible over any wallpaper. */
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	text-shadow: var(--pet-text-shadow);
 	/* Long session-completion previews scroll instead of truncating
 	 * (user: bubble preview must support scrolling). */
 	max-height: 132px;
@@ -1864,10 +1942,12 @@
 	padding: 0;
 	display: grid;
 	place-items: center;
-	border: 1px solid var(--glass-border);
+	border: 1px solid var(--pet-bubble-border);
 	border-radius: 999px;
-	background: color-mix(in oklab, var(--glass-bg-strong) 95%, var(--pet-surface));
-	color: var(--color-text);
+	background: var(--pet-control-bg);
+	-webkit-backdrop-filter: blur(18px) saturate(1.35);
+	backdrop-filter: blur(18px) saturate(1.35);
+	color: var(--pet-bubble-fg);
 	font-size: 13px;
 	font-weight: 700;
 	line-height: 1;
@@ -1879,7 +1959,7 @@
 }
 
 .pet-window__badge:hover {
-	background: color-mix(in oklab, var(--glass-bg-strong) 94%, var(--color-text) 6%);
+	background: var(--pet-control-bg-hover);
 }
 
 .pet-window__badge--hidden {
@@ -1969,11 +2049,11 @@ html.bubbles-root .pet-bubbles {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: var(--color-text);
+	color: var(--pet-package-bubble-fg, var(--pet-bubble-fg));
 	font-size: 11px;
 	font-weight: 600;
 	line-height: 1.25;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	text-shadow: var(--pet-text-shadow);
 }
 
 .pet-bubble__title {
@@ -1983,18 +2063,18 @@ html.bubbles-root .pet-bubbles {
 	font-size: var(--note-title-size);
 	font-weight: 700;
 	line-height: var(--note-title-line);
-	color: var(--color-text);
+	color: var(--pet-package-bubble-fg, var(--pet-bubble-fg));
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	text-shadow: var(--pet-text-shadow);
 }
 
 .pet-bubble__status {
 	margin-top: 2px;
 	font-size: var(--note-meta-size);
 	line-height: var(--note-meta-line);
-	color: color-mix(in oklab, var(--color-text) 62%, transparent);
+	color: var(--pet-bubble-fg-muted);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -2011,12 +2091,12 @@ html.bubbles-root .pet-bubbles {
 	margin-top: 3px;
 	font-size: var(--note-body-size);
 	line-height: var(--note-meta-line);
-	color: var(--color-text);
-	opacity: 0.85;
+	color: var(--pet-package-bubble-fg, var(--pet-bubble-fg));
+	opacity: 0.9;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+	text-shadow: var(--pet-text-shadow);
 }
 
 .pet-bubble--error .pet-bubble__status {
@@ -2029,6 +2109,7 @@ html.bubbles-root .pet-bubbles {
  * 回复/停止 on intent, not as a nag). */
 .pet-bubble--unread .pet-bubble__actions {
 	width: max-content;
+	overflow: visible;
 	opacity: 1;
 	transform: none;
 	pointer-events: auto;

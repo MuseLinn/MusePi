@@ -144,7 +144,7 @@ Agent 设计是不可信提案：内置`companion-design`技能（`pack-companio
 - **输入卡伙伴**：戳一下是 startled，900ms 内快速补一下变成 delighted——`ComposerPetState.pokes` 携带连击数。Hover 保持为情绪，因为它是环境状态而不是反应。
 - **桌面伙伴**：戳弄类反应保持 `POKE_HOLD_MS` 1400，外加两个闲时桥段——进入 60s 睡眠闩锁前 40s 的 `dozing`（让入睡是一个渐弱过程而不是切断），以及每 12–26s 一次的 `peek`/`curious`"被看到"桥段。反应会让位于实时手势与睡眠。
 
-**手势与睡眠**：单击播放问候动画并将主窗口置前；双击随机播放一种交互，且不重复上一次选择。右键菜单可打开主窗口或迷你聊天、挂靠、隐藏或进入免打扰。会话卡片提供回复、停止、确认和打开操作；审批卡片提供批准/拒绝，并在待审批期间保留全局 `Ctrl/Cmd+Shift+Y/N` 热键。AskCard 提问出现在同一栈上：选择模式可就地作答，其余模式打开所属会话，拒绝会取消该提问。60s 无手势或任务活动后，sprite 变暗并浮出"z z z"（`.pet-window__pet--sleeping`），任何手势或情绪变化都会唤醒它。
+**手势与睡眠**：单击播放问候动画并呼出**指向对话**（默认开启；关闭 `musepi-gui-pet-click-point` 后恢复将主窗口置前）；双击随机播放一种交互，且不重复上一次选择。全局快捷键（默认 `Alt+Space`，可在「设置 → 迷你界面和伙伴」中切换 `Control+Alt+Space` / `Alt+Shift+Space` 或关闭）会在光标所在屏幕呼出同一个全屏指向对话叠层（`point.html`）：悬停任意系统窗口高亮并点击采集、拖拽框选区域、按住 `Ctrl`/`Cmd` 多选，通过头像按钮 / `Tab` / `@` 实时切换目标 Bot 并联动高亮色，发送后直达对应 Bot 会话（`bot.open`）或新工作台会话。右键菜单可打开指向对话、主窗口或迷你聊天、挂靠、隐藏或进入免打扰。会话卡片提供回复、停止、确认和打开操作；审批卡片提供批准/拒绝，并在待审批期间保留全局 `Ctrl/Cmd+Shift+Y/N` 热键。AskCard 提问出现在同一栈上：选择模式可就地作答，其余模式打开所属会话，拒绝会取消该提问。60s 无手势或任务活动后，sprite 变暗并浮出"z z z"（`.pet-window__pet--sleeping`），任何手势或情绪变化都会唤醒它。
 
 ## 13. 色板与白脸
 
@@ -166,7 +166,7 @@ Agent 设计是不可信提案：内置`companion-design`技能（`pack-companio
 
 **生命周期。** 真正的新完成／出错活动或可操作请求只置顶一次；重复快照保留当前优先项，也不会重新打开计数模式。关闭记忆按会话活动版本或请求 id 隔离，所以相同活动保持关闭，而后面的新回合仍可再次出现。完成会话卡片上的 ✓ 会把该会话在主窗口标记为已读，同步提醒、侧栏与伙伴角标。用 × 关掉一张卡或清空列表只影响本地气泡：不标记会话已读，也绝不批准或拒绝任何请求。**每一次审批都需要明确的决定。**
 
-**材质与动效。** 卡片、装饰背层、清除胶囊、快捷操作、回复框和计数表面复用共享 `--glass-*` 材质。收起态渲染不参与交互的近层与远层背卡，布局尺寸与 320px 优先卡片一致。344px 的外层栈每边留 12px 投影余量，使固定宽度的窗口与控件不被裁切。宽高形变保留 `--spring-liquid`，因为那是在形变一个已经存在的元素；出入场走贝塞尔阶梯 `--ease-appear-snappy` / `--ease-dismiss` 配 `--duration-calm` / `--duration-settle`，因为内容抵达必须精确落在 0 与 1，而弹簧的残余过冲会把卡片顶出窗口已经定好的高度。同时抵达的卡片以 32ms 起始间隔、48ms 步进入场，最多四张。卡片绝不在被关闭的那一拍就从状态里移除：`data-exiting` 让它多留 220ms 以便播完退场，六条移除路径共用这一个 helper。既无会话也无所待审批请求的单行通知是 `pet-bubble--caption`，走 `--ease-caption` 淡出且不带位移。短促的控件反馈保留 `--spring-snappy`。减弱动效会完全去掉延迟并跳过所有入场与形变。
+**材质、主题隔离与动效。** 悬浮叠层（`pet.html`、`bubbles.html`、`point.html`）通过无副作用的 `apps/desktop/src/lib/overlay-theme.ts` 应用主题（先清除残留的内联插件主题 `--fg`/`--bg*`/`--glass-*` 变量与 `gui-glass-adaptive`，再原子写入 `data-theme` 与 `data-color-scheme`），并保证 `tokens.css` 在 `pet-window.css` 之前加载。卡片、装饰背层、清除胶囊、快捷操作、回复框与计数表面改用高不透明度的磨砂墨色令牌（`--pet-bubble-bg`、`--pet-bubble-fg`、`--pet-control-bg`、`--pet-bubble-border`）并叠加 `backdrop-filter: blur(18px) saturate(1.35)`，在透明 Electron 窗口无法模糊底层系统窗口的前提下确保深浅壁纸上都有清晰对比度。胶囊模式静息快捷栏槽位收敛为紧凑的 `32px`（`--pet-quickbar-slot-height: 32px`，安全边距 `32/24/34px`），仅在展开输入态（`.pet-window--capsule-composing`）时切换为 `height: auto`，消除胶囊下方大面积空白。尺寸与热区测量合并为单个 `requestAnimationFrame` 节流观察器并按取整结果去重上报 IPC，打字机仅在有待揭露文本期间维持单一 `setInterval`，主进程 60ms 光标轮询在光标与热区未变化时直接跳过。收起态渲染不参与交互的近层与远层背卡，布局尺寸与 320px 优先卡片一致。344px 的外层栈每边留 12px 投影余量，使固定宽度的窗口与控件不被裁切。宽高形变保留 `--spring-liquid`，因为那是在形变一个已经存在的元素；出入场走贝塞尔阶梯 `--ease-appear-snappy` / `--ease-dismiss` 配 `--duration-calm` / `--duration-settle`，因为内容抵达必须精确落在 0 与 1，而弹簧的残余过冲会把卡片顶出窗口已经定好的高度。同时抵达的卡片以 32ms 起始间隔、48ms 步进入场，最多四张。卡片绝不在被关闭的那一拍就从状态里移除：`data-exiting` 让它多留 220ms 以便播完退场，六条移除路径共用这一个 helper。既无会话也无所待审批请求的单行通知是 `pet-bubble--caption`，走 `--ease-caption` 淡出且不带位移。短促的控件反馈保留 `--spring-snappy`。减弱动效会完全去掉延迟并跳过所有入场与形变。
 
 **快捷操作与 kind。** 鼠标悬停或键盘焦点进入卡片时，操作按钮按横向单行显示，操作行按实际按钮数量确定宽度，包括未读卡片常驻的操作，而气泡窗口仍保持固定宽度。`bubble.kind`（`completed` / `error` / `question` / `subtask`，`lib/companion.ts`）通过 `--pet-kind` 给大写的类别标签（`.pet-bubble__kind`，i18n `pet bubble kind *`）设色。卡片没有左侧 accent 条，也不为它预留内边距；`error` 与 `question` 额外给边框加 55% 混色，无法识别的 kind 不产生标签，而不是给一个错误标签。
 

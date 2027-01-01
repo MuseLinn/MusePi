@@ -23,6 +23,7 @@ const entrypoints = [
 	"./index.html",
 	"./pet.html",
 	"./bubbles.html",
+	"./point.html",
 	"./pin.html",
 	"./tray-menu.html",
 	"./dictation.html",

@@ -112,12 +112,12 @@ describe("W526 capsule window sizing", () => {
 		const slot = { left: 50.643, top: 344.468, right: 210.643, bottom, width: 160, height: bottom - 344.468 };
 		const size = capsuleWindowSize({ pill, quickbar: slot })!;
 		const rawHeight = slot.bottom - pill.top + PET_CAPSULE_WINDOW_PAD.top + PET_CAPSULE_WINDOW_PAD.bottom;
-		expect(rawHeight).toBeGreaterThan(292);
-		expect(Math.ceil(rawHeight)).toBe(293);
-		expect(size.height).toBe(292);
+		expect(rawHeight).toBeGreaterThan(274);
+		expect(Math.ceil(rawHeight)).toBe(275);
+		expect(size.height).toBe(274);
 		// A genuine non-integer extent still rounds up.
 		const bigger = capsuleWindowSize({ pill, quickbar: slot, popover: box(0, 290, 10, 54.5) })!;
-		expect(bigger.height).toBeGreaterThan(292);
+		expect(bigger.height).toBeGreaterThan(274);
 	});
 
 	test("W568 CSS safe-area vars match the frame pad and cover the full capsule/quickbar shadows", () => {
@@ -126,9 +126,10 @@ describe("W526 capsule window sizing", () => {
 		expect(capsule).toContain(`--pet-capsule-pad-x: ${PET_CAPSULE_WINDOW_PAD.x}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-top: ${PET_CAPSULE_WINDOW_PAD.top}px;`);
 		expect(capsule).toContain(`--pet-capsule-pad-bottom: ${PET_CAPSULE_WINDOW_PAD.bottom}px;`);
-		expect(capsule).toContain("--pet-quickbar-slot-height: 200px;");
+		expect(capsule).toContain("--pet-quickbar-slot-height: 32px;");
+		expect(css).toContain(".pet-window--capsule.pet-window--capsule-composing .pet-window__quickbar-slot");
 		const capsuleShadows = [...css.matchAll(/--pet-capsule-shadow:\s*([\s\S]*?);/g)].map(match => match[1]);
-		expect(capsuleShadows.length).toBe(2);
+		expect(capsuleShadows.length).toBe(3);
 		for (const token of capsuleShadows) {
 			const shadow = /0\s+(\d+)px\s+(\d+)px/.exec(token);
 			expect(shadow).not.toBeNull();

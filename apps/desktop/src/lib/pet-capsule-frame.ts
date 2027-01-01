@@ -19,7 +19,7 @@
  * W568 keeps these values aligned with the `--pet-capsule-pad-*` CSS vars on
  * `.pet-window--capsule` so the transparent window never clips its shadow.
  */
-export const PET_CAPSULE_WINDOW_PAD = { x: 36, top: 32, bottom: 44 } as const;
+export const PET_CAPSULE_WINDOW_PAD = { x: 32, top: 24, bottom: 34 } as const;
 
 /**
  * W573: layout boxes live in a fractional viewport (Windows DPI scaling can

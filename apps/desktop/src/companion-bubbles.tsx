@@ -35,7 +35,6 @@
  * above the sprite and follows every pet move.
  */
 
-import { motionDisabled, setLocale, t } from "@musepi/client-core";
 import { botFace } from "@musepi/client-core/src/lib/bot-face";
 import {
 	type CompanionActivity,
@@ -44,9 +43,9 @@ import {
 	type SpriteBubbleTheme,
 	spriteBubbleTheme,
 } from "@musepi/client-core/src/lib/companion";
-import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
-import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
+import { setLocale, t } from "@musepi/client-locale";
+import { motionDisabled } from "@musepi/client-motion";
 import { AgentAvatar } from "@musepi/client-ui-composer/src/composer/AgentAvatar";
 import { AVATAR_PRESETS } from "@musepi/client-ui-composer/src/composer/avatar-presets";
 import { Reveal } from "@musepi/client-ui-primitives";
@@ -54,6 +53,7 @@ import { ArrowUp, ArrowUpRight, Check, MessageSquare, Square, X } from "lucide";
 import { MorphIcon } from "morphicons/react";
 import { type CSSProperties, isValidElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { motionIsOff, rootMotionIsOff } from "./lib/motion-pref";
+import { applyOverlayTheme, OVERLAY_THEME_KEY } from "./lib/overlay-theme";
 
 interface CompanionBubblesBridge {
 	onPetActivity?(cb: (payload: CompanionActivity) => void): () => void;
@@ -331,7 +331,8 @@ export function CompanionBubbles(): ReactNode {
 		if (fresh.length === 0) return;
 		for (const key of keys) seen.add(key);
 		// Forget keys that left the list so a returning session re-enters.
-		for (const key of seen) if (!keys.includes(key)) seen.delete(key);
+		const keySet = new Set(keys);
+		for (const key of seen) if (!keySet.has(key)) seen.delete(key);
 		setStaggerDelays(prev => {
 			const next = new Map(prev);
 			// Delay is assigned by order among the items appearing together,
@@ -545,13 +546,15 @@ export function CompanionBubbles(): ReactNode {
 					exitItemsRef.current(keys);
 				}
 			}
-			if (payload.theme === "light" || payload.theme === "dark") {
-				document.documentElement.dataset.theme = payload.theme;
-				document.documentElement.dataset.colorScheme = payload.theme;
-				document.documentElement.style.colorScheme = payload.theme;
-			}
-			if (typeof payload.accent === "string" && payload.accent) {
-				document.documentElement.style.setProperty("--accent", payload.accent);
+			if (
+				payload.theme === "light" ||
+				payload.theme === "dark" ||
+				(typeof payload.accent === "string" && payload.accent)
+			) {
+				applyOverlayTheme(document.documentElement, {
+					theme: payload.theme === "light" || payload.theme === "dark" ? payload.theme : undefined,
+					accent: typeof payload.accent === "string" && payload.accent ? payload.accent : undefined,
+				});
 			}
 			if (payload.motion === "full" || payload.motion === "reduced" || payload.motion === "off") {
 				document.documentElement.classList.toggle("gui-motion-off", payload.motion !== "full");
@@ -577,38 +580,19 @@ export function CompanionBubbles(): ReactNode {
 	// Mirror theme and the application's motion preference into this window.
 	useEffect(() => {
 		const doc = document.documentElement;
-		const applyScheme = (): void => {
-			let pref: "system" | "light" | "dark" = "system";
+		const applyScheme = (theme?: "light" | "dark"): void => {
 			// Off if EITHER the shared preference says so or the root already
 			// carries the class: the class is what every stylesheet gates on, so
 			// following it cannot drift from what is on screen.
 			const motionOff = rootMotionIsOff() || motionIsOff();
-			try {
-				const v = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const);
-				if (v !== null) pref = v;
-			} catch {
-				/* storage unavailable — follow the system */
-			}
-			const resolved =
-				pref === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
-			doc.dataset.theme = resolved;
-			doc.dataset.colorScheme = resolved;
-			doc.style.colorScheme = resolved;
+			applyOverlayTheme(doc, { theme });
 			doc.classList.toggle("gui-motion-off", motionOff);
 		};
 		applyScheme();
 		const mq = window.matchMedia("(prefers-color-scheme: dark)");
-		const onMq = (): void => {
-			try {
-				if ((readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const) ?? "system") === "system") {
-					applyScheme();
-				}
-			} catch {
-				applyScheme();
-			}
-		};
+		const onMq = (): void => applyScheme();
 		const onStorage = (event: StorageEvent): void => {
-			if (event.key === "musepi-gui-motion" || event.key === THEME_KEY.key) applyScheme();
+			if (event.key === "musepi-gui-motion" || event.key === OVERLAY_THEME_KEY.key) applyScheme();
 		};
 		mq.addEventListener("change", onMq);
 		window.addEventListener("storage", onStorage);
@@ -620,8 +604,9 @@ export function CompanionBubbles(): ReactNode {
 
 	// Typewriter reveal for notification bubbles. Reduced motion shows the
 	// complete message immediately instead of animating each character.
+	const hasPendingTypewriter = bubbles.some(b => b.visible !== b.text);
 	useEffect(() => {
-		if (bubbles.length === 0 || bubbles.every(b => b.visible === b.text)) return;
+		if (!hasPendingTypewriter) return;
 		if (motionDisabled()) {
 			setBubbles(prev => prev.map(b => (b.visible === b.text ? b : { ...b, visible: b.text })));
 			return;
@@ -640,81 +625,135 @@ export function CompanionBubbles(): ReactNode {
 			});
 		}, 28);
 		return () => window.clearInterval(timer);
-	}, [bubbles]);
+	}, [hasPendingTypewriter]);
 
-	// Measure the painted stack and its visible controls. The pet-side
-	// control lives in another window. Entrance transforms can push a
-	// button past the stack box, so the native window follows that union.
-	// The morph effect reuses this report every frame and after unlocking.
-	// The stack first appears after an activity push, so every instance is
-	// observed the moment it is found: a layout-only change (hover, reply row
-	// height) must still reach the native window or the card overflows the
-	// transparent window's top edge.
+	// Single rAF-coalesced observer measuring both the painted stack size and
+	// the interactive card hitbox union in one layout pass, deduplicating IPC
+	// payloads so typewriter ticks and unchanged frames never spam main.
 	useEffect(() => {
-		if (!bridge?.setBubblesContentSize) return;
+		if (!bridge?.setBubblesContentSize && !bridge?.setBubblesHitbox) return;
 		const MEASURED = ".pet-bubbles";
+		const INTERACTIVE = ".pet-bubble, .pet-bubble__dismiss, .pet-bubbles__head, .pet-bubbles__clear";
 		const observed = new Set<HTMLElement>();
 		const awaitingEnd = new Set<HTMLElement>();
 		let observer: ResizeObserver | null = null;
+		let rafId = 0;
+		let lastContent: { width: number; height: number } | null = null;
+		let lastHitbox: { x: number; y: number; width: number; height: number } | null = null;
 		const observe = (): void => {
-			for (const el of document.querySelectorAll<HTMLElement>(MEASURED)) {
+			for (const el of document.querySelectorAll<HTMLElement>(`${MEASURED}, ${INTERACTIVE}`)) {
 				if (observed.has(el)) continue;
 				observed.add(el);
 				observer?.observe(el);
 			}
 		};
+		const schedule = (): void => {
+			if (!rafId) rafId = requestAnimationFrame(report);
+		};
 		const report = (): void => {
+			rafId = 0;
 			observe();
-			const bodyStyle = getComputedStyle(document.body);
-			const padTop = parseFloat(bodyStyle.paddingTop);
-			const padBottom = parseFloat(bodyStyle.paddingBottom);
-			let top = Infinity;
-			let left = Infinity;
-			let right = -Infinity;
-			let bottom = -Infinity;
-			const include = (el: HTMLElement): void => {
-				const r = el.getBoundingClientRect();
-				if (r.width <= 0 || r.height <= 0) return;
-				top = Math.min(top, r.top);
-				left = Math.min(left, r.left);
-				right = Math.max(right, r.right);
-				bottom = Math.max(bottom, r.bottom);
-			};
-			for (const el of document.querySelectorAll<HTMLElement>(MEASURED)) {
-				include(el);
-				const animating =
-					typeof el.getAnimations === "function" &&
-					el.getAnimations({ subtree: true }).some(a => a.playState === "running");
-				if (animating && !awaitingEnd.has(el)) {
-					awaitingEnd.add(el);
-					const settle = (): void => {
-						awaitingEnd.delete(el);
-						report();
-					};
-					el.addEventListener("animationend", settle, { once: true });
-					el.addEventListener("transitionend", settle, { once: true });
+			if (bridge?.setBubblesContentSize) {
+				const bodyStyle = getComputedStyle(document.body);
+				const padTop = parseFloat(bodyStyle.paddingTop);
+				const padBottom = parseFloat(bodyStyle.paddingBottom);
+				let top = Infinity;
+				let left = Infinity;
+				let right = -Infinity;
+				let bottom = -Infinity;
+				const include = (el: HTMLElement): void => {
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) return;
+					top = Math.min(top, r.top);
+					left = Math.min(left, r.left);
+					right = Math.max(right, r.right);
+					bottom = Math.max(bottom, r.bottom);
+				};
+				for (const el of document.querySelectorAll<HTMLElement>(MEASURED)) {
+					include(el);
+					const animating =
+						typeof el.getAnimations === "function" &&
+						el.getAnimations({ subtree: true }).some(a => a.playState === "running");
+					if (animating && !awaitingEnd.has(el)) {
+						awaitingEnd.add(el);
+						const settle = (): void => {
+							awaitingEnd.delete(el);
+							schedule();
+						};
+						el.addEventListener("animationend", settle, { once: true });
+						el.addEventListener("transitionend", settle, { once: true });
+					}
+				}
+				for (const el of document.querySelectorAll<HTMLElement>(
+					".pet-bubble button, .pet-bubbles__clear, .pet-bubble__dismiss",
+				)) {
+					if (el.getClientRects().length === 0) continue;
+					if (el.closest(".gui-collapse:not(.gui-collapse--open)")) continue;
+					include(el);
+				}
+				const w = Math.ceil(right > left ? right - left : 0);
+				const h = Math.ceil(bottom > top ? Math.max(0, top) + (bottom - top) + padBottom : padTop + padBottom);
+				if (!lastContent || lastContent.width !== w || lastContent.height !== h) {
+					lastContent = { width: w, height: h };
+					void bridge.setBubblesContentSize({ width: w, height: h });
 				}
 			}
-			for (const el of document.querySelectorAll<HTMLElement>(
-				".pet-bubble button, .pet-bubbles__clear, .pet-bubble__dismiss",
-			)) {
-				if (el.getClientRects().length === 0) continue;
-				if (el.closest(".gui-collapse:not(.gui-collapse--open)")) continue;
-				include(el);
+			if (bridge?.setBubblesHitbox) {
+				let left = Infinity;
+				let top = Infinity;
+				let right = -Infinity;
+				let bottom = -Infinity;
+				for (const el of document.querySelectorAll<HTMLElement>(INTERACTIVE)) {
+					const r = el.getBoundingClientRect();
+					if (r.width <= 0 || r.height <= 0) continue;
+					left = Math.min(left, r.left);
+					top = Math.min(top, r.top);
+					right = Math.max(right, r.right);
+					bottom = Math.max(bottom, r.bottom);
+					if (!awaitingEnd.has(el)) {
+						awaitingEnd.add(el);
+						const settle = (): void => {
+							awaitingEnd.delete(el);
+							schedule();
+						};
+						el.addEventListener("animationend", settle, { once: true });
+						el.addEventListener("transitionend", settle, { once: true });
+					}
+				}
+				const nextBox =
+					left === Infinity
+						? null
+						: {
+								x: Math.round(left),
+								y: Math.round(top),
+								width: Math.round(right - left),
+								height: Math.round(bottom - top),
+							};
+				const same =
+					nextBox === null && lastHitbox === null
+						? true
+						: nextBox !== null &&
+							lastHitbox !== null &&
+							nextBox.x === lastHitbox.x &&
+							nextBox.y === lastHitbox.y &&
+							nextBox.width === lastHitbox.width &&
+							nextBox.height === lastHitbox.height;
+				if (!same) {
+					lastHitbox = nextBox;
+					void bridge.setBubblesHitbox(nextBox);
+				}
 			}
-			const w = right > left ? right - left : 0;
-			const h = bottom > top ? Math.max(0, top) + (bottom - top) + padBottom : padTop + padBottom;
-			void bridge.setBubblesContentSize?.({ width: Math.ceil(w), height: Math.ceil(h) });
 		};
 		reportContentSizeRef.current = report;
-		observer = new ResizeObserver(() => report());
+		observer = new ResizeObserver(schedule);
 		observe();
 		report();
-		const timer = window.setTimeout(report, 300);
-		const mo = new MutationObserver(report);
+		const timer = window.setTimeout(schedule, 300);
+		const mo = new MutationObserver(schedule);
 		const root = document.getElementById("root");
 		if (root) mo.observe(root, { childList: true, subtree: true, characterData: true });
 		return () => {
+			if (rafId) cancelAnimationFrame(rafId);
 			if (reportContentSizeRef.current === report) reportContentSizeRef.current = null;
 			observer?.disconnect();
 			mo.disconnect();
@@ -737,71 +776,6 @@ export function CompanionBubbles(): ReactNode {
 		void bridge?.bubblesSetMode?.(stackMode, itemCount);
 		void bridge?.setBubblesVisible?.(totalItems > 0 && stackMode !== "hidden");
 	}, [itemCount, totalItems, stackMode]);
-
-	// Include overhanging dismiss buttons and the clear-all capsule. Re-report
-	// after transitions so their delayed hover reveal never remains click-through.
-	// Cards and the stack mount after the first activity push, so observe each
-	// instance when it is first seen instead of only at mount.
-	useEffect(() => {
-		if (!bridge?.setBubblesHitbox) return;
-		const INTERACTIVE = ".pet-bubble, .pet-bubble__dismiss, .pet-bubbles__head, .pet-bubbles__clear";
-		const observed = new Set<HTMLElement>();
-		const awaitingEnd = new Set<HTMLElement>();
-		let observer: ResizeObserver | null = null;
-		const observe = (): void => {
-			for (const el of document.querySelectorAll<HTMLElement>(`${INTERACTIVE}, .pet-bubbles`)) {
-				if (observed.has(el)) continue;
-				observed.add(el);
-				observer?.observe(el);
-			}
-		};
-		const report = (): void => {
-			observe();
-			let left = Infinity;
-			let top = Infinity;
-			let right = -Infinity;
-			let bottom = -Infinity;
-			for (const el of document.querySelectorAll<HTMLElement>(INTERACTIVE)) {
-				const r = el.getBoundingClientRect();
-				if (r.width <= 0 || r.height <= 0) continue;
-				left = Math.min(left, r.left);
-				top = Math.min(top, r.top);
-				right = Math.max(right, r.right);
-				bottom = Math.max(bottom, r.bottom);
-				if (!awaitingEnd.has(el)) {
-					awaitingEnd.add(el);
-					const settle = (): void => {
-						awaitingEnd.delete(el);
-						report();
-					};
-					el.addEventListener("animationend", settle, { once: true });
-					el.addEventListener("transitionend", settle, { once: true });
-				}
-			}
-			void bridge.setBubblesHitbox?.(
-				left === Infinity
-					? null
-					: {
-							x: Math.round(left),
-							y: Math.round(top),
-							width: Math.round(right - left),
-							height: Math.round(bottom - top),
-						},
-			);
-		};
-		observer = new ResizeObserver(() => report());
-		observe();
-		report();
-		const timer = window.setTimeout(report, 300);
-		const mo = new MutationObserver(report);
-		const root = document.getElementById("root");
-		if (root) mo.observe(root, { childList: true, subtree: true, characterData: true });
-		return () => {
-			observer?.disconnect();
-			mo.disconnect();
-			window.clearTimeout(timer);
-		};
-	}, []);
 
 	const switchMode = (next: StackMode): void => {
 		if (next === stackMode) return;
@@ -1295,6 +1269,7 @@ export function CompanionBubbles(): ReactNode {
 		...(packageTheme
 			? ({
 					"--color-text": packageTheme.foreground,
+					"--pet-package-bubble-fg": packageTheme.foreground,
 					"--pet-package-bubble-bg": packageTheme.background,
 					"--pet-package-bubble-border": packageTheme.border,
 				} as CSSProperties)

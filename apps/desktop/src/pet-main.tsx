@@ -28,7 +28,6 @@
  *     gesture or mood change wakes it
  */
 
-import { COMPACT_MORPH_SPRING, setLocale, t } from "@musepi/client-core";
 import type { AgentSignals } from "@musepi/client-core/src/lib/agent-signals";
 import {
 	type CompanionActivity,
@@ -47,11 +46,10 @@ import {
 	spriteCustomActions,
 } from "@musepi/client-core/src/lib/companion";
 import type { CompanionGestureInput } from "@musepi/client-core/src/lib/companion-gesture";
-import { applyCompanionPalette } from "@musepi/client-core/src/lib/companion-palette";
-import { readVersionedOneOf } from "@musepi/client-core/src/lib/storage-keys";
-import { THEME_KEY } from "@musepi/client-core/src/lib/theme";
 import { initTooltips } from "@musepi/client-core/src/lib/tooltips";
 import { morphSurfaceFrom } from "@musepi/client-core/src/lib/view-transition";
+import { setLocale, t } from "@musepi/client-locale";
+import { COMPACT_MORPH_SPRING } from "@musepi/client-motion";
 import {
 	CompanionArt,
 	type CompanionArtAction,
@@ -88,6 +86,7 @@ import {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { MOTION_CLASS, motionIsOff, readMotionPreference } from "./lib/motion-pref";
+import { applyOverlayTheme } from "./lib/overlay-theme";
 import { capsuleWindowSize } from "./lib/pet-capsule-frame";
 import { useDebouncedProximity } from "./lib/use-debounced-proximity";
 import { useSpringSize } from "./lib/use-spring-size";
@@ -111,8 +110,8 @@ const POKE_HOLD_MS = 1400;
 
 // Local pet chrome comes first; shared tokens supply the overlay glass without
 // painting the transparent page. Component rules precede the overlay fallback.
-import "./styles/pet-window.css";
 import "@musepi/client-core/src/styles/tokens.css";
+import "./styles/pet-window.css";
 import "./styles/gui-overlay-lite.css";
 import "./styles/gui-pet.css";
 import "./styles/gui-pixel-pet.css";
@@ -155,6 +154,8 @@ interface PetBridge {
 	petDragArm?(): Promise<unknown>;
 	petDragEnd?(): Promise<unknown>;
 	focusMainWindow?(): Promise<unknown>;
+	/** Pet single-click → open GrokBot-style Point and Chat overlay. */
+	openPointAndChat?(source?: string): Promise<unknown>;
 	/** Pet right-click → native context menu (main process). */
 	petContextMenu?(): Promise<unknown>;
 	setPetHitbox?(rect: { x: number; y: number; width: number; height: number } | null): Promise<unknown>;
@@ -310,6 +311,9 @@ function PetApp(): ReactNode {
 	const capsuleStyleRef = useRef(capsuleStyle);
 	capsuleStyleRef.current = capsuleStyle;
 	const lastWindowSizeRef = useRef<{ width: number; height: number } | null>(null);
+	const lastPetRectRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+	const lastPetHitboxRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+	const petClickPointRef = useRef<boolean>(true);
 	const [pushedBot, setPushedBot] = useState<CompanionBotIdentity | null>(null);
 	const [bubbleBot, setBubbleBot] = useState<CompanionBotIdentity | null>(null);
 	const [approvalBot, setApprovalBot] = useState<CompanionBotIdentity | null>(null);
@@ -613,21 +617,22 @@ function PetApp(): ReactNode {
 			if (typeof payload.petBead === "boolean") setPushedBead(payload.petBead);
 			if (typeof payload.petBeadSize === "number" && payload.petBeadSize > 0) setPushedBeadSize(payload.petBeadSize);
 			if (pushed) setPushedPet(pushed);
+			if (typeof payload.petClickPointAndChat === "boolean") {
+				petClickPointRef.current = payload.petClickPointAndChat;
+			}
 			// Main-window scheme push (the reliable path — storage events
 			// don't fire cross-window under file://).
-			if (payload.theme === "light" || payload.theme === "dark") {
-				document.documentElement.dataset.theme = payload.theme;
-				document.documentElement.dataset.colorScheme = payload.theme;
+			if (
+				payload.theme === "light" ||
+				payload.theme === "dark" ||
+				(typeof payload.accent === "string" && payload.accent)
+			) {
+				applyOverlayTheme(document.documentElement, {
+					theme: payload.theme === "light" || payload.theme === "dark" ? payload.theme : undefined,
+					accent: typeof payload.accent === "string" && payload.accent ? payload.accent : undefined,
+					applyPetPalette: true,
+				});
 			}
-			// Themed accent: the pet's shell/ring/eye palette is derived from
-			// the main window's resolved --accent (companion-palette.ts), so the orb
-			// follows the active theme axis (brand/ocean/jade/mono) instead of
-			// a fixed brand gold. Inline the pushed value first — the pet
-			// window never sets data-accent itself.
-			if (typeof payload.accent === "string" && payload.accent) {
-				document.documentElement.style.setProperty("--accent", payload.accent);
-			}
-			if (payload.theme || payload.accent) applyCompanionPalette(document.documentElement);
 		});
 		// bridge is a window-level constant (preload) — subscribe once.
 	}, []);
@@ -1354,37 +1359,17 @@ function PetApp(): ReactNode {
 	useEffect(() => {
 		const doc = document.documentElement;
 		const applyScheme = (): void => {
-			let pref: "system" | "light" | "dark" = "system";
-			try {
-				const v = readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const);
-				if (v !== null) pref = v;
-			} catch {
-				/* storage unavailable — follow the system */
-			}
-			const resolved =
-				pref === "system" ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : pref;
-			doc.dataset.theme = resolved;
-			doc.dataset.colorScheme = resolved;
-			doc.style.colorScheme = resolved;
+			applyOverlayTheme(doc, { applyPetPalette: true });
 			const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 			const prefOff = motionPushRef.current ?? motionIsOff(readMotionPreference());
 			const off = prefOff || reduce;
 			doc.classList.toggle(MOTION_CLASS, off);
 			setMotionOff(off);
-			applyCompanionPalette(doc);
 		};
 		applyScheme();
 		const mq = window.matchMedia("(prefers-color-scheme: dark)");
 		const motionMq = window.matchMedia("(prefers-reduced-motion: reduce)");
-		const onMq = (): void => {
-			try {
-				if ((readVersionedOneOf(THEME_KEY, ["system", "light", "dark"] as const) ?? "system") === "system") {
-					applyScheme();
-				}
-			} catch {
-				applyScheme();
-			}
-		};
+		const onMq = (): void => applyScheme();
 		mq.addEventListener("change", onMq);
 		motionMq.addEventListener("change", applyScheme);
 		return () => {
@@ -1443,7 +1428,16 @@ function PetApp(): ReactNode {
 					};
 				}
 			}
-			void bridge.setPetRect?.(petRect);
+			const sameRect = (
+				a: { x: number; y: number; width: number; height: number } | null,
+				b: { x: number; y: number; width: number; height: number } | null,
+			): boolean =>
+				a === b ||
+				(a !== null && b !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+			if (!sameRect(lastPetRectRef.current, petRect)) {
+				lastPetRectRef.current = petRect;
+				void bridge.setPetRect?.(petRect);
+			}
 			// Classic: the quick bar is part of the interactive surface in every
 			// state (the collapsed sliver clicks to expand). Capsule styles: the
 			// resting pill is the ONLY interactive area; the quick bar, hide
@@ -1461,7 +1455,10 @@ function PetApp(): ReactNode {
 				.filter((el): el is HTMLElement => el !== null)
 				.map(el => el.getBoundingClientRect());
 			const rect = unionCompanionCapsuleRects(rects);
-			void bridge.setPetHitbox?.(rect);
+			if (!sameRect(lastPetHitboxRef.current, rect)) {
+				lastPetHitboxRef.current = rect;
+				void bridge.setPetHitbox?.(rect);
+			}
 			// W526/W568: shrink-wrap the transparent pet window to the capsule's
 			// visible content (the main process anchors bottom-center and clamps
 			// into the work area). Classic mode reports null → 320×290. Capsules
@@ -1812,7 +1809,11 @@ function PetApp(): ReactNode {
 		clickTimerRef.current = window.setTimeout(() => {
 			clickTimerRef.current = null;
 			setInteraction("greeting");
-			void bridge?.focusMainWindow?.();
+			if (petClickPointRef.current && bridge?.openPointAndChat) {
+				void bridge.openPointAndChat("pet");
+			} else {
+				void bridge?.focusMainWindow?.();
+			}
 			// Disarm after the click's pointer stream ends too.
 			void bridge?.petDragEnd?.();
 		}, DOUBLE_CLICK_MS + 20);
@@ -1873,7 +1874,7 @@ function PetApp(): ReactNode {
 
 	return (
 		<div
-			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}${capsuleKind ? ` pet-window--capsule pet-window--capsule--${capsuleKind}${capsuleExpanded ? " pet-window--capsule-expanded" : ""}` : ""}${capsuleKind && composerOpen && attachments.length > 0 ? " pet-window--capsule-attachments" : ""}${!capsuleKind && rectComposer ? " pet-window--classic-rect-composer" : ""}`}
+			className={`pet-window${dockSide ? ` pet-window--dock-${dockSide}` : ""}${capsuleKind ? ` pet-window--capsule pet-window--capsule--${capsuleKind}${capsuleExpanded ? " pet-window--capsule-expanded" : ""}${composerOpen ? " pet-window--capsule-composing" : ""}` : ""}${capsuleKind && composerOpen && attachments.length > 0 ? " pet-window--capsule-attachments" : ""}${!capsuleKind && rectComposer ? " pet-window--classic-rect-composer" : ""}`}
 			data-pet-transition={petTransition}
 			data-pet-capsule-style={capsuleStyle}
 			data-pet-capsule-expanded={capsuleKind ? (capsuleExpanded ? "true" : "false") : undefined}

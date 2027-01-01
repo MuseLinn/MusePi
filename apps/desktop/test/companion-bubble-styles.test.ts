@@ -264,3 +264,34 @@ describe("pet bubble kind styling", () => {
 		expect(colors.question).not.toBe(colors.ordinary);
 	});
 });
+
+describe("pet bubble dark/light frosted-ink surface legibility", () => {
+	it("uses high-opacity frosted-ink fills and high-contrast ink in both dark and light themes", async () => {
+		const checkTheme = async (theme: "dark" | "light") => {
+			return page.evaluate(scheme => {
+				document.documentElement.dataset.theme = scheme;
+				document.documentElement.dataset.colorScheme = scheme;
+				const card = document.querySelector<HTMLElement>(".pet-bubble")!;
+				const title = document.querySelector<HTMLElement>(".pet-bubble__text")!;
+				const parseAlpha = (bg: string): number => {
+					const m = /rgba?\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)/.exec(bg);
+					if (m) return Number(m[1]);
+					const ok = /oklch\([^/]+\/\s*([0-9.]+)(%?)\s*\)/.exec(bg);
+					if (ok) return ok[2] === "%" ? Number(ok[1]) / 100 : Number(ok[1]);
+					return 1;
+				};
+				const cardBg = getComputedStyle(card).backgroundColor;
+				const titleColor = getComputedStyle(title).color;
+				const backdrop = getComputedStyle(card).backdropFilter;
+				return { cardBg, alpha: parseAlpha(cardBg), titleColor, backdrop };
+			}, theme);
+		};
+		const dark = await checkTheme("dark");
+		const light = await checkTheme("light");
+		expect(dark.alpha).toBeGreaterThanOrEqual(0.85);
+		expect(light.alpha).toBeGreaterThanOrEqual(0.9);
+		expect(dark.backdrop).toContain("blur");
+		expect(light.backdrop).toContain("blur");
+		expect(dark.titleColor).not.toBe(light.titleColor);
+	});
+});

@@ -434,4 +434,27 @@ describe("desktop pet bubble state transitions", () => {
 		expect(stack.style.getPropertyValue("--pet-package-bubble-border")).toBe("");
 		expect(stack.style.getPropertyValue("--color-text")).toBe("");
 	});
+
+	test("theme push clears stale inline plugin theme variables", () => {
+		const bridge = mountBubbles();
+		const doc = document.documentElement;
+		doc.dataset.uiTheme = "plugin";
+		doc.dataset.uiThemeId = "light-paper";
+		doc.classList.add("gui-glass-adaptive");
+		doc.style.setProperty("--fg", "oklch(0.26 0.03 60)");
+		doc.style.setProperty("--color-text", "oklch(0.26 0.03 60)");
+		doc.style.setProperty("--glass-bg-strong", "oklch(1 0 0 / 72%)");
+
+		bridge.push({ theme: "dark" });
+
+		expect(doc.dataset.theme).toBe("dark");
+		expect(doc.dataset.colorScheme).toBe("dark");
+		expect(doc.style.colorScheme).toBe("dark");
+		expect(doc.dataset.uiTheme).toBeUndefined();
+		expect(doc.dataset.uiThemeId).toBeUndefined();
+		expect(doc.classList.contains("gui-glass-adaptive")).toBe(false);
+		expect(doc.style.getPropertyValue("--fg")).toBe("");
+		expect(doc.style.getPropertyValue("--color-text")).toBe("");
+		expect(doc.style.getPropertyValue("--glass-bg-strong")).toBe("");
+	});
 });

@@ -229,6 +229,28 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	petDragEnd: () => ipcRenderer.invoke("pet-drag-end"),
 	/** Pet window click → focus the main window. */
 	focusMainWindow: () => ipcRenderer.invoke("pet-click"),
+	/** Point and Chat (GrokBot-style global Alt+Space / pet single-click). */
+	openPointAndChat: (source) => ipcRenderer.invoke("point-open", source),
+	closePointAndChat: () => ipcRenderer.invoke("point-close"),
+	cropPointSelection: (req) => ipcRenderer.invoke("point-crop", req),
+	sendPointAndChat: (payload) => ipcRenderer.invoke("point-send", payload),
+	getPointShortcutState: () => ipcRenderer.invoke("point-shortcut-state"),
+	setPointShortcutConfig: (cfg) => ipcRenderer.invoke("point-shortcut-config", cfg),
+	onPointOpen: (cb) => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on("point:open", listener);
+		return () => ipcRenderer.removeListener("point:open", listener);
+	},
+	onPointReset: (cb) => {
+		const listener = () => cb();
+		ipcRenderer.on("point:reset", listener);
+		return () => ipcRenderer.removeListener("point:reset", listener);
+	},
+	onPointStateUpdate: (cb) => {
+		const listener = (_e, payload) => cb(payload);
+		ipcRenderer.on("point:state-update", listener);
+		return () => ipcRenderer.removeListener("point:state-update", listener);
+	},
 	/** Pet right-click → native context menu (main process). */
 	petContextMenu: () => ipcRenderer.invoke("pet-context-menu"),
 	/** Pet window: sprite-only rect (dock alignment uses the character

@@ -711,6 +711,63 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 		};
 	}, []);
 	const [dock, setDock] = useState<boolean>(() => localStorage.getItem("musepi-gui-pet-dock") === "1");
+	const [petClickPoint, setPetClickPoint] = useState<boolean>(
+		() => localStorage.getItem("musepi-gui-pet-click-point") !== "0",
+	);
+	const [pointShortcut, setPointShortcut] = useState<{
+		enabled: boolean;
+		accelerator: string;
+		presets: string[];
+		conflict: boolean;
+	}>({
+		enabled: true,
+		accelerator: "Alt+Space",
+		presets: ["Alt+Space", "Control+Alt+Space", "Alt+Shift+Space"],
+		conflict: false,
+	});
+	useEffect(() => {
+		const api = (
+			window as unknown as {
+				electronAPI?: {
+					getPointShortcutState?(): Promise<{
+						enabled: boolean;
+						accelerator: string;
+						presets: string[];
+						conflict: boolean;
+					}>;
+				};
+			}
+		).electronAPI;
+		if (!api?.getPointShortcutState) return;
+		void api
+			.getPointShortcutState()
+			.then(state => {
+				if (state && Array.isArray(state.presets)) setPointShortcut(state);
+			})
+			.catch(() => {});
+	}, []);
+	const updatePointShortcut = (patch: { enabled?: boolean; accelerator?: string }): void => {
+		setPointShortcut(prev => ({ ...prev, ...patch }));
+		const api = (
+			window as unknown as {
+				electronAPI?: {
+					setPointShortcutConfig?(cfg: { enabled?: boolean; accelerator?: string }): Promise<{
+						enabled: boolean;
+						accelerator: string;
+						presets: string[];
+						conflict: boolean;
+					}>;
+				};
+			}
+		).electronAPI;
+		if (!api?.setPointShortcutConfig) return;
+		void api
+			.setPointShortcutConfig(patch)
+			.then(next => {
+				if (next && Array.isArray(next.presets)) setPointShortcut(next);
+			})
+			.catch(() => {});
+	};
 	const [capsuleStyle, setCapsuleStyle] = useState<CompanionCapsuleStyle>(() => companionCapsuleStyle());
 	const [importing, setImporting] = useState(false);
 	const [importError, setImportError] = useState<string | null>(null);
@@ -1325,6 +1382,58 @@ export default function PetSettingsPage({ rpc }: { rpc?: RpcClient | null } = {}
 											}}
 										/>
 									</div>
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.petClickPointChat")}</div>
+											<div className="gui-settings-row-desc">
+												{t("settings.petClickPointChatDescription")}
+											</div>
+										</div>
+										<Switch
+											checked={petClickPoint}
+											ariaLabel={t("settings.petClickPointChat")}
+											onChange={next => {
+												setPetClickPoint(next);
+												localStorage.setItem("musepi-gui-pet-click-point", next ? "1" : "0");
+												commit();
+											}}
+										/>
+									</div>
+									<div className="gui-settings-row">
+										<div>
+											<div className="gui-settings-row-label">{t("settings.pointChatShortcut")}</div>
+											<div className="gui-settings-row-desc">
+												{t("settings.pointChatShortcutDescription")}
+											</div>
+										</div>
+										<Switch
+											checked={pointShortcut.enabled}
+											ariaLabel={t("settings.pointChatShortcut")}
+											onChange={next => updatePointShortcut({ enabled: next })}
+										/>
+									</div>
+									<Reveal open={pointShortcut.enabled}>
+										<div className="gui-settings-row">
+											<div>
+												<div className="gui-settings-row-label">{t("settings.pointChatShortcutKey")}</div>
+												{pointShortcut.conflict && (
+													<div className="gui-settings-row-desc" role="alert">
+														{t("settings.pointChatShortcutConflict")}
+													</div>
+												)}
+											</div>
+											<GuiSelect
+												className="gui-input gui-pet-mode-select"
+												value={pointShortcut.accelerator}
+												onChange={v => updatePointShortcut({ accelerator: v })}
+												ariaLabel={t("settings.pointChatShortcutKey")}
+												options={pointShortcut.presets.map(preset => ({
+													value: preset,
+													label: preset.replace("Control+", "Ctrl+"),
+												}))}
+											/>
+										</div>
+									</Reveal>
 								</>
 							)}
 						</>

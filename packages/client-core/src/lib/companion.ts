@@ -414,6 +414,12 @@ export interface CompanionActivity {
 	 *  or null to clear the association. The Muse capsule shows its name;
 	 *  when absent the pet window falls back to a card bot / preset / generic. */
 	bot?: CompanionBotIdentity | null;
+	/** Available Bot roster mirrored to main/point-and-chat overlay so the
+	 *  global quick bar can switch target Bots and tint its frame without
+	 *  touching localStorage or duplicating RPC sockets. */
+	bots?: CompanionBotIdentity[];
+	/** Whether single-clicking the desktop pet opens Point and Chat. */
+	petClickPointAndChat?: boolean;
 	/** Live dictation snapshot from the main window's active composer surface
 	 *  (phase + friendly error + first-use setup in flight). Drives the pet
 	 *  voice button's state — pushed on every phase/error change, partial

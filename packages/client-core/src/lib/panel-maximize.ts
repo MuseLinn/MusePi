@@ -50,14 +50,32 @@ function splitPanesBox(target: HTMLElement): BoxRect {
 	};
 }
 
+function findWorkbenchTopbar(panel: HTMLElement, frame: HTMLElement | null): HTMLElement | null {
+	return (
+		frame?.querySelector<HTMLElement>(":scope > .gui-workbench-topbar") ??
+		panel.closest<HTMLElement>(".gui-chat-col")?.querySelector<HTMLElement>(":scope > .gui-workbench-topbar") ??
+		null
+	);
+}
+
+function findRightHeadSlot(panel: HTMLElement, frame: HTMLElement | null): HTMLElement | null {
+	const direct =
+		frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ??
+		findWorkbenchTopbar(panel, frame)?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ??
+		null;
+	if (direct) return direct;
+	if (panel.closest(".gui-split-pane")) return null;
+	return panel.ownerDocument?.getElementById("gui-right-panel-head-slot") ?? null;
+}
+
 function overlayBoxFor(panel: HTMLElement, target: HTMLElement): BoxRect {
 	const base = target.classList.contains("gui-workbench-panes")
 		? splitPanesBox(target)
 		: target.getBoundingClientRect();
 	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
-	const topbar = frame?.querySelector<HTMLElement>(":scope > .gui-workbench-topbar");
+	const topbar = findWorkbenchTopbar(panel, frame);
 	const topbarRect = topbar?.getBoundingClientRect();
-	const headSlot = frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot");
+	const headSlot = findRightHeadSlot(panel, frame);
 	const keepsPortaledHead = Boolean(headSlot && headSlot.querySelector(".gui-pane-head"));
 	// Single-column lifted mode keeps <PanelHead> (+ / Split / Restore) inside
 	// #gui-right-panel-head-slot at its exact topbar coordinates, expanded left
@@ -281,7 +299,7 @@ function cancelSpacerAnimation(panel: HTMLElement): void {
 function clearHeadSlotMorph(panel: HTMLElement): void {
 	activeHeadMorphs.get(panel)?.cancel();
 	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
-	const headSlot = frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null;
+	const headSlot = findRightHeadSlot(panel, frame);
 	if (!headSlot) return;
 	headSlot.classList.remove(HEAD_SLOT_MORPHING_CLASS);
 	headSlot.style.removeProperty("--head-morph-left");
@@ -375,7 +393,7 @@ const dockedWidths = new WeakMap<HTMLElement, string>();
 export function updatePanelMaximized(panel: HTMLElement, next: boolean): void {
 	const isSplitPanel = panel.closest('.gui-workbench-frame[data-split-active="true"]') !== null;
 	const frame = panel.closest<HTMLElement>(".gui-workbench-frame");
-	const headSlot = isSplitPanel ? null : (frame?.querySelector<HTMLElement>("#gui-right-panel-head-slot") ?? null);
+	const headSlot = isSplitPanel ? null : findRightHeadSlot(panel, frame);
 	const headStrips = headSlot
 		? [...headSlot.querySelectorAll<HTMLElement>(".gui-pane-head-strip > .gui-surface-tabs")]
 		: [];
@@ -726,7 +744,8 @@ function panelForMaximizeButton(button: HTMLButtonElement): HTMLElement | null {
 	// inside .gui-workbench-topbar, outside the <aside class="gui-pane-right--inner">.
 	if (!button.closest("#gui-right-panel-head-slot")) return null;
 	const frame = button.closest<HTMLElement>(".gui-workbench-frame");
-	const root: ParentNode = frame ?? document;
+	const chatCol = button.closest<HTMLElement>(".gui-chat-col");
+	const root: ParentNode = frame ?? chatCol ?? document;
 	return (
 		root.querySelector<HTMLElement>(".gui-pane-right--inner:not(.gui-pane-right--inner--closed)") ??
 		root.querySelector<HTMLElement>(".gui-pane-right--inner")

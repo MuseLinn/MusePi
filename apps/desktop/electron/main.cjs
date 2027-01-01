@@ -31,6 +31,8 @@ const fs = require("node:fs");
 // Windows or when koffi is unavailable — every caller can use it unguarded.
 const { createWindowsNative, CLOAK_APP } = require("./win32-native.cjs");
 const win32Native = createWindowsNative({ log: msg => console.log(`[pet] ${msg}`) });
+const { createPointChatController } = require("./point-chat.cjs");
+let pointChat = null;
 // GUI verification harness: set MUSEPI_CDP_PORT to expose a CDP endpoint so
 // external tooling can screenshot/inspect the renderer (visual regression
 // work). Off by default — no switch, no port.
@@ -1679,11 +1681,28 @@ let petGazeState = null;
 // ~33/s to ~17/s on win/mac and stays ~17/s on Linux.
 const PET_CURSOR_POLL_MS = 60;
 let petClickThroughTimer = null;
+let petPollDirty = true;
+let lastPolledCursor = null;
 
 function startPetClickThroughPoll() {
 	if (petClickThroughTimer !== null) return;
+	petPollDirty = true;
+	lastPolledCursor = null;
 	petClickThroughTimer = setInterval(() => {
 		const cursor = screen.getCursorScreenPoint();
+		if (
+			!petPollDirty &&
+			!petDragLast &&
+			!petDragArmed &&
+			!petComposerOpen &&
+			lastPolledCursor !== null &&
+			cursor.x === lastPolledCursor.x &&
+			cursor.y === lastPolledCursor.y
+		) {
+			return;
+		}
+		petPollDirty = false;
+		lastPolledCursor = cursor;
 		updatePetClickThrough(cursor);
 		updateBubblesClickThrough(cursor);
 	}, PET_CURSOR_POLL_MS);
@@ -2572,6 +2591,7 @@ ipcMain.handle("pet-set-hitbox", (_event, rect) => {
 	} else {
 		petHitbox = null;
 	}
+	petPollDirty = true;
 	petIgnoreState = null; // force a refresh on the next poll
 	updatePetClickThrough();
 	return { ok: true };
@@ -2616,6 +2636,7 @@ ipcMain.handle("pet-composer-focus", (_event, focusable) => {
 	petComposerOpen = focusable === true;
 	petWindow.setFocusable(petComposerOpen);
 	if (petComposerOpen) petWindow.focus();
+	petPollDirty = true;
 	petIgnoreState = null; // force a refresh on the next poll
 	updatePetClickThrough();
 	return { ok: true };
@@ -2739,7 +2760,36 @@ ipcMain.handle("pet-activity", (_event, payload) => {
 	if (bubblesWindow && !bubblesWindow.isDestroyed()) {
 		bubblesWindow.webContents.send("pet:activity", payload);
 	}
+	if (pointChat && payload && typeof payload === "object") {
+		pointChat.updateSyncedState(payload);
+	}
 	return { ok: true };
+});
+
+// ── Point and Chat IPC (GrokBot-style global Alt+Space / pet click) ─────
+ipcMain.handle("point-open", (_event, source) => {
+	if (!pointChat) return { ok: false, error: "unavailable" };
+	return pointChat.open(typeof source === "string" ? source : "ipc");
+});
+ipcMain.handle("point-close", () => {
+	if (!pointChat) return { ok: true };
+	return pointChat.close();
+});
+ipcMain.handle("point-crop", (_event, req) => {
+	if (!pointChat) return { ok: false, error: "unavailable" };
+	return pointChat.cropSelection(req);
+});
+ipcMain.handle("point-send", (_event, payload) => {
+	if (!pointChat) return { ok: false, error: "unavailable" };
+	return pointChat.send(payload);
+});
+ipcMain.handle("point-shortcut-state", () => {
+	if (!pointChat) return { enabled: false, accelerator: "Alt+Space", presets: ["Alt+Space"], registered: false, conflict: false };
+	return pointChat.getShortcutState();
+});
+ipcMain.handle("point-shortcut-config", (_event, patch) => {
+	if (!pointChat) return { enabled: false, accelerator: "Alt+Space", presets: ["Alt+Space"], registered: false, conflict: false };
+	return pointChat.setShortcutConfig(patch);
 });
 // Pet dock-to-edge preference (settings → 宠物 → 挂靠左右侧). The main
 // window renderer owns the setting (localStorage); the main process needs
@@ -2762,6 +2812,13 @@ ipcMain.handle("pet-dock-set", (_event, enabled) => {
 ipcMain.handle("pet-context-menu", () => {
 	if (!petWindow || petWindow.isDestroyed()) return { ok: true };
 	const template = [
+		{
+			label: `指向对话 (${pointChat ? pointChat.getShortcutState().accelerator : "Alt+Space"})`,
+			click: () => {
+				if (pointChat) void pointChat.open("menu");
+			},
+		},
+		{ type: "separator" },
 		{
 			label: "打开主窗口",
 			click: () => focusMainFromPet(),
@@ -3427,6 +3484,7 @@ ipcMain.handle("bubbles-set-visible", (_event, visible) => {
 	const next = visible === true;
 	if (next !== bubblesVisible) {
 		bubblesVisible = next;
+		petPollDirty = true;
 		// Reset the click-through latch so a re-shown window starts from
 		// the fresh hitbox state instead of a stale ignore flag.
 		bubblesIgnoreState = null;
@@ -3443,6 +3501,7 @@ ipcMain.handle("bubbles-set-hitbox", (_event, rect) => {
 	} else {
 		bubblesHitbox = null;
 	}
+	petPollDirty = true;
 	bubblesIgnoreState = null; // force a refresh on the next poll
 	updateBubblesClickThrough();
 	return { ok: true };
@@ -5626,6 +5685,21 @@ app.whenReady().then(async () => {
 	});
 	spatialContinuity.start();
 	app.once("before-quit", () => spatialContinuity.stop());
+	pointChat = createPointChatController({
+		app,
+		BrowserWindow,
+		desktopCapturer: require("electron").desktopCapturer,
+		globalShortcut,
+		screen,
+		win32Native,
+		distDir: DIST_DIR,
+		preloadPath: path.join(__dirname, "preload.cjs"),
+		getMainWindow: () => mainWindow,
+		getExcludedWindows: () => [petWindow, bubblesWindow].filter(Boolean),
+		log: message => console.log(`[point-chat] ${message}`),
+	});
+	pointChat.init();
+	app.once("before-quit", () => pointChat?.dispose());
 	const globalDictation = new GlobalDictation({
 		app,
 		BrowserWindow,

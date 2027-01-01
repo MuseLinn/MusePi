@@ -22,9 +22,10 @@ import { CompanionBubbles } from "./companion-bubbles";
 // Same style set as the pet window. The glass custom properties live in the
 // shared token and overlay-fallback sheets, not in gui.css itself; omitting
 // either silently drops the card's border, sheen and shadow declarations.
-import "./styles/pet-window.css";
 import "@musepi/client-core/src/styles/tokens.css";
+import "./styles/pet-window.css";
 import "./styles/gui-overlay-lite.css";
+import "./styles/gui-pet.css";
 import "@musepi/client-core/src/styles/overlay-fallback.css";
 
 document.documentElement.classList.add("bubbles-root");

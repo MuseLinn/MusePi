@@ -383,3 +383,140 @@ describe("2-phase maximized clip collapse spacer choreography", () => {
 		}
 	});
 });
+
+describe("real app.tsx .gui-chat-col topbar & split-pane isolation", () => {
+	it("resolves .gui-workbench-topbar and #gui-right-panel-head-slot from .gui-chat-col sibling", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		const prevMouseEvent = globalThis.MouseEvent;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		globalThis.MouseEvent = win.MouseEvent as unknown as typeof MouseEvent;
+		const dispose = installPanelMaximizeController();
+		try {
+			// Mirror apps/desktop/src/app.tsx: .gui-workbench-topbar sits inside
+			// .gui-chat-col as a sibling of .gui-chat-col-keeper (outside .gui-workbench-frame).
+			const chatCol = win.document.createElement("div");
+			chatCol.className = "gui-chat-col";
+
+			const topbar = win.document.createElement("div");
+			topbar.className = "gui-workbench-topbar";
+			topbar.getBoundingClientRect = (() => ({
+				left: 0,
+				top: 0,
+				right: 1280,
+				bottom: 44,
+				width: 1280,
+				height: 44,
+			})) as never;
+			const slot = win.document.createElement("div");
+			slot.id = "gui-right-panel-head-slot";
+			slot.className = "gui-right-panel-head-slot--morphing";
+			const head = win.document.createElement("div");
+			head.className = "gui-pane-head";
+			const btn = win.document.createElement("button");
+			btn.className = "gui-pane-tool";
+			btn.setAttribute("data-panel-maximize", "");
+			head.appendChild(btn);
+			slot.appendChild(head);
+			topbar.appendChild(slot);
+
+			const keeper = win.document.createElement("div");
+			keeper.className = "gui-chat-col-keeper";
+			const surface = win.document.createElement("div");
+			surface.className = "gui-surface-area gui-chat-surface";
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const card = win.document.createElement("div");
+			card.className = "gui-chat-column";
+			card.getBoundingClientRect = (() => ({
+				left: 260,
+				top: 40,
+				right: 920,
+				bottom: 720,
+				width: 660,
+				height: 680,
+			})) as never;
+			const rail = win.document.createElement("div");
+			rail.className = "gui-right-rail";
+			rail.getBoundingClientRect = (() => ({
+				left: 1236,
+				top: 44,
+				right: 1280,
+				bottom: 720,
+				width: 44,
+				height: 676,
+			})) as never;
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			frame.append(card, panel, rail);
+			surface.appendChild(frame);
+			keeper.appendChild(surface);
+			chatCol.append(topbar, keeper);
+			win.document.body.appendChild(chatCol);
+
+			btn.dispatchEvent(new win.MouseEvent("click", { bubbles: true }));
+			expect(getPanelMaximized()).toBe(true);
+			expect(panel.classList.contains("gui-pane-right--maximized")).toBe(true);
+			measurePanelMaximizedGeometry(panel as unknown as HTMLElement);
+			// Portaled head kept in topbar -> maximized body starts at topbar.bottom (44), not card.top (40).
+			expect(panel.style.getPropertyValue("--pane-max-top")).toBe("44px");
+			expect(panel.style.getPropertyValue("--pane-max-left")).toBe("260px");
+			expect(panel.style.getPropertyValue("--pane-max-width")).toBe("976px");
+
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(slot.classList.contains("gui-right-panel-head-slot--morphing")).toBe(false);
+		} finally {
+			dispose();
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+			globalThis.MouseEvent = prevMouseEvent;
+		}
+	});
+
+	it("does not match the single-session #gui-right-panel-head-slot from inside a .gui-split-pane", () => {
+		const win = new Window();
+		const prevWindow = globalThis.window;
+		const prevDocument = globalThis.document;
+		const prevElement = globalThis.Element;
+		const prevHTMLElement = globalThis.HTMLElement;
+		globalThis.window = win as unknown as typeof window;
+		globalThis.document = win.document as unknown as Document;
+		globalThis.Element = win.Element as unknown as typeof Element;
+		globalThis.HTMLElement = win.HTMLElement as unknown as typeof HTMLElement;
+		try {
+			const globalSlot = win.document.createElement("div");
+			globalSlot.id = "gui-right-panel-head-slot";
+			globalSlot.className = "gui-right-panel-head-slot--morphing";
+			const head = win.document.createElement("div");
+			head.className = "gui-pane-head";
+			globalSlot.appendChild(head);
+			win.document.body.appendChild(globalSlot);
+
+			const splitPane = win.document.createElement("div");
+			splitPane.className = "gui-split-pane";
+			const frame = win.document.createElement("div");
+			frame.className = "gui-workbench-frame";
+			const panel = win.document.createElement("aside");
+			panel.className = "gui-pane-right--inner";
+			frame.appendChild(panel);
+			splitPane.appendChild(frame);
+			win.document.body.appendChild(splitPane);
+
+			exitPanelMaximized(panel as unknown as HTMLElement, { sync: false, restoreWidth: false });
+			expect(globalSlot.classList.contains("gui-right-panel-head-slot--morphing")).toBe(true);
+		} finally {
+			globalThis.window = prevWindow;
+			globalThis.document = prevDocument;
+			globalThis.Element = prevElement;
+			globalThis.HTMLElement = prevHTMLElement;
+		}
+	});
+});

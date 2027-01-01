@@ -47,6 +47,7 @@ import {
 	activeCompanionArt,
 	aggregateCompanionMood,
 	aggregateCompanionState,
+	type CompanionBotIdentity,
 	companionBotFor,
 	companionCapsuleStyle,
 	companionEnabled,
@@ -10000,6 +10001,9 @@ function AppInner(): ReactNode {
 							sessionId?: string;
 							requestId?: string;
 							approved?: boolean;
+							botId?: string | null;
+							openInApp?: boolean;
+							targets?: Array<{ kind: "window" | "region"; title?: string; width?: number; height?: number }>;
 							images?: { type: "image"; data: string; mimeType: string }[];
 							files?: { name: string; mimeType: string; path?: string; data?: string }[];
 						}) => void,
@@ -10024,11 +10028,34 @@ function AppInner(): ReactNode {
 			const meta = sessionMetaRef.current.get(id);
 			return companionBotFor(meta?.agentRole, botIdentitiesRef.current, botPhotosRef.current) ?? null;
 		};
+		const currentPetBots = (): CompanionBotIdentity[] => {
+			const out: CompanionBotIdentity[] = [];
+			for (const [id, ident] of botIdentitiesRef.current.entries()) {
+				const photo = botPhotosRef.current[id];
+				out.push({
+					id,
+					name: ident.name,
+					...(ident.avatar ? { avatar: ident.avatar } : {}),
+					...(ident.color ? { color: ident.color } : {}),
+					...(photo ? { photoSrc: photo } : {}),
+				});
+			}
+			return out;
+		};
+		const currentPetClickPoint = (): boolean => {
+			try {
+				return localStorage.getItem("musepi-gui-pet-click-point") !== "0";
+			} catch {
+				return true;
+			}
+		};
 		const pushPetChrome = (): void => {
 			const decor = companionDecor();
 			void electronAPI.petActivity?.({
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
+				bots: currentPetBots(),
+				petClickPointAndChat: currentPetClickPoint(),
 				petBody: decor.body,
 				petBead: decor.bead,
 				petBeadSize: decor.beadSize,
@@ -10208,6 +10235,8 @@ function AppInner(): ReactNode {
 				connection: statusRef.current,
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
+				bots: currentPetBots(),
+				petClickPointAndChat: currentPetClickPoint(),
 			});
 		};
 		petPushRef.current = () => {
@@ -10421,6 +10450,8 @@ function AppInner(): ReactNode {
 				sessions: buildSessionCards(null, null, snap?.working ?? null, snap),
 				capsuleStyle: companionCapsuleStyle(),
 				bot: currentPetBot(),
+				bots: currentPetBots(),
+				petClickPointAndChat: currentPetClickPoint(),
 			});
 		};
 		let recentTimer: ReturnType<typeof setInterval> | null = null;
@@ -10584,6 +10615,45 @@ function AppInner(): ReactNode {
 					void createSession().then(id => {
 						if (id) void sendPrompt(prompt, images.length > 0 ? images : undefined, id);
 					});
+				})();
+			} else if (cmd.type === "point-send") {
+				const rawText = typeof cmd.text === "string" ? cmd.text.trim() : "";
+				const images = (Array.isArray(cmd.images) ? cmd.images : []).filter(
+					(image: { data?: unknown; mimeType?: unknown }) =>
+						image &&
+						typeof image.data === "string" &&
+						image.data.length > 0 &&
+						typeof image.mimeType === "string" &&
+						image.mimeType.startsWith("image/"),
+				);
+				const targets = (Array.isArray(cmd.targets) ? cmd.targets : []).filter(
+					(target: { kind?: unknown }) => target && (target.kind === "window" || target.kind === "region"),
+				);
+				const targetHeader = targets
+					.map((target: { kind: "window" | "region"; title?: string }) =>
+						target.kind === "window"
+							? `[${t("settings.pointChatTargetWindow")}: ${target.title || ""}]`
+							: `[${t("settings.pointChatTargetRegion")}: ${target.title || ""}]`,
+					)
+					.join("\n");
+				const prompt = [targetHeader, rawText].filter(Boolean).join("\n\n");
+				if (!prompt && images.length === 0) return;
+				const botId = typeof cmd.botId === "string" && cmd.botId ? cmd.botId : null;
+				const client = rpcRef.current;
+				void (async () => {
+					if (botId && client) {
+						try {
+							const opened = await client.request<{ sessionId?: string }>("bot.open", { id: botId });
+							if (opened?.sessionId) {
+								await sendPrompt(prompt, images.length > 0 ? images : undefined, opened.sessionId);
+								return;
+							}
+						} catch {
+							// Fall through to a new session if bot.open fails.
+						}
+					}
+					const id = await createSession();
+					if (id) await sendPrompt(prompt, images.length > 0 ? images : undefined, id);
 				})();
 			} else if (cmd.type === "dictate") {
 				// Pet quick bar mic. The composer owns the dictation lifecycle
