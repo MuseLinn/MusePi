@@ -141,13 +141,14 @@ function BrandHeadphoneCup({ side }: { side: -1 | 1 }): React.JSX.Element {
 	);
 }
 
-export function BrandMark(): React.JSX.Element {
+export function BrandMark({ size }: { size?: number } = {}): React.JSX.Element {
 	return (
 		<svg
 			viewBox="0 0 293 289"
 			xmlns="http://www.w3.org/2000/svg"
 			focusable="false"
 			className="gui-brand-mark-svg"
+			style={size ? { width: size, height: size, flexShrink: 0 } : undefined}
 			aria-hidden="true"
 		>
 			<defs>

@@ -1397,17 +1397,6 @@ export function SessionSidebar({
 										{t("settings.addProject")}
 									</button>
 								)}
-								<button
-									type="button"
-									className="gui-view-opt"
-									onClick={() => {
-										setNewMenuOpen(false);
-										onOpenConnect();
-									}}
-								>
-									<Icon name="server" className="h-3.5 w-3.5" />
-									{t("settings.remoteConnection")}
-								</button>
 								{onImportSessions && (
 									<button
 										type="button"
@@ -2058,6 +2047,43 @@ export function SessionSidebar({
 																		onRenameSession={onRenameSession}
 																		searchQuery={sessionQuery}
 																		retitlingId={retitlingId}
+																		inlineRemoteItems={(() => {
+																			const q = sessionQuery.trim().toLowerCase();
+																			const all: InlineRemoteSessionItem[] = [];
+																			for (const section of secondaryHosts ?? []) {
+																				for (const session of [
+																					...section.groups.flatMap(g => g.sessions),
+																					...section.orphanSessions,
+																				]) {
+																					if (
+																						q &&
+																						!session.label.toLowerCase().includes(q) &&
+																						!section.label.toLowerCase().includes(q)
+																					) {
+																						continue;
+																					}
+																					all.push({
+																						hostId: section.hostId,
+																						hostLabel: section.label,
+																						hostKind: section.kind,
+																						session,
+																					});
+																				}
+																			}
+																			return all;
+																		})()}
+																		activeHostLabel={activeHostBadge?.label}
+																		onOpenRemoteSession={onOpenRemoteSession}
+																		onRemoteContextMenu={(item, x, y) =>
+																			setRemoteSessionCtx({
+																				hostId: item.hostId,
+																				hostLabel: item.hostLabel,
+																				id: item.session.id,
+																				label: item.session.label,
+																				x,
+																				y,
+																			})
+																		}
 																	/>
 																</>
 															);

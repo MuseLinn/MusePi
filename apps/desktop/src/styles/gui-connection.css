@@ -644,18 +644,31 @@ html.gui-motion-off .gui-conn-spinner {
 .gui-conn-gate-recovery {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 12px;
 	min-width: 0;
 	width: 100%;
+}
+
+.gui-conn-gate-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.gui-conn-gate-actions > p {
+	flex-basis: 100%;
+	margin: 2px 0 0;
+	font-size: var(--ui-font-size-xs);
 }
 
 .gui-conn-gate-error-card {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
 	width: 100%;
-	padding: 10px 12px;
+	padding: 12px 14px;
 	border: 1px solid color-mix(in oklab, var(--color-danger) 28%, transparent);
 	border-radius: var(--radius-md);
 	background: color-mix(in oklab, var(--color-danger) 8%, var(--color-surface));
@@ -664,10 +677,43 @@ html.gui-motion-off .gui-conn-spinner {
 .gui-conn-gate-error {
 	margin: 0;
 	min-width: 0;
-	font-size: var(--ui-font-size-xs);
+	font-size: var(--ui-font-size-sm);
+	font-weight: 500;
 	line-height: 1.5;
 	overflow-wrap: anywhere;
 	word-break: break-word;
+}
+
+.gui-conn-gate-guidance {
+	margin: 0;
+	padding-left: 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: var(--ui-font-size-xs);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+.gui-conn-gate-cmd-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.gui-conn-gate-cmd {
+	flex: 1 1 auto;
+	min-width: 0;
+	padding: 5px 8px;
+	border-radius: var(--radius-sm);
+	background: color-mix(in oklab, var(--color-surface-sunken) 85%, transparent);
+	border: 1px solid var(--border);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--color-text);
+	overflow-x: auto;
+	white-space: nowrap;
 }
 
 .gui-conn-gate-error-details {

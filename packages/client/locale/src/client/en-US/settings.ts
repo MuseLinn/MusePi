@@ -1648,7 +1648,6 @@ export const settings = {
 	"settings.createdTime": "Created",
 	"settings.sortBy": "Sort by",
 	"settings.newGroup": "New group",
-	"settings.addProjectRemote": "Add project or remote connection",
 	"settings.savedWorkspaces": "Saved workspaces",
 	"settings.refresh": "Refresh",
 	"settings.mcp": "MCP",

@@ -16,18 +16,6 @@
 	font-weight: 600;
 }
 
-.gui-brand-mark {
-	display: inline-grid;
-	place-items: center;
-	width: 20px;
-	height: 20px;
-	border-radius: var(--radius-md);
-	background: var(--color-accent);
-	color: var(--color-accent-fg);
-	font-weight: 700;
-	font-size: var(--ui-font-size-sm);
-}
-
 .gui-topbar-actions {
 	display: flex;
 	align-items: center;

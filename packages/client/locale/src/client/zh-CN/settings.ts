@@ -1575,7 +1575,6 @@ export const settings = {
 	"settings.createdTime": "创建时间",
 	"settings.sortBy": "排序",
 	"settings.newGroup": "新建分组",
-	"settings.addProjectRemote": "添加项目或远程连接",
 	"settings.savedWorkspaces": "已添加的工作区",
 	"settings.refresh": "刷新",
 	"settings.mcp": "MCP",

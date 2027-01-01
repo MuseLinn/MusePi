@@ -26,23 +26,43 @@ import type { ReactNode } from "react";
 import { ConnectionManager } from "./ConnectionManager";
 import { formatConnectionError } from "./format-connection-error";
 
-function GateErrorBanner({ raw }: { raw: string }): ReactNode {
-	const formatted = formatConnectionError(raw);
+function GateErrorBanner({
+	raw,
+	platform,
+	onCopy,
+}: {
+	raw: string;
+	platform?: string;
+	onCopy?(text: string): void;
+}): ReactNode {
+	const formatted = formatConnectionError(raw, platform);
 	if (!formatted.summary) return null;
-	if (!formatted.detail) {
-		return (
-			<p className="gui-error gui-conn-gate-error" role="alert">
-				{formatted.summary}
-			</p>
-		);
-	}
 	return (
 		<div className="gui-conn-gate-error-card" role="alert">
 			<p className="gui-error gui-conn-gate-error">{formatted.summary}</p>
-			<details className="gui-conn-gate-error-details">
-				<summary className="gui-conn-gate-error-toggle">{t("settings.connectionDetails")}</summary>
-				<pre className="gui-conn-gate-error-pre">{formatted.detail}</pre>
-			</details>
+			{formatted.guidance.length > 0 && (
+				<ul className="gui-conn-gate-guidance">
+					{formatted.guidance.map(step => (
+						<li key={step}>{step}</li>
+					))}
+				</ul>
+			)}
+			{formatted.command && (
+				<div className="gui-conn-gate-cmd-row">
+					<code className="gui-conn-gate-cmd">{formatted.command}</code>
+					{onCopy && (
+						<button type="button" className="gui-btn gui-btn-xs" onClick={() => onCopy(formatted.command!)}>
+							{t("general.copy")}
+						</button>
+					)}
+				</div>
+			)}
+			{formatted.detail && (
+				<details className="gui-conn-gate-error-details">
+					<summary className="gui-conn-gate-error-toggle">{t("settings.connectionDetails")}</summary>
+					<pre className="gui-conn-gate-error-pre">{formatted.detail}</pre>
+				</details>
+			)}
 		</div>
 	);
 }
@@ -97,7 +117,13 @@ export function ConnectionGate({
 }): ReactNode {
 	const connectionState = deriveConnectionState(facts);
 	const busyTarget = targets.find(target => target.id === busyId) ?? null;
-	const combinedError = connectError && error && connectError === error ? connectError : null;
+	const retryTarget =
+		targets.find(target => target.id === activeTargetId) ??
+		targets.find(target => target.kind === "local") ??
+		targets[0] ??
+		null;
+	const primaryError = error || connectError || lastError || null;
+	const secondaryError = connectError && primaryError && connectError !== primaryError ? connectError : null;
 	return (
 		<div className="gui-shell gui-shell--conn-gate" data-connection-state={connectionState}>
 			<div className="gui-conn-drag-bar" data-gui-window-drag="band" aria-hidden="true" />
@@ -124,15 +150,21 @@ export function ConnectionGate({
 				 * the manager: a deliberate disconnect must not look like an error. */}
 				{connectionState === "unreachable" ? (
 					<div className="gui-conn-gate-recovery">
-						{combinedError ? (
-							<GateErrorBanner raw={combinedError} />
-						) : (
-							<>
-								{connectError && <GateErrorBanner raw={connectError} />}
-								{error && <GateErrorBanner raw={error} />}
-							</>
-						)}
-						<BootRecoveryActions />
+						{primaryError && <GateErrorBanner raw={primaryError} platform={platform} onCopy={onCopy} />}
+						{secondaryError && <GateErrorBanner raw={secondaryError} platform={platform} onCopy={onCopy} />}
+						<div className="gui-conn-gate-actions">
+							{retryTarget && (
+								<button
+									type="button"
+									className="gui-btn gui-btn-primary"
+									disabled={busyTarget !== null}
+									onClick={() => onConnect(retryTarget)}
+								>
+									{busyTarget?.id === retryTarget.id ? t("settings.connecting") : t("general.retry")}
+								</button>
+							)}
+							<BootRecoveryActions />
+						</div>
 					</div>
 				) : (
 					connectionState === "unconfigured" && <p className="gui-note">{t("settings.connectionUnconfigured")}</p>

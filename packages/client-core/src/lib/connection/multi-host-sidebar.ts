@@ -585,16 +585,23 @@ function normalizeAnyPath(rawPath: string): string {
 	return rawPath.trim().replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
 }
 
+function canonicalWslForm(rawPath: string): string {
+	const asWsl = windowsDriveToWslMount(rawPath);
+	return normalizeAnyPath(asWsl ?? rawPath);
+}
+
 function pathsEquivalentAcrossWsl(a: string, b: string): boolean {
 	if (directoriesEqual(a, b)) return true;
-	const normA = normalizeAnyPath(a);
-	const normB = normalizeAnyPath(b);
-	if (!normA || !normB) return false;
-	const aAsWsl = windowsDriveToWslMount(a);
-	if (aAsWsl && normalizeAnyPath(aAsWsl) === normB) return true;
-	const bAsWsl = windowsDriveToWslMount(b);
-	if (bAsWsl && normalizeAnyPath(bAsWsl) === normA) return true;
-	return false;
+	const normA = canonicalWslForm(a);
+	const normB = canonicalWslForm(b);
+	return Boolean(normA && normB && normA === normB);
+}
+
+function isSubPathAcrossWsl(child: string, parent: string): boolean {
+	const normChild = canonicalWslForm(child);
+	const normParent = canonicalWslForm(parent);
+	if (!normChild || !normParent || normChild === normParent) return false;
+	return normChild.startsWith(`${normParent}/`);
 }
 
 /**
@@ -631,7 +638,23 @@ export function partitionRemoteSessionsByProject(
 				if (pathsEquivalentAcrossWsl(sessionCwd, root)) return project.root;
 			}
 		}
-		return null;
+		// 3) Deepest subdirectory match across Windows <-> /mnt/<drive> so monorepo subpackage sessions
+		// merge into their parent logical project instead of falling into orphan/secondary lists.
+		let bestRoot: string | null = null;
+		let bestLen = -1;
+		for (const project of localProjects) {
+			const roots = [project.root, ...project.additionalDirs];
+			for (const root of roots) {
+				if (isSubPathAcrossWsl(sessionCwd, root)) {
+					const len = canonicalWslForm(root).length;
+					if (len > bestLen) {
+						bestLen = len;
+						bestRoot = project.root;
+					}
+				}
+			}
+		}
+		return bestRoot;
 	};
 
 	for (const section of sections) {

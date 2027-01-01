@@ -1,4 +1,5 @@
 import { t, useLocale } from "@musepi/client-core";
+import type { InlineRemoteSessionItem } from "@musepi/client-core/src/lib/connection/multi-host-sidebar";
 import {
 	SessionList,
 	type SessionListNode,
@@ -48,6 +49,10 @@ function GroupedSessionListInner({
 	searchQuery,
 	retitlingId,
 	onRenameSession,
+	inlineRemoteItems,
+	activeHostLabel,
+	onOpenRemoteSession,
+	onRemoteContextMenu,
 }: {
 	nodes: SessionListNode[];
 	selectedId: string | null;
@@ -73,6 +78,12 @@ function GroupedSessionListInner({
 	/** Active session-search query — forwarded so matched titles are marked. */
 	searchQuery?: string;
 	onRenameSession?(id: string, title: string): void;
+	/** Cross-host sessions merged into the date-grouped view (Orca/VS Code parity). */
+	inlineRemoteItems?: readonly InlineRemoteSessionItem[];
+	/** Active host label shown when date groups mix multiple hosts. */
+	activeHostLabel?: string;
+	onOpenRemoteSession?(hostId: string, sessionId: string): void;
+	onRemoteContextMenu?(item: InlineRemoteSessionItem, x: number, y: number): void;
 }): ReactNode {
 	// t() reads the locale store non-reactively — subscribe so a language
 	// switch re-buckets the date-group labels through the memo below.
@@ -82,47 +93,74 @@ function GroupedSessionListInner({
 	// not re-group every session before the memoized SessionList even gets
 	// to compare props.
 	const groups = useMemo(() => {
-		const buckets = new Map<string, SessionListNode[]>();
+		const buckets = new Map<string, { nodes: SessionListNode[]; remote: InlineRemoteSessionItem[] }>();
+		const ensure = (g: string) => {
+			let bucket = buckets.get(g);
+			if (!bucket) {
+				bucket = { nodes: [], remote: [] };
+				buckets.set(g, bucket);
+			}
+			return bucket;
+		};
 		for (const n of nodes) {
-			const g = dateGroup(n.entry.updatedAt ?? n.entry.timestamp) || "earlier";
-			const list = buckets.get(g) ?? [];
-			list.push(n);
-			buckets.set(g, list);
+			const g = dateGroup(n.entry.updatedAt ?? n.entry.timestamp) || t("settings.earlier");
+			ensure(g).nodes.push(n);
+		}
+		for (const item of inlineRemoteItems ?? []) {
+			const iso = new Date(item.session.updatedAt || Date.now()).toISOString();
+			const g = dateGroup(iso) || t("settings.earlier");
+			ensure(g).remote.push(item);
 		}
 		return buckets;
-	}, [nodes, locale]);
-	const ordered = GROUP_ORDER.filter(g => groups.has(g)).concat(
-		[...groups.keys()].filter(g => !GROUP_ORDER.includes(g)),
-	);
+	}, [nodes, inlineRemoteItems, locale]);
+	const localizedOrder = [
+		t("settings.today"),
+		t("settings.yesterday"),
+		t("settings.last7Days"),
+		t("settings.earlier"),
+		...GROUP_ORDER,
+	];
+	const ordered = localizedOrder
+		.filter((g, i) => localizedOrder.indexOf(g) === i && groups.has(g))
+		.concat([...groups.keys()].filter(g => !localizedOrder.includes(g)));
 	if (ordered.length === 0) {
 		if (searchQuery?.trim()) return null;
 		return <p className="px-2 py-4 text-[13px] text-[var(--color-text-faint)]">{t("transcript.noSessionsYet")}</p>;
 	}
 	return (
 		<>
-			{ordered.map(g => (
-				<div key={g} className="mb-1.5">
-					<div className="gui-group-label px-2 pb-1 pt-2.5">{g}</div>
-					<SessionList
-						nodes={groups.get(g)!}
-						selectedId={selectedId}
-						onSelect={onSelect}
-						onContextMenu={onContextMenu}
-						unread={unread}
-						failed={failed}
-						pausedIds={pausedIds}
-						workingIds={workingIds}
-						needsYouIds={needsYouIds}
-						statuses={statuses}
-						manualTags={manualTags}
-						emojis={emojis}
-						subtitles={subtitles}
-						onRenameSession={onRenameSession}
-						searchQuery={searchQuery}
-						retitlingId={retitlingId}
-					/>
-				</div>
-			))}
+			{ordered.map(g => {
+				const bucket = groups.get(g)!;
+				return (
+					<div key={g} className="mb-1.5">
+						<div className="gui-group-label px-2 pb-1 pt-2.5">{g}</div>
+						<SessionList
+							nodes={bucket.nodes}
+							selectedId={selectedId}
+							onSelect={onSelect}
+							onContextMenu={onContextMenu}
+							unread={unread}
+							failed={failed}
+							pausedIds={pausedIds}
+							workingIds={workingIds}
+							needsYouIds={needsYouIds}
+							statuses={statuses}
+							manualTags={manualTags}
+							emojis={emojis}
+							subtitles={subtitles}
+							onRenameSession={onRenameSession}
+							searchQuery={searchQuery}
+							retitlingId={retitlingId}
+							inlineRemoteItems={bucket.remote.length > 0 ? bucket.remote : undefined}
+							activeHostLabel={
+								bucket.nodes.length > 0 && (inlineRemoteItems?.length ?? 0) > 0 ? activeHostLabel : undefined
+							}
+							onOpenRemoteSession={onOpenRemoteSession}
+							onRemoteContextMenu={onRemoteContextMenu}
+						/>
+					</div>
+				);
+			})}
 		</>
 	);
 }

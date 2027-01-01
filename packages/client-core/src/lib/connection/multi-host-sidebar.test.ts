@@ -250,6 +250,31 @@ describe("multi-host sidebar store", () => {
 		expect(localRemaining?.groups.map(g => g.project.id)).toEqual(["win-projects"]);
 	});
 
+	it("merges cross-host subdirectory sessions into the deepest matching parent project", () => {
+		const wslActiveProjects = [
+			project("wsl-projects", "Projects", "/mnt/d/Projects"),
+			project("wsl-musepi", "MusePi", "/mnt/d/Projects/Agents/MusePi"),
+		];
+		const index = upsertHostSnapshot({}, targets[0]!, {
+			state: "online",
+			projects: [],
+			sessions: [
+				{
+					id: "win-sub-1",
+					label: "Desktop package fix",
+					cwd: "D:\\Projects\\Agents\\MusePi\\apps\\desktop",
+					updatedAt: 50,
+				},
+			],
+		});
+		const sections = buildSecondaryHostSections("wsl-u26", targets, index);
+		const partitioned = partitionRemoteSessionsByProject(wslActiveProjects, sections, []);
+		expect(partitioned.inlineByProjectRoot["/mnt/d/Projects/Agents/MusePi"]?.map(i => i.session.id)).toEqual([
+			"win-sub-1",
+		]);
+		expect(partitioned.inlineByProjectRoot["/mnt/d/Projects"]).toBeUndefined();
+	});
+
 	it("migrates legacy projectBindings to ProjectHostSetup with engine/model defaults and builds logical projects", () => {
 		const storage = memoryStorage();
 		storage.setItem(
