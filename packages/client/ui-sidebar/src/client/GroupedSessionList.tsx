@@ -132,8 +132,11 @@ function GroupedSessionListInner({
 			{ordered.map(g => {
 				const bucket = groups.get(g)!;
 				return (
-					<div key={g} className="mb-1.5">
-						<div className="gui-group-label px-2 pb-1 pt-2.5">{g}</div>
+					<div key={g} className="gui-session-group">
+						<div className="gui-group-label">
+							<span className="gui-group-label-text">{g}</span>
+							<span className="gui-group-count">{bucket.nodes.length + bucket.remote.length}</span>
+						</div>
 						<SessionList
 							nodes={bucket.nodes}
 							selectedId={selectedId}

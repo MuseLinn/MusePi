@@ -1837,9 +1837,14 @@ export function SessionSidebar({
 															return (
 																<>
 																	{pinnedNodes.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.pinned")}
+																		<div className="gui-session-group">
+																			<div className="gui-group-label">
+																				<span className="gui-group-label-text">
+																					{t("settings.pinned")}
+																				</span>
+																				<span className="gui-group-count">
+																					{pinnedNodes.length}
+																				</span>
 																			</div>
 																			<SessionList
 																				nodes={pinnedNodes}
@@ -1892,9 +1897,12 @@ export function SessionSidebar({
 														return (
 															<>
 																{pinnedNodes.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.pinned")}
+																	<div className="gui-session-group">
+																		<div className="gui-group-label">
+																			<span className="gui-group-label-text">
+																				{t("settings.pinned")}
+																			</span>
+																			<span className="gui-group-count">{pinnedNodes.length}</span>
 																		</div>
 																		<SessionList
 																			nodes={pinnedNodes}
@@ -1915,9 +1923,16 @@ export function SessionSidebar({
 																	</div>
 																)}
 																{runningList.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.statusRunning")}
+																	<div className="gui-session-group">
+																		<div className="gui-group-label">
+																			<span className="gui-group-label-text">
+																				<span
+																					className="gui-group-dot gui-group-dot--running"
+																					aria-hidden="true"
+																				/>
+																				{t("settings.statusRunning")}
+																			</span>
+																			<span className="gui-group-count">{runningList.length}</span>
 																		</div>
 																		<SessionList
 																			nodes={runningList}
@@ -1938,9 +1953,16 @@ export function SessionSidebar({
 																	</div>
 																)}
 																{needsYouList.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.statusNeedsYou")}
+																	<div className="gui-session-group">
+																		<div className="gui-group-label">
+																			<span className="gui-group-label-text">
+																				<span
+																					className="gui-group-dot gui-group-dot--needs-you"
+																					aria-hidden="true"
+																				/>
+																				{t("settings.statusNeedsYou")}
+																			</span>
+																			<span className="gui-group-count">{needsYouList.length}</span>
 																		</div>
 																		<SessionList
 																			nodes={needsYouList}
@@ -1961,9 +1983,16 @@ export function SessionSidebar({
 																	</div>
 																)}
 																{idleList.length > 0 && (
-																	<div className="mb-1.5">
-																		<div className="gui-group-label px-2 pb-1 pt-2.5">
-																			{t("settings.statusIdle")}
+																	<div className="gui-session-group">
+																		<div className="gui-group-label">
+																			<span className="gui-group-label-text">
+																				<span
+																					className="gui-group-dot gui-group-dot--idle"
+																					aria-hidden="true"
+																				/>
+																				{t("settings.statusIdle")}
+																			</span>
+																			<span className="gui-group-count">{idleList.length}</span>
 																		</div>
 																		<SessionList
 																			nodes={idleList}
@@ -2009,9 +2038,14 @@ export function SessionSidebar({
 															return (
 																<>
 																	{pinnedNodes.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.pinned")}
+																		<div className="gui-session-group">
+																			<div className="gui-group-label">
+																				<span className="gui-group-label-text">
+																					{t("settings.pinned")}
+																				</span>
+																				<span className="gui-group-count">
+																					{pinnedNodes.length}
+																				</span>
 																			</div>
 																			<SessionList
 																				nodes={pinnedNodes}
@@ -2072,7 +2106,11 @@ export function SessionSidebar({
 																			}
 																			return all;
 																		})()}
-																		activeHostLabel={activeHostBadge?.label}
+																		activeHostLabel={
+																			activeHostBadge && activeHostBadge.kind !== "local"
+																				? activeHostBadge.label
+																				: undefined
+																		}
 																		onOpenRemoteSession={onOpenRemoteSession}
 																		onRemoteContextMenu={(item, x, y) =>
 																			setRemoteSessionCtx({
@@ -2117,9 +2155,14 @@ export function SessionSidebar({
 															return (
 																<>
 																	{pinnedNodes.length > 0 && (
-																		<div className="mb-1.5">
-																			<div className="gui-group-label px-2 pb-1 pt-2.5">
-																				{t("settings.pinned")}
+																		<div className="gui-session-group">
+																			<div className="gui-group-label">
+																				<span className="gui-group-label-text">
+																					{t("settings.pinned")}
+																				</span>
+																				<span className="gui-group-count">
+																					{pinnedNodes.length}
+																				</span>
 																			</div>
 																			<SessionList
 																				nodes={pinnedNodes}
@@ -2461,8 +2504,11 @@ export function SessionSidebar({
 																								retitlingId={retitlingId}
 																								inlineRemoteItems={inlineItems}
 																								activeHostLabel={
-																									list.length > 0 && inlineItems.length > 0
-																										? activeHostBadge?.label
+																									list.length > 0 &&
+																									inlineItems.length > 0 &&
+																									activeHostBadge &&
+																									activeHostBadge.kind !== "local"
+																										? activeHostBadge.label
 																										: undefined
 																								}
 																								onOpenRemoteSession={onOpenRemoteSession}

@@ -451,7 +451,9 @@ const SessionRow = memo(function SessionRow({
 	needsYou,
 	subtitle,
 	hostBadge,
+	hostKind,
 	hostSessionAttr,
+	showFoldGutter = true,
 	onToggleCollapse,
 	onSelect,
 	onContextMenu,
@@ -512,8 +514,12 @@ const SessionRow = memo(function SessionRow({
 	subtitle?: string;
 	/** Optional host label badge rendered inline for merged remote/WSL sessions. */
 	hostBadge?: string;
+	/** Optional host kind (`wsl`, `ssh`, `remote`) for subtle badge tinting. */
+	hostKind?: string;
 	/** Optional `hostId:sessionId` attribute placed on the row button for merged remote sessions. */
 	hostSessionAttr?: string;
+	/** Reserve left disclosure gutter only when at least one sibling row has children. */
+	showFoldGutter?: boolean;
 	onToggleCollapse?(id: string): void;
 	onSelect(id: string): void;
 	onContextMenu?(sessionId: string, x: number, y: number): void;
@@ -623,7 +629,7 @@ const SessionRow = memo(function SessionRow({
 					</span>
 				)}
 				{hostBadge ? (
-					<span className="gui-host-badge" title={hostBadge}>
+					<span className="gui-host-badge" data-host-kind={hostKind} title={hostBadge}>
 						{hostBadge}
 					</span>
 				) : null}
@@ -821,9 +827,9 @@ const SessionRow = memo(function SessionRow({
 							className={`h-3 w-3 gui-tree-fold-arrow${collapsed ? "" : " gui-tree-fold-arrow--open"}`}
 						/>
 					</button>
-				) : (
+				) : showFoldGutter ? (
 					<span className="gui-tree-fold gui-tree-fold--leaf" aria-hidden="true" />
-				)}
+				) : null}
 				{editingTitle ? (
 					// Rename keeps a plain container: an <input> inside a <button> is
 					// nested interactive content, which is the shape this split exists
@@ -844,7 +850,7 @@ const SessionRow = memo(function SessionRow({
 						{rowMainContent}
 					</button>
 				)}
-				{childCount > 0 && collapsed ? (
+				{childCount > 1 && collapsed ? (
 					<span className="gui-tree-child-count" aria-hidden="true">
 						{childCount}
 					</span>
@@ -862,6 +868,23 @@ const SessionRow = memo(function SessionRow({
 				>
 					{timeLabel}
 				</span>
+				{onContextMenu && !editingTitle ? (
+					<button
+						type="button"
+						className="gui-session-more-trigger"
+						title={t("tools.more")}
+						aria-label={t("tools.more")}
+						aria-haspopup="menu"
+						onClick={e => {
+							e.stopPropagation();
+							clearSessionHover();
+							const rect = e.currentTarget.getBoundingClientRect();
+							onContextMenu(id, rect.right, rect.bottom + 4);
+						}}
+					>
+						<Icon name="more" className="h-3.5 w-3.5" />
+					</button>
+				) : null}
 			</div>
 		</li>
 	);
@@ -1123,8 +1146,9 @@ function SessionListComponent({
 	}, []);
 	if (flat.length === 0) return null;
 	const byId = new Map(flat.map(f => [f.node.entry.id, f.node]));
+	const hasAnyParent = flat.some(f => (childCounts.get(f.node.entry.id) ?? 0) > 0);
 	return (
-		<ul ref={listRef} className="gui-session-list">
+		<ul ref={listRef} className={`gui-session-list${hasAnyParent ? "" : " gui-session-list--flat"}`}>
 			{flat.map(({ node, indent, continuations }) => {
 				const parent = node.entry.parentId ? byId.get(node.entry.parentId) : null;
 				const rawLabel = node.entry.label ?? "";
@@ -1156,7 +1180,9 @@ function SessionListComponent({
 						emoji={emojis?.get(node.entry.id)}
 						subtitle={indent === 0 ? subtitles?.get(node.entry.id) : undefined}
 						hostBadge={indent === 0 ? (remoteItem?.hostLabel ?? activeHostLabel) : undefined}
+						hostKind={indent === 0 ? remoteItem?.hostKind : undefined}
 						hostSessionAttr={remoteItem ? `${remoteItem.hostId}:${remoteItem.session.id}` : undefined}
+						showFoldGutter={hasAnyParent}
 						parentLabel={parent ? (parent.entry.label ?? t("transcript.untitledSession")) : null}
 						forked={forked}
 						timestamp={node.entry.timestamp}
@@ -1197,7 +1223,8 @@ function SessionListComponent({
 			{hiddenCount > 0 ? (
 				<li>
 					<button type="button" className="gui-session-more-btn" onClick={() => setShowAll(true)}>
-						{t("settings.showMoreSessions", { count: hiddenCount })}
+						<Icon name="arrow-down-s" className="h-3.5 w-3.5 opacity-70" />
+						<span>{t("settings.showMoreSessions", { count: hiddenCount })}</span>
 					</button>
 				</li>
 			) : null}

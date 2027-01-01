@@ -1098,40 +1098,50 @@
 	scroll-padding-top: calc(var(--scroll-header-h, 0px) + 4px);
 }
 
-.gui-sessions-scroll-host .gui-sessions-list .gui-group-label {
-	top: calc(var(--scroll-header-h, 0px) + 4px);
+.gui-session-group {
+	margin-bottom: 8px;
+}
+
+.gui-session-group:last-child {
+	margin-bottom: 2px;
 }
 
 .gui-session-list {
 	list-style: none;
 	margin: 0;
-	padding: 0 4px 8px;
+	padding: 0 2px 4px;
 }
 
 .gui-session-row {
 	display: flex;
 	flex-direction: row;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 	width: 100%;
-	min-height: 32px;
+	min-height: 30px;
 	content-visibility: auto;
-	contain-intrinsic-size: auto 32px;
+	contain-intrinsic-size: auto 30px;
 	text-align: left;
-	padding: 5px 10px 5px 12px;
+	padding: 4px 8px 4px 6px;
 	margin-block: 1px;
-	border-radius: var(--radius-lg);
+	border-radius: var(--radius-md);
 	border: 1px solid transparent;
 	background: transparent;
 	color: inherit;
 	cursor: pointer;
 	position: relative;
-	transition: background 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+	transition: background 130ms ease-out, border-color 130ms ease-out, color 130ms ease-out;
+}
+
+.gui-session-list--flat .gui-session-row {
+	padding-left: 10px;
 }
 
 .gui-session-row--with-subtitle {
 	align-items: flex-start;
-	padding-block: 7px;
+	min-height: 44px;
+	contain-intrinsic-size: auto 44px;
+	padding-block: 6px;
 }
 
 .gui-session-row--with-subtitle .gui-tree-fold,
@@ -1168,7 +1178,7 @@
 .gui-session-row-headline {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
 	min-width: 0;
 }
 
@@ -1177,9 +1187,10 @@
 	align-items: center;
 	gap: 4px;
 	min-width: 0;
-	font-size: 12px;
-	line-height: 1.3;
+	font-size: 11px;
+	line-height: 1.25;
 	color: var(--color-text-faint);
+	opacity: 0.85;
 }
 
 .gui-session-subtitle-text {
@@ -1192,17 +1203,13 @@
 .gui-session-row::before {
 	content: "";
 	position: absolute;
-	left: 4px;
+	left: 2px;
 	top: 50%;
 	transform: translateY(-50%) scaleY(0);
-	width: 3px;
-	height: 62%;
+	width: 2.5px;
+	height: 54%;
 	border-radius: var(--radius-full);
-	background: linear-gradient(
-		180deg,
-		var(--color-accent) 0%,
-		color-mix(in oklab, var(--color-accent) 72%, var(--color-text)) 100%
-	);
+	background: var(--color-accent);
 	transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -1360,7 +1367,9 @@
 .gui-session-title {
 	flex: 1;
 	min-width: 0;
-	font-size: var(--ui-font-size);
+	font-size: 13px;
+	font-weight: 450;
+	line-height: 1.35;
 	color: var(--color-text-muted);
 	white-space: nowrap;
 	overflow: hidden;
@@ -1373,7 +1382,7 @@
 
 .gui-session-emoji {
 	flex: none;
-	margin-left: 2px;
+	margin-left: 1px;
 	font-size: 12px;
 	line-height: 1;
 }
@@ -1391,21 +1400,23 @@
 .gui-session-more-btn {
 	display: flex;
 	align-items: center;
+	gap: 5px;
 	width: 100%;
-	padding: 6px 12px;
-	margin-top: 2px;
+	padding: 5px 10px;
+	margin-top: 3px;
 	border: 0;
 	border-radius: var(--radius-md);
 	background: transparent;
 	color: var(--color-text-faint);
-	font-size: 12px;
+	font-size: 11.5px;
+	font-weight: 500;
 	text-align: left;
 	cursor: pointer;
 	transition: background 120ms ease-out, color 120ms ease-out;
 }
 
 .gui-session-more-btn:hover {
-	background: color-mix(in oklab, var(--color-text) 5%, transparent);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 	color: var(--color-text);
 }
 
@@ -1551,16 +1562,64 @@
 }
 
 .gui-session-time {
-	/* Fixed right gutter (Kimi Code parity): the compact age changes unit and
-	 * width ("5m" → "12h" → "2w"), and without a pinned column every row
-	 * would truncate its title at a different x. Tabular digits keep the
-	 * right edge steady between values. */
+	/* Fixed right gutter: tabular digits keep the right edge steady while
+	 * staying compact so session titles retain maximum readable width. */
 	flex-shrink: 0;
-	min-width: 2.5em;
+	min-width: 2em;
 	text-align: right;
-	font-size: var(--ui-font-size-xs);
+	font-size: 11px;
 	color: var(--color-text-faint);
 	font-variant-numeric: tabular-nums;
+	transition: opacity 120ms ease-out;
+}
+
+/* Hover/focus quick action trigger (Cursor / Claude / Codex Desktop parity):
+ * smoothly replaces the right-aligned timestamp with zero layout shift. */
+.gui-session-more-trigger {
+	position: absolute;
+	right: 5px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 120ms ease-out, background 120ms ease-out, color 120ms ease-out;
+}
+
+.gui-session-row--with-subtitle .gui-session-more-trigger {
+	top: 5px;
+	transform: none;
+}
+
+.gui-session-row:hover .gui-session-more-trigger,
+.gui-session-row:has(.gui-session-more-trigger:focus-visible) .gui-session-more-trigger {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.gui-session-row:hover:has(.gui-session-more-trigger) .gui-session-time,
+.gui-session-row:has(.gui-session-more-trigger:focus-visible) .gui-session-time {
+	opacity: 0;
+}
+
+.gui-session-more-trigger:hover {
+	background: color-mix(in oklab, var(--color-text) 10%, transparent);
+	color: var(--color-text);
+}
+
+.gui-session-more-trigger:focus-visible {
+	outline: 1px solid color-mix(in oklab, var(--color-accent) 55%, transparent);
+	outline-offset: -1px;
 }
 
 .gui-emoji-dialog {
@@ -2196,29 +2255,60 @@
 	text-overflow: ellipsis;
 }
 
-/* ZCode group section header: sentence-case pill badge, low contrast. */
+/* Quiet full-width section header (Cursor / Linear / VS Code parity):
+ * stays cleanly in flow so it never floats over or collides with session rows. */
 .gui-group-label {
-	display: inline-block;
-	margin-left: 8px;
-	padding: 1px 10px;
-	border-radius: 999px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	width: 100%;
+	padding: 7px 10px 4px;
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.02em;
-	line-height: 1.6;
-	color: var(--color-text-muted);
-	background: color-mix(in oklab, var(--color-accent) 13%, transparent);
-	border: 1px solid color-mix(in oklab, var(--color-accent) 24%, transparent);
-	/* openchamber-style sticky zone header: keeps the date group badge
-	 * visible while scrolling a long session list. The accent-tinted pill
-	 * is translucent on purpose — a solid fill would read as a wrong
-	 * patch over the frosted sidebar, and the blur lets rows pass through
-	 * exactly like the pane itself (zero color delta). */
-	position: sticky;
-	top: 4px;
-	z-index: 5;
-	backdrop-filter: blur(24px) saturate(180%);
-	-webkit-backdrop-filter: blur(24px) saturate(180%);
+	line-height: 1.3;
+	color: var(--color-text-faint);
+	user-select: none;
+}
+
+.gui-group-label-text {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gui-group-count {
+	flex-shrink: 0;
+	font-size: 10.5px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: color-mix(in oklab, var(--color-text-faint) 75%, transparent);
+}
+
+.gui-group-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: var(--radius-full);
+	flex-shrink: 0;
+}
+
+.gui-group-dot--running {
+	background: var(--color-success, #34d399);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-success, #34d399) 22%, transparent);
+}
+
+.gui-group-dot--needs-you {
+	background: var(--color-warning, #fbbf24);
+	box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-warning, #fbbf24) 22%, transparent);
+}
+
+.gui-group-dot--idle {
+	background: color-mix(in oklab, var(--color-text-faint) 55%, transparent);
 }
 
 /* Settings search match (SettingsView): active query marks the matching

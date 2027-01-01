@@ -5367,22 +5367,24 @@ body.gui-window-resizing .gui-theme-wallpaper-column {
 	flex: 1;
 	min-width: 0;
 	width: auto;
-	padding: 5px 8px 5px 10px;
-	border-radius: var(--radius-lg);
-	font-size: var(--ui-font-size-sm);
+	padding: 5px 8px 5px 8px;
+	border-radius: var(--radius-md);
+	font-size: 12.5px;
 	font-weight: 600;
+	letter-spacing: -0.005em;
 	color: var(--color-text-muted);
 	text-align: left;
 	transition: background 130ms ease, color 130ms ease;
 }
 
 .gui-project-head:hover {
-	background: var(--color-surface-raised);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
 	color: var(--color-text);
 }
 
 .gui-project-head .oc-icon {
 	flex-shrink: 0;
+	opacity: 0.78;
 }
 
 .gui-project-count {
@@ -5505,11 +5507,27 @@ body.gui-window-resizing .gui-theme-wallpaper-column {
 	gap: 3px;
 	flex-shrink: 0;
 	padding: 1px 5px;
-	border-radius: var(--radius-full);
-	background: color-mix(in oklab, var(--color-text) 7%, transparent);
-	font-size: 10px;
-	font-weight: 500;
-	color: var(--color-text-faint);
+	border-radius: var(--radius-sm);
+	border: 1px solid color-mix(in oklab, var(--color-border) 65%, transparent);
+	background: color-mix(in oklab, var(--color-text) 6%, transparent);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	line-height: 1.35;
+	color: var(--color-text-muted);
+}
+
+.gui-host-badge[data-host-kind="wsl"] {
+	border-color: color-mix(in oklab, var(--color-accent) 26%, transparent);
+	background: color-mix(in oklab, var(--color-accent) 10%, transparent);
+	color: color-mix(in oklab, var(--color-accent) 82%, var(--color-text));
+}
+
+.gui-host-badge[data-host-kind="ssh"],
+.gui-host-badge[data-host-kind="remote"] {
+	border-color: color-mix(in oklab, var(--color-info, var(--color-accent)) 28%, transparent);
+	background: color-mix(in oklab, var(--color-info, var(--color-accent)) 10%, transparent);
+	color: color-mix(in oklab, var(--color-info, var(--color-accent)) 82%, var(--color-text));
 }
 
 .gui-host-session-row {
