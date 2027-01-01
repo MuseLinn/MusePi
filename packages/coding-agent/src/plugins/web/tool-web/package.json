@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"license": "Apache-2.0",
-	"description": "Web search over the configured providers.",
+	"description": "Web search, text-to-image search, and reverse image search over configured providers.",
 	"main": "./lib/index.js",
 	"types": "./lib/types/index.d.ts",
 	"exports": {
@@ -32,7 +32,7 @@
 	},
 	"musepi": {
 		"label": "Web Tools",
-		"description": "Web search over the configured providers.",
+		"description": "Web search, text-to-image search, and reverse image search over configured providers.",
 		"icon": "🌐",
 		"extensions": [
 			"./index.ts"
