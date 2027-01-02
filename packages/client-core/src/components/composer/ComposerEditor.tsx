@@ -666,7 +666,6 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
 				},
 			}),
 			// The handle reads live refs; it never needs rebuilding.
-			// eslint-disable-next-line react-hooks/exhaustive-deps
 			[],
 		);
 

@@ -2965,7 +2965,6 @@ function Session({
 					client.rpc<AttachmentGetResult | { error: string }>("attachment.get", { hash, offset, limit }),
 			},
 		}),
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- bridge is a stable window property
 		[agentIds, client, bridge],
 	);
 

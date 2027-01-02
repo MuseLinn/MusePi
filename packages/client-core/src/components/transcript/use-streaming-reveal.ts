@@ -100,7 +100,6 @@ export function useStreamingReveal(text: string, streaming: boolean, enabled: bo
 			};
 			rafRef.current = requestAnimationFrame(tick);
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [text, resetKey]);
 
 	// Message settled: drain what is left instead of snapping to the end. The
@@ -123,7 +122,6 @@ export function useStreamingReveal(text: string, streaming: boolean, enabled: bo
 		}
 		drainingRef.current = true;
 		setDraining(true);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [streaming]);
 
 	// Clear the draining flag once the loop has caught up.
