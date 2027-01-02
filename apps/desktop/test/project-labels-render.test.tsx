@@ -131,11 +131,13 @@ describe("scheduled task left panel", () => {
 
 describe("memory workspace selector", () => {
 	it("names each workspace by its encoded directory, not the raw key", async () => {
+		const requestedSlugs: Array<string | undefined> = [];
 		const rpc = {
-			request: async <T,>(method: string): Promise<T> => {
+			request: async <T,>(method: string, params?: Record<string, unknown>): Promise<T> => {
 				// WorkspaceMemory only renders for the local summary backend.
 				if (method === "memory.status") return { status: { backend: "local" } } as T;
 				if (method === "memory.workspace") {
+					requestedSlugs.push(params?.slug as string | undefined);
 					return {
 						root: "/mem/D-Projects-demo",
 						slug: "--D-Projects-demo--",
@@ -155,15 +157,21 @@ describe("memory workspace selector", () => {
 		});
 		await flush();
 
-		const options = [...container.querySelectorAll<HTMLOptionElement>("select option")];
+		const trigger = container.querySelector<HTMLButtonElement>("button.gui-select-trigger");
+		expect(Boolean(trigger)).toBe(true);
+		await act(async () => {
+			trigger!.click();
+		});
+		await flush();
+		const options = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
 		// The selected-but-unlisted current workspace is prepended, and all three
 		// `demo` folders widen to their parent so the row stays distinguishable.
 		expect(options.map(option => option.textContent)).toEqual(["Projects/demo", "a/demo", "b/demo"]);
-		// Identity stays the on-disk key.
-		expect(options.map(option => option.value)).toEqual([
-			"--D-Projects-demo--",
-			"--D-work-a-demo--",
-			"--D-work-b-demo--",
-		]);
+		// Selecting by label still sends the raw on-disk workspace key.
+		await act(async () => {
+			options[1]!.click();
+		});
+		await flush();
+		expect(requestedSlugs.at(-1)).toBe("--D-work-a-demo--");
 	});
 });

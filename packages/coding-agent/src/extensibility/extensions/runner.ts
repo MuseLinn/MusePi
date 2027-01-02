@@ -1301,6 +1301,24 @@ export class ExtensionRunner {
 	}
 
 	/**
+	 * Detach a pooled preset extension record from this runner without disposing
+	 * its shared fiber or releasing cross-session registrations. The preset lease
+	 * owns retiring and disposing the generation once its last user leaves.
+	 */
+	detachExtension(entryPath: string): string[] {
+		const resolvedTarget = path.resolve(entryPath);
+		const index = this.extensions.findIndex(ext => path.resolve(ext.resolvedPath) === resolvedTarget);
+		if (index === -1) return [];
+		const extension = this.extensions[index]!;
+		const toolNames = [...extension.tools.keys()];
+		this.extensions.splice(index, 1);
+		this.#extensionEntryMtimes.delete(resolvedTarget);
+		this.startServices();
+		this.applyThemeTokens();
+		return toolNames;
+	}
+
+	/**
 	 * Detach one loaded extension without reloading it (preset teardown).
 	 *
 	 * Preset plugin records are synthetic: their fiber is disposed with the

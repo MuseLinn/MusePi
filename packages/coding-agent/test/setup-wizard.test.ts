@@ -51,8 +51,15 @@ afterEach(async () => {
 
 describe("setup wizard scene selection", () => {
 	it("runs all v1 scenes for a new user", async () => {
-		const scenes = await selectSetupScenes(0, ALL_SCENES, fakeContextWithConfiguredModel(), { isTTY: true });
-		expect(scenes.map(scene => scene.id)).toEqual(ALL_SCENES.map(scene => scene.id));
+		// Pin to an in-season date so the calendar-gated seasonal scene is
+		// eligible year-round in CI instead of dropping out on January 2.
+		vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
+		try {
+			const scenes = await selectSetupScenes(0, ALL_SCENES, fakeContextWithConfiguredModel(), { isTTY: true });
+			expect(scenes.map(scene => scene.id)).toEqual(ALL_SCENES.map(scene => scene.id));
+		} finally {
+			vi.setSystemTime();
+		}
 	});
 
 	it("keeps CURRENT_SETUP_VERSION in sync with the highest scene minVersion", () => {
@@ -92,15 +99,20 @@ describe("setup wizard scene selection", () => {
 
 	it("force mode ignores version and user skip gates but still requires a TTY", async () => {
 		const ctx = fakeContextWithConfiguredModel();
-		const selected = await selectSetupScenes(CURRENT_SETUP_VERSION, ALL_SCENES, ctx, {
-			isTTY: true,
-			setupWizardEnabled: false,
-			skipEnv: "1",
-			resuming: true,
-			force: true,
-		});
-		expect(selected.map(scene => scene.id)).toEqual(ALL_SCENES.map(scene => scene.id));
-		expect(await selectSetupScenes(0, ALL_SCENES, ctx, { isTTY: false, force: true })).toEqual([]);
+		vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
+		try {
+			const selected = await selectSetupScenes(CURRENT_SETUP_VERSION, ALL_SCENES, ctx, {
+				isTTY: true,
+				setupWizardEnabled: false,
+				skipEnv: "1",
+				resuming: true,
+				force: true,
+			});
+			expect(selected.map(scene => scene.id)).toEqual(ALL_SCENES.map(scene => scene.id));
+			expect(await selectSetupScenes(0, ALL_SCENES, ctx, { isTTY: false, force: true })).toEqual([]);
+		} finally {
+			vi.setSystemTime();
+		}
 	});
 
 	it("applies scene shouldRun only as a hard environment gate", async () => {

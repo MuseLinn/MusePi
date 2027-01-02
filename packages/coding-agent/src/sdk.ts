@@ -1809,11 +1809,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	};
 	const unmountCordisPreset = async (): Promise<void> => {
 		for (const record of cordisPresetRecords) {
-			// Detach the synthetic record from the runner as well as the session
-			// registry. Leaving it behind keeps its entry mtime visible to the
-			// daemon watcher, so a later reload resurrects a preset the user
-			// already switched away from (and re-injects its persona).
-			session.extensionRunner?.removeExtension(record.extension.resolvedPath);
+			// Detach the synthetic record from this session's runner without
+			// disposing the pooled preset fiber (the lease owns generation
+			// disposal once its last user leaves). Leaving the record behind
+			// keeps its entry mtime visible to the daemon watcher, so a later
+			// reload resurrects a preset the user already switched away from.
+			session.extensionRunner?.detachExtension(record.extension.resolvedPath);
 			await session.removeExtensionTools([...record.extension.tools.keys()]);
 			modeRuntime.composer.removeBySource(`ext:${extensionIdOf(record.extension.path)}`);
 			// Prompt host 贡献随 preset 一起释放;ledger 一并清空,防止后续
