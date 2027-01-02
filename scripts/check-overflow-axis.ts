@@ -69,6 +69,8 @@ export const HORIZONTAL_SCROLLERS: Readonly<Record<string, string>> = {
 		"project-knowledge section tabs: four labelled tabs in one row, scrolled (scrollbar hidden) when the panel is too narrow for the labels",
 	".gui-secret-filter-wrap":
 		"vault type filter: five labelled segments keep their full labels; the track scrolls sideways only below the width that fits all five, and the page itself never widens",
+	".gui-conn-gate-cmd":
+		"connection gate diagnostic command: single-line copyable shell command keeps its full width inside the recovery banner",
 };
 
 export interface OverflowProblem {

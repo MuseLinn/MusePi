@@ -150,10 +150,9 @@ describe("note type ladder", () => {
 			};
 			return { bubble: of(bubble), card: of(card) };
 		});
-		// A transparent desktop window cannot sample the wallpaper reliably, so the
-		// bubble must NOT adopt the note card's backdrop blur. Sharing the ladder
-		// is what this change unified; the surface is deliberately still different.
-		expect(materials.bubble.backdrop).toBe("none");
+		// The pet bubble uses a high-contrast frosted-ink surface (near-opaque base
+		// plus backdrop blur) so messages stay legible over both light and dark wallpapers.
+		expect(materials.bubble.backdrop).toContain("blur(");
 		expect(materials.bubble.background).not.toBe("rgba(0, 0, 0, 0)");
 	});
 });

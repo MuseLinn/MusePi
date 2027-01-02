@@ -244,9 +244,9 @@ describe("notification sheet geometry", () => {
 			return { atRest, parked: read() };
 		});
 		expect(transforms.atRest).toBe("matrix(1, 0, 0, 1, 0, 0)");
-		// A matrix translateX past the panel's own width: the exit is real motion,
-		// not an unmount of a panel already at rest.
-		const parked = transforms.parked.match(/matrix\(1, 0, 0, 1, ([\d.]+), 0\)/);
+		// A matrix translateX past the panel's own width (with optional exit scale 0.985):
+		// the exit is real motion, not an unmount of a panel already at rest.
+		const parked = transforms.parked.match(/matrix\([\d.]+, 0, 0, [\d.]+, ([\d.]+), 0\)/);
 		expect(parked === null, `unexpected transform ${transforms.parked}`).toBe(false);
 		expect(Number(parked![1])).toBeGreaterThan(100);
 	});
@@ -529,7 +529,7 @@ describe("the card surfaces", () => {
 		// edge and the rest read as a smudge. Measured on the real stylesheet: the
 		// rule that raises a card must declare an INSET shadow, which cannot be
 		// clipped and costs no layout.
-		const rule = CSS.slice(CSS.indexOf(".gui-notification-item:hover"));
+		const rule = CSS.slice(CSS.lastIndexOf(".gui-notification-item:hover > .gui-notification-card"));
 		const declaration = rule.slice(rule.indexOf("{") + 1, rule.indexOf("}"));
 		expect(declaration).toContain("inset");
 		expect(declaration).not.toContain("box-shadow: 0 2px");
@@ -742,16 +742,18 @@ describe("the list's fold motion", () => {
 });
 
 describe("the unread dot", () => {
-	it("breathes instead of sitting static", async () => {
+	it("stays static with a soft halo instead of running infinite compositor loops", async () => {
 		await page.setContent(`
 			<style>:root { --radius-sm:4px; --radius-2xl:16px; --radius-full:999px;
 				--color-text:rgb(235,235,235); --color-accent:rgb(240,180,80); --ui-font-size-sm:13px; }
 				body { margin:0; } ${CSS}</style>
 			<span class="gui-notification-unread-dot"></span>`);
-		const anim = await page.evaluate(() => {
+		const style = await page.evaluate(() => {
 			const dot = document.querySelector<HTMLElement>(".gui-notification-unread-dot")!;
-			return getComputedStyle(dot).animationName;
+			const computed = getComputedStyle(dot);
+			return { animationName: computed.animationName, boxShadow: computed.boxShadow };
 		});
-		expect(anim).toBe("gui-notification-dot-breathe");
+		expect(style.animationName).toBe("none");
+		expect(style.boxShadow).not.toBe("none");
 	});
 });

@@ -124,7 +124,7 @@ describe("useDeckFlip interruption continuity", () => {
 		recorded = [];
 		render("s1", true);
 		const fold = recorded.find(call => call.element === second);
-		expect(fold?.keyframes[0]?.transform).toContain("translateY(52px)");
+		expect(fold?.keyframes[0]?.transform).toContain("translate3d(0, 52px, 0)");
 
 		// Mid-flight (visual top 30, WAAPI animation still running), the fold
 		// reverses: layout back to 58. Continuing from the settled box (58)
@@ -161,7 +161,7 @@ describe("useDeckFlip interruption continuity", () => {
 		render("s2", false);
 		const resume = recorded.find(call => call.element === second);
 		expect(cancelled).toBe(1);
-		expect(resume?.keyframes[0]?.transform).toContain("translateY(-28px)");
+		expect(resume?.keyframes[0]?.transform).toContain("translate3d(0, -28px, 0)");
 	});
 
 	test("a running CSS animation (the exit flight) is never cancelled by a FLIP", () => {

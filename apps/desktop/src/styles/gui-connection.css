@@ -713,6 +713,7 @@ html.gui-motion-off .gui-conn-spinner {
 	font-size: 11px;
 	color: var(--color-text);
 	overflow-x: auto;
+	overflow-y: clip;
 	white-space: nowrap;
 }
 

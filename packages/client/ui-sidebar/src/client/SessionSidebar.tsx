@@ -4,6 +4,7 @@ import { pushActionToast } from "@musepi/client-core/src/lib/action-toast";
 import {
 	hostIconName,
 	type HostPresenceState,
+	type InlineRemoteSessionItem,
 	partitionRemoteSessionsByProject,
 	type ProjectLocationBinding,
 	type SecondaryHostSection,

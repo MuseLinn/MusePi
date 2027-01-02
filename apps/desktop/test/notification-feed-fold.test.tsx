@@ -273,7 +273,7 @@ describe("NotificationFeed fold motion", () => {
 		// Head + first 8 members = 9 rows initially, with a Show more button for the remaining 11.
 		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(9);
 		const showMore = document.querySelector<HTMLButtonElement>(".gui-notification-stack-more");
-		expect(showMore).not.toBeNull();
+		expect(showMore === null).toBe(false);
 		expect(showMore?.textContent).toContain("11");
 
 		// Member animations are capped at 6 with bounded stagger (<= 84ms).
@@ -289,6 +289,6 @@ describe("NotificationFeed fold motion", () => {
 		await act(async () => showMore!.click());
 		await settle();
 		expect(document.querySelectorAll(".gui-notification-row-open")).toHaveLength(20);
-		expect(document.querySelector(".gui-notification-stack-more")).toBeNull();
+		expect(document.querySelector(".gui-notification-stack-more") === null).toBe(true);
 	});
 });

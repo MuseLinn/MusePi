@@ -122,7 +122,7 @@ describe("ClientExtensionsSection", () => {
 		const retryBtn = host.querySelector<HTMLButtonElement>(
 			'[data-client-ext-id="ext:broken-tv"] .gui-client-ext-retry',
 		);
-		expect(retryBtn).not.toBeNull();
+		expect(retryBtn === null).toBe(false);
 
 		await act(async () => {
 			retryBtn!.click();
@@ -131,7 +131,7 @@ describe("ClientExtensionsSection", () => {
 
 		expect(statusOf("ext:broken-tv")).toBe("active");
 		expect(activeApplies).toBe(1); // Healthy sibling stayed untouched.
-		expect(host.querySelector('[data-client-ext-id="ext:broken-tv"] .gui-client-ext-retry')).toBeNull();
+		expect(host.querySelector('[data-client-ext-id="ext:broken-tv"] .gui-client-ext-retry') === null).toBe(true);
 
 		// Search filtering narrows visible cards.
 		await act(async () => {

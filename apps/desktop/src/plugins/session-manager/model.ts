@@ -26,7 +26,7 @@ export type SessionOutcome = SessionLifecycle;
 
 export type StatusFilter = "all" | SessionStatus;
 
-export type SessionSortKey = "title" | "project" | "status" | "updatedAt" | "messageCount";
+type SessionSortKey = "title" | "project" | "status" | "updatedAt" | "messageCount";
 
 export interface SessionSort {
 	key: SessionSortKey;

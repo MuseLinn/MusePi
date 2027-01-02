@@ -5,13 +5,13 @@
 /** Session-file tail verdict as `session.list` derives it. */
 export type SessionLifecycle = "complete" | "interrupted" | "aborted" | "error" | "pending" | "unknown";
 
-export interface SessionOwnerMeta {
+interface SessionOwnerMeta {
 	kind?: string;
 	id?: string;
 	cwd?: string;
 }
 
-export interface SessionAgentRoleMeta {
+interface SessionAgentRoleMeta {
 	id?: string;
 	name?: string;
 	ownerId?: string;

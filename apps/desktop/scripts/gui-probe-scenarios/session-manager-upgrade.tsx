@@ -2,7 +2,7 @@ import { archiveSession, clearArchivedSessions, setLocale, t } from "@musepi/cli
 import { PromptProvider } from "@musepi/client-core/src/lib/prompt-dialog";
 import SessionManagerPage from "../../src/plugins/session-manager/page";
 import type { SessionListRow, SessionMessage } from "../../src/plugins/session-manager/types";
-import { clickText, mount } from "../gui-probe-helpers";
+import { clickText, type GuiScenario, mount } from "../gui-probe-helpers";
 
 function makeRpc() {
 	const now = Date.now();
@@ -188,7 +188,7 @@ export default {
 		capture: ".gui-settings-content",
 		width: 780,
 		height: 1120,
-		async render(root) {
+		async render(root: HTMLElement) {
 			setLocale("zh-CN");
 			clearArchivedSessions();
 			archiveSession("01a2a3dc-7788-4e00-9911-cc1122334455", "D:/Projects/Agents/MusePi");
@@ -210,7 +210,7 @@ export default {
 			);
 			await new Promise(resolve => setTimeout(resolve, 120));
 		},
-		async measure(body) {
+		async measure(body: HTMLElement) {
 			const check = layoutCheck(body);
 			return {
 				elements: {
@@ -241,7 +241,7 @@ export default {
 		capture: ".gui-settings-content",
 		width: 780,
 		height: 980,
-		async render(root) {
+		async render(root: HTMLElement) {
 			setLocale("zh-CN");
 			clearArchivedSessions();
 			const rpc = makeRpc();
@@ -268,7 +268,7 @@ export default {
 			checks[1]?.click();
 			await new Promise(resolve => setTimeout(resolve, 280));
 		},
-		async measure(body) {
+		async measure(body: HTMLElement) {
 			const check = layoutCheck(body);
 			return {
 				elements: {
@@ -303,7 +303,7 @@ export default {
 		capture: ".gui-storage-card",
 		width: 780,
 		height: 1500,
-		async render(root) {
+		async render(root: HTMLElement) {
 			setLocale("zh-CN");
 			clearArchivedSessions();
 			const rpc = makeRpc();
@@ -320,7 +320,7 @@ export default {
 			await new Promise(resolve => setTimeout(resolve, 140));
 			root.querySelector(".gui-storage-card")?.scrollIntoView({ block: "center" });
 		},
-		async measure(body) {
+		async measure(body: HTMLElement) {
 			const card = body.querySelector<HTMLElement>(".gui-storage-card");
 			return {
 				elements: {
@@ -342,4 +342,4 @@ export default {
 			},
 		},
 	},
-};
+} satisfies Record<string, GuiScenario>;

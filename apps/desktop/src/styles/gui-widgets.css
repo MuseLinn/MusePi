@@ -4565,7 +4565,7 @@
 	transform: translate3d(0, 0, 0);
 	transition:
 		transform var(--gui-sheet-ms, 340ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)),
-		opacity var(--duration-calm, 300ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
+		opacity var(--gui-sheet-ms, var(--duration-calm, 300ms)) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
 }
 
 .gui-notification-sheet {
@@ -4590,7 +4590,7 @@
 	transform: translate3d(0, 0, 0) scale(1);
 	transition:
 		transform var(--gui-sheet-ms, 340ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1)),
-		opacity var(--duration-settle, 200ms) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
+		opacity var(--gui-sheet-ms, var(--duration-settle, 200ms)) var(--ease-appear, cubic-bezier(0.19, 1, 0.22, 1));
 }
 
 .gui-notification-columns-main[data-clearing="true"] .gui-notification-day-head,

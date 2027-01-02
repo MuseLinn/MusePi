@@ -308,7 +308,7 @@ describe("session-manager Cordis plugin", () => {
 		// Default lane is Workbench: Bot session stays out until switched.
 		expect(rowCount(container)).toBe(1);
 		expect(container.textContent).toContain("Fix parser");
-		expect(container.querySelector('[data-session-row="b1"]')).toBeNull();
+		expect(container.querySelector('[data-session-row="b1"]') === null).toBe(true);
 		expect(container.textContent).not.toContain("bot-01a2be0e-4f99");
 
 		await clickButton(laneButton(container, t("settings.sessionManager.laneBot")));
@@ -521,7 +521,9 @@ describe("session-manager Cordis plugin", () => {
 		);
 		if (!copyBtn) throw new Error("copy id button did not render");
 		await clickButton(copyBtn);
-		expect(container.querySelector(`button[aria-label="${t("settings.sessionManager.copiedId")}"]`)).not.toBeNull();
+		expect(container.querySelector(`button[aria-label="${t("settings.sessionManager.copiedId")}"]`) === null).toBe(
+			false,
+		);
 
 		await clickButton(buttonByText(container, t("settings.sessionManager.openSession")));
 		expect(opened as string | null).toBe("s1-full-id");

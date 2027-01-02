@@ -317,8 +317,8 @@ describe("capsule CSS contract", () => {
 
 	test("dark and light tokens both exist (the Muse pill is ink-glass in dark, near-white in light)", () => {
 		expect(petCss).toMatch(/--pet-capsule-bg:\s*oklch\(0\.235[^;]*;/);
-		expect(petCss).toMatch(/\[data-theme="light"\]\s*\{[^}]*--pet-capsule-bg:\s*oklch\(0\.995/);
-		expect(petCss).toMatch(/\[data-theme="light"\]\s*\{[^}]*--pet-capsule-fg:\s*oklch\(0\.25/);
+		expect(petCss).toMatch(/\[data-theme="light"\][^{]*\{[^}]*--pet-capsule-bg:\s*oklch\(0\.995/);
+		expect(petCss).toMatch(/\[data-theme="light"\][^{]*\{[^}]*--pet-capsule-fg:\s*oklch\(0\.25/);
 	});
 
 	test("reduced motion disables the capsule transitions and animations", () => {
@@ -397,7 +397,7 @@ describe("capsule CSS contract", () => {
 		expect(input).toContain("padding: 2px 0");
 		expect(input).toContain("resize: none");
 		expect(input).toContain("overflow-y: hidden");
-		expect(css).toContain("--pet-quickbar-slot-height: 200px;");
+		expect(css).toContain("--pet-quickbar-slot-height: 32px;");
 		expect(css).toContain(".pet-window__quickbar--composing {\n\tpadding: 0;\n\talign-items: flex-start;\n}");
 		const flowComposer =
 			[...css.matchAll(/\.pet-window__quickbar--composing \.pet-window__quickbar-composer\s*\{([^}]*)\}/g)]

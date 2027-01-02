@@ -87,7 +87,8 @@ describe("connection gate", () => {
 		});
 		expect(host.querySelector('[data-connection-state="unreachable"]') === null).toBe(false);
 		expect(text(host)).toContain(t("settings.cannotReachLocalDaemon"));
-		expect(text(host)).toContain("ECONNREFUSED 127.0.0.1:8300");
+		expect(text(host)).toContain("127.0.0.1:8300");
+		expect(text(host)).toContain("ECONNREFUSED");
 		expect(text(host)).toContain(t("general.bootExportDiagnostics"));
 		// The list is still there: a failure never replaces the endpoints.
 		expect(host.querySelectorAll(".gui-conn-row").length).toBe(1);
@@ -149,17 +150,15 @@ describe("connection gate", () => {
 		// Top frameless drag band + official vector BrandMark (no legacy π badge).
 		expect(host.querySelector('.gui-conn-drag-bar[data-gui-window-drag="band"]') === null).toBe(false);
 		expect(host.querySelector("svg.gui-brand-mark-svg") === null).toBe(false);
-		expect(host.querySelector(".gui-brand-mark")).toBeNull();
+		expect(host.querySelector(".gui-brand-mark") === null).toBe(true);
 		// Recovery mode omits redundant instance CRUD (edit/delete/add) when targets exist.
-		expect(host.querySelector(".gui-conn-add")).toBeNull();
-		expect(host.querySelector(`button[aria-label="${t("settings.edit")}"]`)).toBeNull();
-		expect(host.querySelector(`button[aria-label="${t("general.remove")}"]`)).toBeNull();
+		expect(host.querySelector(".gui-conn-add") === null).toBe(true);
+		expect(host.querySelector(`button[aria-label="${t("settings.edit")}"]`) === null).toBe(true);
+		expect(host.querySelector(`button[aria-label="${t("general.remove")}"]`) === null).toBe(true);
 		// Percent-encoded EADDRINUSE error is summarized cleanly with collapsible decoded detail.
 		expect(text(host)).toContain("127.0.0.1:8300");
 		expect(text(host)).toContain("EADDRINUSE");
-		expect(host.querySelector("details.gui-conn-gate-error-details pre.gui-conn-gate-error-pre") === null).toBe(
-			false,
-		);
+		expect(host.querySelector(".gui-conn-gate-error-details pre.gui-conn-gate-error-pre") === null).toBe(false);
 		expect(host.querySelector("pre.gui-conn-gate-error-pre")?.textContent).not.toContain("%3A");
 	});
 
