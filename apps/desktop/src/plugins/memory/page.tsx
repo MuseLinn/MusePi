@@ -13,7 +13,7 @@ interface SlotProps {
 	rpc?: RpcClient | null;
 }
 
-import { Icon } from "@musepi/client-ui-primitives";
+import { GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { MemoryImportSection } from "./memory-import";
 
 /** memory.status wire contract (daemon MemoryBackendStatus). */
@@ -270,19 +270,16 @@ function WorkspaceMemory({ rpc }: { rpc: RpcClient | null }): ReactNode {
 					{loadError && <div className="text-[12.5px] text-[var(--color-warning)]">{loadError}</div>}
 					<div className="gui-memory-workspace-card">
 						<div className="gui-memory-workspace-bar">
-							<select
-								className="gui-settings-select"
+							<GuiSelect
+								className="min-w-0 max-w-[260px]"
 								value={slug}
-								onChange={e => load(e.target.value)}
-								aria-label={t("settings.workspaceMemory")}
-								title={slug}
-							>
-								{workspaceOptions.map(w => (
-									<option key={w} value={w}>
-										{workspaceLabels.get(w) ?? w}
-									</option>
-								))}
-							</select>
+								ariaLabel={t("settings.workspaceMemory")}
+								options={workspaceOptions.map(w => ({
+									value: w,
+									label: workspaceLabels.get(w) ?? w,
+								}))}
+								onChange={value => load(value)}
+							/>
 							<input
 								className="gui-input gui-memory-workspace-search"
 								value={query}

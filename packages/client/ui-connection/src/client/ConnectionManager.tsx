@@ -62,7 +62,7 @@ import {
 } from "@musepi/client-core/src/lib/connection/wsl";
 import { normalizeRemoteHostUrl } from "@musepi/client-core/src/lib/remote-hosts";
 import { BrandMark } from "@musepi/client-ui-layout/src/client/StartupSplash";
-import { Disclosure, Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
+import { Disclosure, GuiSelect, Icon, type IconName, Reveal } from "@musepi/client-ui-primitives";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatConnectionError } from "./format-connection-error";
 
@@ -1361,19 +1361,19 @@ export function ConnectionManager({
 								</p>
 							)}
 							{wsl !== "checking" && wsl !== "idle" && wsl.status === "ok" && wsl.distros.length > 0 && (
-								<select
-									className="gui-input"
+								<GuiSelect
+									className="w-full min-w-0"
+									ariaLabel={t("settings.connectionDistroPick")}
 									value={draft.distro}
-									onChange={e => setDraft(current => ({ ...current, distro: e.target.value }))}
-								>
-									<option value="">{t("settings.connectionDistroPick")}</option>
-									{wsl.distros.map(distro => (
-										<option key={distro.name} value={distro.name}>
-											{distro.name}
-											{distro.isDefault ? ` ${t("settings.connectionDistroDefault")}` : ""}
-										</option>
-									))}
-								</select>
+									options={[
+										{ value: "", label: t("settings.connectionDistroPick") },
+										...wsl.distros.map(distro => ({
+											value: distro.name,
+											label: `${distro.name}${distro.isDefault ? ` ${t("settings.connectionDistroDefault")}` : ""}`,
+										})),
+									]}
+									onChange={value => setDraft(current => ({ ...current, distro: value }))}
+								/>
 							)}
 							{wsl !== "checking" && (
 								<button type="button" className="gui-btn gui-conn-retry" onClick={() => void runDetection()}>
@@ -1444,11 +1444,23 @@ export function ConnectionManager({
 							{catalog.length > 0 && (
 								<label className="gui-field">
 									<span className="gui-field-label">{t("settings.connectionCatalogHost")}</span>
-									<select
-										className="gui-input"
+									<GuiSelect
+										className="w-full min-w-0"
+										ariaLabel={t("settings.connectionCatalogHost")}
 										value={draft.catalogName}
-										onChange={e => {
-											const entry = catalog.find(host => host.name === e.target.value);
+										options={[
+											{ value: "", label: t("settings.connectionCatalogPick") },
+											...catalog.map(host => ({
+												value: host.name,
+												label: `${host.name}${host.host !== host.name ? ` — ${host.host}` : ""}${
+													host.source === "ssh-config"
+														? ` (${t("settings.connectionCatalogFromSshConfig")})`
+														: ""
+												}`,
+											})),
+										]}
+										onChange={value => {
+											const entry = catalog.find(host => host.name === value);
 											setDraft(current =>
 												entry
 													? {
@@ -1463,18 +1475,7 @@ export function ConnectionManager({
 													: { ...current, catalogName: "" },
 											);
 										}}
-									>
-										<option value="">{t("settings.connectionCatalogPick")}</option>
-										{catalog.map(host => (
-											<option key={host.name} value={host.name}>
-												{host.name}
-												{host.host !== host.name ? ` — ${host.host}` : ""}
-												{host.source === "ssh-config"
-													? ` (${t("settings.connectionCatalogFromSshConfig")})`
-													: ""}
-											</option>
-										))}
-									</select>
+									/>
 								</label>
 							)}
 							<label className="gui-field">
@@ -1645,18 +1646,19 @@ export function ConnectionManager({
 									<p className="gui-conn-note" role="status">
 										{t("settings.connectionDockerContainers")}
 									</p>
-									<select
-										className="gui-input font-mono"
+									<GuiSelect
+										className="w-full min-w-0 font-mono"
+										ariaLabel={t("settings.connectionContainer")}
 										value={docker.containers.some(row => row.name === draft.container) ? draft.container : ""}
-										onChange={e => setDraft(current => ({ ...current, container: e.target.value }))}
-									>
-										<option value="">{t("settings.connectionContainerPick")}</option>
-										{docker.containers.map(container => (
-											<option key={container.name} value={container.name}>
-												{container.name} — 127.0.0.1:{container.hostPort}→{container.containerPort}
-											</option>
-										))}
-									</select>
+										options={[
+											{ value: "", label: t("settings.connectionContainerPick") },
+											...docker.containers.map(container => ({
+												value: container.name,
+												label: `${container.name} — 127.0.0.1:${container.hostPort}→${container.containerPort}`,
+											})),
+										]}
+										onChange={value => setDraft(current => ({ ...current, container: value }))}
+									/>
 								</>
 							) : (
 								<input

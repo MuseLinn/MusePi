@@ -111,6 +111,55 @@ function setInput(input: HTMLInputElement, value: string): void {
 		props.onChange!({ target: input });
 	});
 }
+function setTextarea(textarea: HTMLTextAreaElement, value: string): void {
+	const propsKey = Object.keys(textarea).find(key => key.startsWith("__reactProps$"));
+	const props = (
+		textarea as unknown as Record<string, { onChange?: (event: { target: HTMLTextAreaElement }) => void }>
+	)[propsKey ?? ""];
+	if (!props?.onChange) throw new Error("textarea has no React onChange");
+	const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+	act(() => {
+		setter?.call(textarea, value);
+		props.onChange!({ target: textarea });
+	});
+}
+
+async function readGuiSelectLabels(host: HTMLElement, ariaLabel: string): Promise<string[]> {
+	const trigger = host.querySelector<HTMLButtonElement>(`button.gui-select-trigger[aria-label="${ariaLabel}"]`);
+	if (trigger) {
+		await act(async () => trigger.click());
+		const listbox = document.querySelector<HTMLElement>(`[role="listbox"][aria-label="${ariaLabel}"]`);
+		const labels = Array.from(listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? []).map(
+			node => node.textContent ?? "",
+		);
+		await act(async () => trigger.click());
+		return labels;
+	}
+	// Two-option GuiSelect renders as a Segmented radiogroup.
+	const seg = host.querySelector<HTMLElement>(`[aria-label="${ariaLabel}"]`);
+	return Array.from(seg?.querySelectorAll<HTMLElement>("button") ?? []).map(node => node.textContent ?? "");
+}
+
+async function pickGuiSelect(host: HTMLElement, ariaLabel: string, match: string): Promise<void> {
+	const trigger = host.querySelector<HTMLButtonElement>(`button.gui-select-trigger[aria-label="${ariaLabel}"]`);
+	if (trigger) {
+		await act(async () => trigger.click());
+		const listbox = document.querySelector<HTMLElement>(`[role="listbox"][aria-label="${ariaLabel}"]`);
+		const option = Array.from(listbox?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []).find(node =>
+			(node.textContent ?? "").includes(match),
+		);
+		if (!option) throw new Error(`option matching "${match}" not found in "${ariaLabel}"`);
+		await act(async () => option.click());
+		return;
+	}
+	const seg = host.querySelector<HTMLElement>(`[aria-label="${ariaLabel}"]`);
+	const button = Array.from(seg?.querySelectorAll<HTMLButtonElement>("button") ?? []).find(node =>
+		(node.textContent ?? "").includes(match),
+	);
+	if (!button) throw new Error(`segmented option matching "${match}" not found in "${ariaLabel}"`);
+	await act(async () => button.click());
+}
+
 const text = (host: HTMLElement): string => host.textContent ?? "";
 
 describe("connection manager surfaces", () => {
@@ -528,9 +577,11 @@ describe("connection manager WSL detection", () => {
 	test("two distributions become a picker with the default marked and auto-selected", async () => {
 		const host = render({ detect: async () => "Ubuntu-22.04\r\nDebian\r\n" });
 		await openWsl(host);
-		const select = host.querySelector<HTMLSelectElement>("select");
-		expect(select?.value).toBe("Ubuntu-22.04");
-		const options = Array.from(host.querySelectorAll("option")).map(option => option.textContent ?? "");
+		const trigger = host.querySelector<HTMLButtonElement>(
+			`button.gui-select-trigger[aria-label="${t("settings.connectionDistroPick")}"]`,
+		);
+		expect(trigger?.textContent).toContain("Ubuntu-22.04");
+		const options = await readGuiSelectLabels(host, t("settings.connectionDistroPick"));
 		expect(options.some(option => option.includes("Ubuntu-22.04"))).toBe(true);
 		expect(options.some(option => option.includes(t("settings.connectionDistroDefault")))).toBe(true);
 		expect(options.some(option => option.includes("Debian"))).toBe(true);
@@ -763,7 +814,7 @@ describe("connection manager catalog", () => {
 	test("an ssh-config-only host is offered in the instance form", async () => {
 		const host = render({ targets: [localTarget()], catalog });
 		await openSshForm(host);
-		const options = Array.from(host.querySelectorAll("option")).map(option => option.textContent ?? "");
+		const options = await readGuiSelectLabels(host, t("settings.connectionCatalogHost"));
 		expect(options.some(option => option.includes("from-ssh-config"))).toBe(true);
 		// The provenance is visible: the user can tell this came from their own
 		// ssh config rather than from MusePi's store.
@@ -774,13 +825,7 @@ describe("connection manager catalog", () => {
 		const added: ConnectionTarget[] = [];
 		const host = render({ targets: [localTarget()], catalog, onAdd: target => added.push(target) });
 		await openSshForm(host);
-		const select = host.querySelector<HTMLSelectElement>(".gui-conn-form select");
-		expect(select !== null).toBe(true);
-		const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-		await act(async () => {
-			setter?.call(select, "from-ssh-config");
-			select?.dispatchEvent(new Event("change", { bubbles: true }));
-		});
+		await pickGuiSelect(host, t("settings.connectionCatalogHost"), "from-ssh-config");
 		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
 		);
@@ -794,12 +839,7 @@ describe("connection manager catalog", () => {
 		const added: ConnectionTarget[] = [];
 		const host = render({ targets: [localTarget()], catalog, onAdd: target => added.push(target) });
 		await openSshForm(host);
-		const select = host.querySelector<HTMLSelectElement>(".gui-conn-form select");
-		const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-		await act(async () => {
-			setter?.call(select, "jump-chain");
-			select?.dispatchEvent(new Event("change", { bubbles: true }));
-		});
+		await pickGuiSelect(host, t("settings.connectionCatalogHost"), "jump-chain");
 		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
 		);
@@ -813,12 +853,7 @@ describe("connection manager catalog", () => {
 		const added: ConnectionTarget[] = [];
 		const host = render({ targets: [localTarget()], catalog, onAdd: target => added.push(target) });
 		await openSshForm(host);
-		const select = host.querySelector<HTMLSelectElement>(".gui-conn-form select");
-		const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-		await act(async () => {
-			setter?.call(select, "musepi-jump");
-			select?.dispatchEvent(new Event("change", { bubbles: true }));
-		});
+		await pickGuiSelect(host, t("settings.connectionCatalogHost"), "musepi-jump");
 		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
 		);
@@ -894,7 +929,7 @@ describe("connection manager docker probe", () => {
 		};
 		const host = await openDockerForm();
 		delete (globalThis as { musepiShell?: unknown }).musepiShell;
-		const options = Array.from(host.querySelectorAll("option")).map(option => option.textContent ?? "");
+		const options = await readGuiSelectLabels(host, t("settings.connectionContainer"));
 		expect(options.some(option => option.includes("musepi-dev"))).toBe(true);
 	});
 });
@@ -1184,11 +1219,7 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		expect(rfInput !== null).toBe(true);
 		setInput(labelInput!, "ROG WSL");
 		setInput(hostInput!, "rog-wsl");
-		const nativeTextareaSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-		await act(async () => {
-			nativeTextareaSetter?.call(rfInput!, "bad-line");
-			rfInput!.dispatchEvent(new Event("input", { bubbles: true }));
-		});
+		setTextarea(rfInput!, "bad-line");
 		const submit = Array.from(host.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button => (button.textContent ?? "").includes(t("settings.connectionAddTarget")),
 		);
@@ -1196,10 +1227,7 @@ describe("P0 SSH bootstrap UI and reverse forwards", () => {
 		expect(added).toHaveLength(0);
 		expect(host.textContent).toContain(t("settings.connectionReverseForwardsInvalid"));
 
-		await act(async () => {
-			nativeTextareaSetter?.call(rfInput!, "17897:7897");
-			rfInput!.dispatchEvent(new Event("input", { bubbles: true }));
-		});
+		setTextarea(rfInput!, "17897:7897");
 		await act(async () => submit?.click());
 		expect(added).toHaveLength(1);
 		expect(added[0].reverseForwards).toEqual([{ remotePort: 17897, localPort: 7897 }]);
@@ -1444,12 +1472,7 @@ describe("connection manager WSL install and GUID pin", () => {
 			`[data-kind="wsl"] button[aria-label="${t("settings.edit")}"]`,
 		);
 		await act(async () => editBtn2?.click());
-		const select = host2.querySelector<HTMLSelectElement>("select")!;
-		const nativeSelectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-		await act(async () => {
-			nativeSelectSetter?.call(select, "Debian");
-			select.dispatchEvent(new Event("change", { bubbles: true }));
-		});
+		await pickGuiSelect(host2, t("settings.connectionDistroPick"), "Debian");
 		const saveBtn2 = Array.from(host2.querySelectorAll<HTMLButtonElement>(".gui-conn-form-actions button")).find(
 			button =>
 				(button.textContent ?? "").includes(t("settings.connectionAddTarget")) ||

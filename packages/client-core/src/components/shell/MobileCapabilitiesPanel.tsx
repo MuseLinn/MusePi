@@ -7,6 +7,7 @@
  * HarmonyOS share identical capabilities against both local runtime and remote
  * connected daemons.
  */
+import { GuiSelect } from "@musepi/client-ui-primitives";
 import {
 	AlertCircle,
 	Check,
@@ -342,19 +343,17 @@ export function MobileCapabilitiesPanel({
 									border: "1px solid var(--border)",
 								}}
 							/>
-							<select
+							<GuiSelect<ApprovalPolicy>
+								className="min-w-[96px] flex-none"
+								ariaLabel={t("shell.capPolicyAllow")}
 								value={newPolicy}
-								onChange={e => setNewPolicy(e.target.value as ApprovalPolicy)}
-								style={{
-									padding: "6px 8px",
-									borderRadius: "var(--radius-lg)",
-									border: "1px solid var(--border)",
-								}}
-							>
-								<option value="allow">{t("shell.capPolicyAllow")}</option>
-								<option value="prompt">{t("shell.capPolicyPrompt")}</option>
-								<option value="deny">{t("shell.capPolicyDeny")}</option>
-							</select>
+								options={[
+									{ value: "allow", label: t("shell.capPolicyAllow") },
+									{ value: "prompt", label: t("shell.capPolicyPrompt") },
+									{ value: "deny", label: t("shell.capPolicyDeny") },
+								]}
+								onChange={setNewPolicy}
+							/>
 							<button
 								type="button"
 								className="ms-action-pill"

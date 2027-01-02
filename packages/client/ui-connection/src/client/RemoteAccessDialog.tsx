@@ -6,7 +6,7 @@ import { useConfirm } from "@musepi/client-core/src/lib/prompt-dialog";
 import { QrCode } from "@musepi/client-core/src/lib/qrcode";
 import { SlotComponentHost } from "@musepi/client-core/src/lib/slot-host-engine";
 import { useScrollShadow } from "@musepi/client-core/src/lib/use-scroll-shadow";
-import { DialogFrame, Disclosure, Icon } from "@musepi/client-ui-primitives";
+import { DialogFrame, Disclosure, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { ScrollEdgeBlur } from "@musepi/client-ui-primitives/src/client/ScrollEdgeBlur";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -1643,15 +1643,16 @@ export function RemoteAccessDialog({
 											placeholder={t("tools.gatewayDeviceNamePlaceholder")}
 											aria-label={t("tools.gatewayDeviceNamePlaceholder")}
 										/>
-										<select
-											className="gui-input w-auto"
+										<GuiSelect<"viewer" | "owner">
+											className="flex-none"
 											value={grantScope}
-											onChange={e => setGrantScope(e.target.value === "owner" ? "owner" : "viewer")}
-											aria-label={t("tools.gatewayAccessScopeLabel")}
-										>
-											<option value="viewer">{t("tools.gatewayScopeViewer")}</option>
-											<option value="owner">{t("tools.gatewayScopeOwner")}</option>
-										</select>
+											ariaLabel={t("tools.gatewayAccessScopeLabel")}
+											options={[
+												{ value: "viewer", label: t("tools.gatewayScopeViewer") },
+												{ value: "owner", label: t("tools.gatewayScopeOwner") },
+											]}
+											onChange={setGrantScope}
+										/>
 										<button
 											type="button"
 											className="gui-btn gui-btn-sm gui-btn-primary"

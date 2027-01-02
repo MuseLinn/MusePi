@@ -1951,19 +1951,17 @@ export function BotSettingsDialog({
 												? activeEnvTarget.label
 												: t("settings.thisComputer")}
 										</span>
-										<select
-											className="gui-input min-w-0 flex-1"
-											aria-label={t("settings.botMoveTo")}
+										<GuiSelect
+											className="min-w-0 flex-1"
+											ariaLabel={t("settings.botMoveTo")}
 											value={moveEnvTargetId}
 											disabled={movingEnv}
-											onChange={event => setMoveEnvTargetId(event.target.value)}
-										>
-											{otherEnvTargets.map(row => (
-												<option key={row.id} value={row.id}>
-													{row.id === LOCAL_TARGET_ID ? t("settings.thisComputer") : row.label}
-												</option>
-											))}
-										</select>
+											options={otherEnvTargets.map(row => ({
+												value: row.id,
+												label: row.id === LOCAL_TARGET_ID ? t("settings.thisComputer") : row.label,
+											}))}
+											onChange={setMoveEnvTargetId}
+										/>
 										<Button
 											data-bot-move-env=""
 											disabled={movingEnv || !moveEnvTargetId || !rpc}

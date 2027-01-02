@@ -10,7 +10,7 @@ import {
 	updateProject,
 	type WorkspaceMutationResult,
 } from "@musepi/client-core/src/lib/workspace-projects";
-import { DialogFrame, Icon } from "@musepi/client-ui-primitives";
+import { DialogFrame, GuiSelect, Icon } from "@musepi/client-ui-primitives";
 import { DirectoryListEditor } from "@musepi/client-ui-settings-form/src/client/DirectoryListEditor";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1086,23 +1086,18 @@ export function ProjectDialog({
 										data-project-host-setup-row={setup.hostId}
 									>
 										<div className="gui-project-host-setup-head">
-											<select
-												className="gui-input min-w-0 flex-1"
+											<GuiSelect
+												className="min-w-0 flex-1"
 												value={setup.hostId}
 												disabled={busy}
-												aria-label={t("projectDialog.hostSetups")}
-												onChange={e =>
+												ariaLabel={t("projectDialog.hostSetups")}
+												options={hosts.map(h => ({ value: h.id, label: h.label }))}
+												onChange={value =>
 													setDraftSetups(prev =>
-														prev.map((row, i) => (i === idx ? { ...row, hostId: e.target.value } : row)),
+														prev.map((row, i) => (i === idx ? { ...row, hostId: value } : row)),
 													)
 												}
-											>
-												{hosts.map(h => (
-													<option key={h.id} value={h.id}>
-														{h.label}
-													</option>
-												))}
-											</select>
+											/>
 											<button
 												type="button"
 												className="gui-btn"
