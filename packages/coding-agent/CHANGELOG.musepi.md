@@ -4,6 +4,8 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+## [0.9.3-beta.2] - 2027-01-02
+
 ### 新功能
 
 - **[桌面端] 桌宠 Point and Chat 与内置浏览器静音开关**：单击桌宠或按 `Alt+Space` 可直接唤起 Point and Chat 快捷栏；内置浏览器标签现在支持音频播放与一键静音切换，并修复展开右面板时的顶栏拖动区域。

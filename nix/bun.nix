@@ -341,9 +341,13 @@
     url = "https://registry.npmjs.org/@codemirror/view/-/view-6.43.14.tgz";
     hash = "sha512-hC45YnmJNR1rz42OF57BLoQNFMV12/13drnvibDsR2quNDmldcb4WvYVV81hFQg56i9lcqQMEDqilhX2QDcGQQ==";
   };
-  "@deepseek-ai/cordis@4.1.0" = fetchurl {
-    url = "https://registry.npmjs.org/@deepseek-ai/cordis/-/cordis-4.1.0.tgz";
-    hash = "sha512-CJrjNyBkKn1SfvBQUcgFYKFnLjS+uKrhdMsbHU60xabvi12d+xQ+IQSNlME5Z+B+4Zi6n4BDknKY94tEPeo47w==";
+  "@deepseek-ai/cordis@4.3.0" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/cordis/-/cordis-4.3.0.tgz";
+    hash = "sha512-oVKaSWrYDQ3W/KBWOXI7cdr4fBOODBP1liIwLc7QsXP1iJ4otXBGinqWgq/dHy5FmaTqkiZ2XjNYNBzg/fivNw==";
+  };
+  "@deepseek-ai/cosmokit@1.11.0" = fetchurl {
+    url = "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.11.0.tgz";
+    hash = "sha512-rknJba2sYuNTcLDb3GPAXctgCLjxvvzFRyRzIZBWBCfIcOstcS6qBtoCUdK6/aCueosGb5OLQylggwvvyIwjSg==";
   };
   "@deepseek-ai/cosmokit@1.9.0" = fetchurl {
     url = "https://registry.npmjs.org/@deepseek-ai/cosmokit/-/cosmokit-1.9.0.tgz";
@@ -5365,35 +5369,44 @@
   "musepi-subagent-claude-code" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-claude-code;
   "musepi-subagent-codebuddy" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-codebuddy;
   "musepi-subagent-codex" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-codex;
+  "musepi-subagent-dsh" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-dsh;
   "musepi-subagent-kimi-code" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-kimi-code;
   "musepi-subagent-opencode" = copyPathToStore ../packages/coding-agent/src/plugins/subagent/subagent-opencode;
   "musepi-task-card-style" = copyPathToStore ../packages/coding-agent/src/plugins/style/task-card-style;
   "musepi-terminal" = copyPathToStore ../packages/coding-agent/src/plugins/shell/terminal;
   "musepi-tool-ask-user" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/tool-ask-user;
+  "musepi-tool-ast" = copyPathToStore ../packages/coding-agent/src/plugins/fs/tool-ast;
   "musepi-tool-bash" = copyPathToStore ../packages/coding-agent/src/plugins/shell/tool-bash;
   "musepi-tool-cards" = copyPathToStore ../packages/coding-agent/src/plugins/media/tool-cards;
   "musepi-tool-checkpoint" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-checkpoint;
   "musepi-tool-connector-catalog" = copyPathToStore ../packages/coding-agent/src/plugins/web/tool-connector-catalog;
+  "musepi-tool-coordination" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-coordination;
   "musepi-tool-debug" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-debug;
   "musepi-tool-eval" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-eval;
   "musepi-tool-github" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-github;
+  "musepi-tool-handoff" = copyPathToStore ../packages/coding-agent/src/plugins/io/tool-handoff;
+  "musepi-tool-host-meta" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-host-meta;
   "musepi-tool-inspect-image" = copyPathToStore ../packages/coding-agent/src/plugins/media/tool-inspect-image;
   "musepi-tool-knowledge" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-knowledge;
   "musepi-tool-list-secrets" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-list-secrets;
+  "musepi-tool-mail" = copyPathToStore ../packages/coding-agent/src/plugins/io/tool-mail;
   "musepi-tool-manage-skill" = copyPathToStore ../packages/coding-agent/src/plugins/prompt/tool-manage-skill;
   "musepi-tool-notify-user" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/tool-notify-user;
   "musepi-tool-office" = copyPathToStore ../packages/coding-agent/src/plugins/document/tool-office;
   "musepi-tool-present" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-present;
   "musepi-tool-process" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-process;
+  "musepi-tool-request-forms" = copyPathToStore ../packages/coding-agent/src/plugins/interaction/tool-request-forms;
   "musepi-tool-request-login" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-login;
   "musepi-tool-request-secret" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-request-secret;
   "musepi-tool-rewind" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-rewind;
+  "musepi-tool-run-code" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-run-code;
   "musepi-tool-run-subagent" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-run-subagent;
   "musepi-tool-security-scan" = copyPathToStore ../packages/coding-agent/src/plugins/capabilities/tool-security-scan;
   "musepi-tool-task" = copyPathToStore ../packages/coding-agent/src/plugins/delegate/tool-task;
   "musepi-tool-terminal" = copyPathToStore ../packages/coding-agent/src/plugins/shell/tool-terminal;
   "musepi-tool-todo" = copyPathToStore ../packages/coding-agent/src/plugins/workspace/tool-todo;
   "musepi-tool-web" = copyPathToStore ../packages/coding-agent/src/plugins/web/tool-web;
+  "musepi-tool-workflow" = copyPathToStore ../packages/coding-agent/src/plugins/session/tool-workflow;
   "musepi-tts" = copyPathToStore ../packages/coding-agent/src/plugins/io/tts;
   "musepi-visuals" = copyPathToStore ../packages/coding-agent/src/plugins/media/visuals;
   "mute-stream@3.0.0" = fetchurl {
