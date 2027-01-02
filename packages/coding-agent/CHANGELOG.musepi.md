@@ -4,6 +4,31 @@ MusePi 的发布说明,供启动时的「新功能」面板(`changelog.startup`)
 
 ## [Unreleased]
 
+### 新功能
+
+- **[桌面端] 桌宠 Point and Chat 与内置浏览器静音开关**：单击桌宠或按 `Alt+Space` 可直接唤起 Point and Chat 快捷栏；内置浏览器标签现在支持音频播放与一键静音切换，并修复展开右面板时的顶栏拖动区域。
+  - EN: [Desktop] Pet Point and Chat and browser tab mute: Click the desktop pet or press `Alt+Space` to open the Point and Chat bar; built-in browser tabs now support audio playback with one-click mute, and dragging works across the empty top bar when the right panel is open.
+- **[桌面端] 跨版本累计更新说明与图片搜索视图**：检查更新弹窗现在按当前版本至目标版本汇总多版本说明并按端过滤；新增 `image_search` 与 `reverse_image_search` 工具及缩略图卡片结果视图，并支持在启动引导与设置中切换默认 `dsh` ACP 运行时。
+  - EN: [Desktop] Cumulative update notes and image search cards: Update prompts now summarize all releases between your current and target versions filtered by surface; added `image_search` and `reverse_image_search` tools with thumbnail card views, plus default `dsh` ACP runtime routing in onboarding and startup.
+- **[引擎] 编排模式、QuickJS 沙箱工作流与插件独立重试**：新增 `/boost`、`/swarm`、`/teamwork` 编排模式、`ctx.gate`/`ctx.handoff`/`ctx.verify` 工作流原语、硬预算守卫 `BudgetGuard`、持久共享看板 `SharedBoard` 及默认 QuickJS-ng WASM 沙箱；内置工具与浏览器扩展统一挂载 Cordis 槽位，能力中心支持查看单插件状态与就地重试。
+  - EN: [Engine] Orchestration modes, QuickJS workflows, and per-plugin retry: Added `/boost`, `/swarm`, and `/teamwork` orchestration modes, `ctx.gate`/`ctx.handoff`/`ctx.verify` workflow primitives, hard `BudgetGuard`, persistent `SharedBoard`, and default QuickJS-ng WASM sandboxing; builtin tools and browser extensions mount via Cordis slots with per-plugin status and retry in Capability Center.
+
+### 改进
+
+- **[桌面端] 会话管理页重构与工作台/Bot/群聊隔离**：改用共享卡片、堆叠占比条、`GuiSelect`、复选框与动画批量操作栏替换旧 7 列溢出表格；默认隔离工作台、Bot 与群聊分组并隐藏原始 `bot-*` 目录名，支持跨分组匹配提示、按消息数排序、会话 ID 复制与未物化转录补拉，自动清理跳过 Bot 与群聊并优先按 `updatedAt` 判定过期。
+  - EN: [Desktop] Redesigned session manager with lane separation: Replaced the overflowing 7-column table with shared cards, stacked lane meters, `GuiSelect`, checkboxes, and an animated bulk action bar; workbench, bot, and room lanes are separated with raw `bot-*` folder names hidden, adding cross-lane search hints, message-count sorting, ID copy, `session.searchSeed` transcript recovery, and bot/group-safe auto-cleanup using `updatedAt`.
+- **[桌面端] 连接门禁、侧栏多主机与通知中心体验升级**：统一多主机分组与主机徽标，新增无边框拖动条、品牌标志、可读错误摘要与一键恢复操作；优化通知中心与 Toast 队列的渐进模糊、堆叠分页及退场过渡，并将桌面与移动端剩余 8 处原生 `<select>` 全部统一为 `GuiSelect`。
+  - EN: [Desktop] Upgraded connection gate, multi-host sidebar, and notifications: Unified multi-host grouping and badges, added a frameless drag bar with brand mark, decoded error summaries, and recovery guidance; refined progressive blur, stack pagination, and exit motion in notifications and action toasts, and replaced the last 8 native `<select>` controls across desktop and mobile with `GuiSelect`.
+- **[移动端] Android 16 沉浸式与渐进滚动边缘模糊**：适配 Android 16 边缘到边缘透明沉浸与全端 `ScrollEdgeBlur` 渐进模糊；统一会话抽屉底部按钮与分段滑块圆角，优化鸿蒙端全宽输入框、`easy_go.json` 布局与 `@Monitor` 绑定。
+  - EN: [Mobile] Android 16 immersion and progressive scroll-edge blur: Added edge-to-edge immersion and shared `ScrollEdgeBlur` across mobile sheets and transcripts; unified Sessions footer buttons and segmented pill radii, and refined the HarmonyOS full-width composer, `easy_go.json`, and `@Monitor` bindings.
+
+### 修复
+
+- **[桌面端] 桌宠气泡主题、Bot 引用路由与连接状态修复**：修复桌宠消息气泡深浅色主题与毛玻璃可读性并清除底部多余留白；修复 Bot 模式点击引用链接打不开右侧浏览器面板、Bot 弹窗退出动画期间状态闪烁、连接 RTT 误计业务请求耗时及英文语音引导步骤间距偏紧问题。
+  - EN: [Desktop] Pet bubble theming, Bot link routing, and connection fixes: Fixed light/dark frosted readability and bottom spacing on desktop pet bubbles; resolved Bot inline-code links failing to open in the right browser panel, draft/state flicker during Bot dialog exit, RTT measurement using `system.ping` only, and tight `en-US` onboarding voice spacing.
+- **[桌面端] 工具卡片、通知动效与工程门禁修复**：修复缺失的 `InlineRemoteSessionItem` 类型导入、工具视图样式规范、过期生成产物与 CSS 令牌/圆角/单轴溢出违规，使 `check:tools` 与桌面、客户端类型检查及单元测试全部恢复通过。
+  - EN: [Desktop] Tool cards, notification motion, and guardrail fixes: Fixed the missing `InlineRemoteSessionItem` import, tool-view CSS tokens, stale generated tool views, and CSS token/radius/overflow violations, bringing `check:tools`, client/desktop checks, and unit tests back to green.
+
 ## [0.9.3-beta.1] - 2027-01-01
 
 ### 新功能
